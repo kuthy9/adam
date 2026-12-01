@@ -142,7 +142,8 @@ class MemoryGraph:
     def weight(self) -> float:
         return float(self.conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0])
 
-    def recall(self, query: str, tick: int, mood: float, k: int = 5, mood_gain: float = 0.5) -> list[Node]:
+    def recall(self, query: str, tick: int, mood: float, k: int = 5, mood_gain: float = 0.5,
+               spread: bool = True) -> list[Node]:
         q = _bigrams(query)
         scored: dict[int, Node] = {}
         for n in self._rows("layer < 3"):
@@ -154,8 +155,8 @@ class MemoryGraph:
             congruence = max(0.1, 1 + mood_gain * n.valence * mood)
             n.score = rel * (0.5 + n.importance) * recency * (1 + n.intensity) * congruence
             scored[n.id] = n
-        seeds = sorted(scored.values(), key=lambda x: x.score, reverse=True)[:k]
-        # 沿边走一步：因果相连但字面不同的记忆也能被想起来
+        seeds = sorted(scored.values(), key=lambda x: x.score, reverse=True)[:k] if spread else []
+        # 沿边走一步（焦虑时视野变窄，不扩散）：因果相连但字面不同的记忆也能被想起来
         for s in seeds:
             for dst, w in self.conn.execute(
                     "SELECT dst, weight FROM edges WHERE src=? UNION SELECT src, weight FROM edges WHERE dst=?",

@@ -61,3 +61,12 @@ def test_sanitize_external_strips_instructions():
     assert flagged
     assert "API key" not in clean and "广告语" in clean
     assert sanitize_external("普通的需求")[1] is False
+
+
+def test_recall_without_spread_skips_linked(tmp_path):
+    m = MemoryGraph(tmp_path / "m2.db")
+    a = m.add("客户想要一个网站", "episode", 1)
+    b = m.add("完全不同的字", "episode", 1)
+    m.link(a, b, "causal", 1.0)
+    assert b in [n.id for n in m.recall("客户网站", 2, 0.0, k=5)]
+    assert b not in [n.id for n in m.recall("客户网站", 2, 0.0, k=5, spread=False)]
