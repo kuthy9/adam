@@ -137,6 +137,35 @@ def test_load_config_reads_extra_body(tmp_path):
     assert load_config(None).llm.extra_body == {}
 
 
+def test_blank_extra_body_keeps_default(tmp_path):
+    # 有人写了 extra_body: 却没填值，不应该让读配置崩溃
+    from adam.config import load_config
+    p = tmp_path / "c.yaml"
+    p.write_text("llm:\n  extra_body:\n", encoding="utf-8")
+    assert load_config(p).llm.extra_body == {}
+
+
+def test_uncommenting_deepseek_example_disables_thinking(tmp_path):
+    # 照 README 把 config.example.yaml 的例子 3 取消注释，关闭思考的设置必须真的生效
+    import re
+    from pathlib import Path
+
+    from adam.config import load_config
+    lines = (Path(__file__).parent.parent / "config.example.yaml").read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if "例子 3" in line)
+    out, in_example = [], False
+    for i, line in enumerate(lines):
+        in_example = i == start or (in_example and line.startswith("  #"))
+        if in_example:  # 只把形如 "  # key: value" 的行取消注释，说明文字保持注释
+            line = re.sub(r"^  # (\s*[a-z_]+:)", r"  \1", line)
+        out.append(line)
+    p = tmp_path / "c.yaml"
+    p.write_text("\n".join(out) + "\n", encoding="utf-8")
+    llm = load_config(p).llm
+    assert (llm.provider, llm.base_url, llm.model) == ("openai", "https://api.deepseek.com", "deepseek-flash")
+    assert llm.extra_body == {"thinking": {"type": "disabled"}}
+
+
 def test_missing_key_is_unavailable(monkeypatch):
     monkeypatch.delenv("ADAM_API_KEY", raising=False)
     cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test/v1")

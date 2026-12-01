@@ -12,6 +12,8 @@ llm:
   # 每百万 token 的美元价格。预算控制完全依赖这两个数，请按你所用模型的官网价格填写。
   price_in_per_mtok: 1.0
   price_out_per_mtok: 5.0
+  # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息），不需要就保持 {}
+  extra_body: {}
 
   # 例子 1：Anthropic
   # provider: anthropic
@@ -30,9 +32,6 @@ llm:
   # extra_body:
   #   thinking:
   #     type: disabled
-
-  # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息），不需要就留空
-  extra_body: {}
 
 budget:
   per_life_usd: 5.0        # 每条命最多花多少美元

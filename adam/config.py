@@ -15,7 +15,7 @@ import yaml
 class LLMConfig:
     provider: str = "mock"          # mock | anthropic | openai（任何兼容 OpenAI 格式的服务）
     model: str = ""
-    base_url: str = ""              # openai 兼容服务的地址，例如 https://api.deepseek.com/v1
+    base_url: str = ""              # openai 兼容服务的地址，例如 https://api.deepseek.com
     api_key_env: str = "ADAM_API_KEY"
     price_in_per_mtok: float = 1.0  # 每百万输入 token 的美元价格，请按官网填写
     price_out_per_mtok: float = 5.0  # 每百万输出 token 的美元价格，请按官网填写
@@ -79,6 +79,8 @@ def _apply(obj, data: dict) -> None:
             continue
         current = getattr(obj, f.name)
         value = data[f.name]
+        if value is None:  # 写了键却没填值：保持默认值
+            continue
         if is_dataclass(current) and isinstance(value, dict):
             _apply(current, value)
         else:
