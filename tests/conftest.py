@@ -29,3 +29,11 @@ def ctx(tmp_path, notes):
 
 def last_monitor(ctx):
     return ctx.log.read("monitor.jsonl")[-1]
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch):
+    """测试里不做真实的 DNS 查询：所有域名都当作解析到一个公网地址。"""
+    import adam.tools.web as web
+    if hasattr(web, "_resolve"):
+        monkeypatch.setattr(web, "_resolve", lambda host: ["93.184.216.34"])

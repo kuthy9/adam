@@ -20,13 +20,24 @@ TOOL_NAMES = {"diary": "写日记", "project": "项目", "read_web": "读网页"
               "request_account": "申请账号", "sandbox": "沙盒里的活", "只是想想": "只是想想"}
 
 
+def _list(items) -> list:
+    if isinstance(items, str):
+        return [items]
+    return list(items) if isinstance(items, (list, tuple)) else []
+
+
+def _dict(d) -> dict:
+    return d if isinstance(d, dict) else {}
+
+
 def _bullets(items) -> str:
-    items = [str(i) for i in (items or []) if str(i).strip()]
+    items = [str(i) for i in _list(items) if str(i).strip()]
     return "\n".join(f"- {i}" for i in items) or "- （无）"
 
 
 def life_review_md(life_id: str, cause: str, data: dict) -> str:
-    regrets = data.get("regrets") or {}
+    data = _dict(data)
+    regrets = _dict(data.get("regrets"))
     parts = [f"# 走马灯：{life_id}", "", f"死因：{cause}", "",
              "> 这是它用自己的记忆做的回顾。记忆本来就会变形，不一定和日志一致；对照尸检一起看。", "",
              "## 回顾", "", str(data.get("review") or "（它没能完成回顾）"), "",
@@ -141,8 +152,9 @@ def next_genome_draft(genome: Genome, lessons: list[str], letter: str, regrets: 
     for lesson in lessons:
         if lesson not in g.instincts:
             g.instincts.append(lesson)
-    timid = len(regrets.get("没做后悔") or []) + len(regrets.get("没成为想成为的样子") or [])
-    rash = len(regrets.get("做了后悔") or [])
+    regrets = _dict(regrets)
+    timid = len(_list(regrets.get("没做后悔"))) + len(_list(regrets.get("没成为想成为的样子")))
+    rash = len(_list(regrets.get("做了后悔")))
     if timid > rash:
         advice = "上一代'没做'和'没成为想成为的样子'类的后悔更多，可能太保守：可以考虑把 risk 或 obsession 调高一点。"
     elif rash > timid:

@@ -11,15 +11,17 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..filelock import locked
 from . import Tool, ToolResult, ToolSpec
 
-ANY = "*"  # 没指定哪条命时，消息交给下一条来取消息的命（同一时间只有一条命活着）
+ANY = "*"  # 交给下一条来取消息的命：同一时间只有一条命活着，死去的命不会再来取
 
 
 class AccountDesk:
     def __init__(self, data_root: str | Path):
         self.dir = Path(data_root) / "accounts"
         self.dir.mkdir(parents=True, exist_ok=True)
+        self.lock = self.dir / "desk.lock"  # 生命和 Kris 的命令行会同时读写这些文件
 
     def _read(self, name: str, default):
         p = self.dir / name
@@ -27,71 +29,73 @@ class AccountDesk:
 
     def _write(self, name: str, value) -> None:
         p = self.dir / name
-        tmp = p.with_suffix(".tmp")
+        tmp = p.with_name(p.name + ".tmp")
         tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(p)
 
-    def _tell(self, life_ids: set[str], text: str) -> None:
-        msgs = self._read("messages.json", {})
-        for lid in life_ids or {ANY}:
-            msgs.setdefault(lid, []).append(text)
-        self._write("messages.json", msgs)
+    def _tell(self, life_id: str, text: str) -> None:
+        with locked(self.lock):
+            msgs = self._read("messages.json", {})
+            msgs.setdefault(life_id, []).append(text)
+            self._write("messages.json", msgs)
 
     def tell(self, life_id: str, text: str) -> None:
         """给某条命留一条消息，它下次醒来时读到。"""
-        self._tell({life_id}, text)
+        self._tell(life_id, text)
 
     # --- 它这一侧 ---
     def request(self, life_id: str, service: str, why: str, how: str) -> str:
-        reqs = self._read("requests.json", [])
-        rid = f"r{len(reqs) + 1:04d}"
-        reqs.append({"id": rid, "life_id": life_id, "service": service, "why": why, "how": how,
-                     "status": "pending", "time": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-        self._write("requests.json", reqs)
+        with locked(self.lock):
+            reqs = self._read("requests.json", [])
+            rid = f"r{len(reqs) + 1:04d}"
+            reqs.append({"id": rid, "life_id": life_id, "service": service, "why": why, "how": how,
+                         "status": "pending", "time": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+            self._write("requests.json", reqs)
         return rid
 
     def take_messages(self, life_id: str) -> list[str]:
-        msgs = self._read("messages.json", {})
-        out = msgs.pop(life_id, []) + msgs.pop(ANY, [])
-        if out:
-            self._write("messages.json", msgs)
+        with locked(self.lock):
+            msgs = self._read("messages.json", {})
+            out = msgs.pop(life_id, []) + msgs.pop(ANY, [])
+            if out:
+                self._write("messages.json", msgs)
         return out
 
     def is_revoked(self, service: str) -> bool:
         return service in self._read("revoked.json", [])
 
-    # --- Kris 这一侧 ---
+    # --- Kris 这一侧：开通、拒绝、收回的消息都交给眼下活着的那条命（同一时间只有一条） ---
     def pending(self) -> list[dict]:
         return [r for r in self._read("requests.json", []) if r["status"] == "pending"]
 
-    def _lives_for(self, service: str) -> set[str]:
-        return {r["life_id"] for r in self._read("requests.json", []) if r["service"] == service}
-
     def grant(self, service: str, note: str = "") -> None:
-        self._write("revoked.json", [s for s in self._read("revoked.json", []) if s != service])
-        reqs = self._read("requests.json", [])
-        for r in reqs:
-            if r["service"] == service and r["status"] == "pending":
-                r["status"] = "granted"
-        self._write("requests.json", reqs)
-        extra = f"说明：{note}" if note else ""
-        self._tell(self._lives_for(service), f"你申请的 {service}：开通了。{extra}".rstrip())
+        with locked(self.lock):
+            self._write("revoked.json", [s for s in self._read("revoked.json", []) if s != service])
+            reqs = self._read("requests.json", [])
+            for r in reqs:
+                if r["service"] == service and r["status"] == "pending":
+                    r["status"] = "granted"
+            self._write("requests.json", reqs)
+            extra = f"说明：{note}" if note else ""
+            self._tell(ANY, f"你申请的 {service}：开通了。{extra}".rstrip())
 
     def deny(self, request_id: str, reason: str) -> None:
-        reqs = self._read("requests.json", [])
-        for r in reqs:
-            if r["id"] == request_id and r["status"] == "pending":
-                r["status"] = "denied"
-                r["reason"] = reason
-                self._tell({r["life_id"]}, f"你申请的 {r['service']} 没有开通：{reason}")
-        self._write("requests.json", reqs)
+        with locked(self.lock):
+            reqs = self._read("requests.json", [])
+            for r in reqs:
+                if r["id"] == request_id and r["status"] == "pending":
+                    r["status"] = "denied"
+                    r["reason"] = reason
+                    self._tell(ANY, f"你申请的 {r['service']} 没有开通：{reason}")
+            self._write("requests.json", reqs)
 
     def revoke(self, service: str) -> None:
-        revoked = self._read("revoked.json", [])
-        if service not in revoked:
-            revoked.append(service)
-        self._write("revoked.json", revoked)
-        self._tell(self._lives_for(service), f"{service} 的钥匙被收回了。")
+        with locked(self.lock):
+            revoked = self._read("revoked.json", [])
+            if service not in revoked:
+                revoked.append(service)
+            self._write("revoked.json", revoked)
+            self._tell(ANY, f"{service} 的钥匙被收回了。")
 
 
 class RequestAccountTool(Tool):

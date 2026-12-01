@@ -61,11 +61,18 @@ def _life(args, cfg) -> Life | None:
     except OldLifeError:
         print(OLD_LIFE)
         return None
+    except ValueError as exc:
+        print(exc)
+        return None
 
 
 def cmd_birth(args, cfg) -> int:
     genome = load_genome(args.genome)
-    life = Life.birth(genome, cfg)
+    try:
+        life = Life.birth(genome, cfg)
+    except ValueError as exc:
+        print(exc)
+        return 1
     _say(f"诞生了：{life.life_id}（第 {genome.generation} 代，基因 {genome.id}，种子钱 ${cfg.wallet.seed_usd:.2f}）")
     return 0
 
@@ -94,19 +101,32 @@ def cmd_status(args, cfg) -> int:
 def cmd_run(args, cfg) -> int:
     while True:
         life_id = args.life or current_life_id(cfg)
-        if not life_id:
-            if not args.auto_birth:
-                print("还没有个体。先运行：adam birth --genome genomes/gen1.yaml")
-                return 1
-            life = Life.birth(load_genome(args.auto_birth), cfg)
-            _say(f"诞生了：{life.life_id}")
-            life_id = life.life_id
         try:
+            if not life_id:
+                if not args.auto_birth:
+                    print("还没有个体。先运行：adam birth --genome genomes/gen1.yaml")
+                    return 1
+                life = Life.birth(load_genome(args.auto_birth), cfg)
+                _say(f"诞生了：{life.life_id}")
+                life_id = life.life_id
             life = Life.resume(life_id, cfg)
         except OldLifeError:
             print(OLD_LIFE)
             return 1
-        status = life.run(args.max_steps)
+        except ValueError as exc:
+            print(exc)
+            return 1
+        try:
+            status = life.run(args.max_steps)
+        except Exception as exc:  # 守在外面：任何意外都记下来、通知 Kris、等一会儿再试，不让 Docker 无脑重启烧钱
+            life.log.event(life.tick, "crash", {"error": f"{type(exc).__name__}: {exc}"[:500]})
+            life.notifier.send("出错了", f"{life_id} 运行时出错：{type(exc).__name__}: {str(exc)[:300]}\n5 分钟后重试。",
+                               "high")
+            _say(f"{life_id} 出错：{type(exc).__name__}: {exc}")
+            if args.once or args.max_steps:
+                return 1
+            time.sleep(300)
+            continue
         _say(f"{life_id} 第 {life.tick} 个念头：{STATUS_CN.get(status, status)}；余额 ${life.wallet.balance:.2f}")
         if args.once or args.max_steps:
             return 0

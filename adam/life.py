@@ -74,6 +74,8 @@ class Life:
         self.life_id = meta["life_id"]
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
         self.log_dir = Path(cfg.paths.logs_dir) / "lives" / self.life_id
+        if cfg.clock.simulated and client is None and cfg.llm.provider != "mock":
+            raise ValueError("模拟时钟只能配模拟模型（llm.provider: mock）：模拟时钟下，每月上限和思考间隔都会失效。")
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (FakeClock(meta.get("sim_time", SIM_START)) if cfg.clock.simulated else RealClock())
         self.state = SharedState.from_dict(meta["state"])
@@ -146,6 +148,9 @@ class Life:
     def run(self, max_steps: int | None = None) -> str:
         if self.status == "dead":
             return "dead"
+        if self.status == "dying":  # 临终时进程中断过：把临终走完
+            self._die()
+            return "dead"
         if self.status == "hibernating":
             if self.wallet.month_capped():
                 return "hibernating"
@@ -168,6 +173,9 @@ class Life:
             return "hibernating"
         except LLMUnavailable as exc:
             self.log.event(self.tick, "llm_unavailable", {"error": str(exc)[:300]})
+            if not self.meta.get("paused_notified"):  # 每次暂停只通知一次
+                self.notifier.send("模型暂时不可用", f"{self.life_id}：{str(exc)[:300]}\n房租照扣，它在等模型恢复。", "high")
+                self.meta["paused_notified"] = True
             self.save()
             return "paused"
         return "paused"
@@ -189,6 +197,9 @@ class Life:
     def _step(self) -> None:
         t = self.tick
         self.wallet.pay_rent()
+        if self.wallet.is_broke():  # 房租已经扣到临终预留：来不及再想别的了
+            self._die()
+            return
         messages = self.desk.take_messages(self.life_id)
         for m in messages:
             m = sanitize_external(m)[0]
@@ -209,14 +220,17 @@ class Life:
         ctx = WakeContext(self.genome, self.state, self.memory, self.interests, self.toolbox, tool_ctx, self.wallet,
                           t, describe_time(self.clock.now(), self.cfg.clock.timezone),
                           list(self.meta["stream"]), list(self.meta["happenings"]), messages,
-                          open_projects(self.data_dir))
+                          open_projects(self.data_dir), self.meta.get("last_result", ""))
         r = self.mind.step(ctx)
+        self.meta["paused_notified"] = False
         self.meta["tick"] = t + 1
         self.state.body.age += 1
         self.state.body.awake_ticks += 1
         d = r.decision
-        if d.thought:
-            self._remember("stream", d.thought)
+        # 输出坏了也要在意识流里留一笔，否则下一刻还会被当成"刚醒来"，一直开着昂贵的思考模式
+        self._remember("stream", d.thought or "（这一刻脑子里一片空白）")
+        self.meta["last_result"] = (sanitize_external(r.result.observation)[0][:self.cfg.tools.read_web_max_chars + 200]
+                                    if r.result is not None else "")
         runway = self.wallet.runway_days()
         if r.result is not None:
             self._apply(t, r.result, d, r.prediction_error)
@@ -342,26 +356,26 @@ class Life:
             data, res = self.mind.think(LLMRequest("life_review", system,
                                                    prompts.life_review_prompt(mems, self_texts, cause),
                                                    p.max_tokens, thinking=p.thinking, effort=p.effort), dying=True)
-            review = data or {}
+            review = data if isinstance(data, dict) else {}
             if res.reasoning:
                 self.log._write("monologue.jsonl", t, {"kind": "life_review", "reasoning": res.reasoning})
-            data, _ = self.mind.think(LLMRequest("letter", system, prompts.letter_prompt(str(review.get("review", ""))),
+            data, _ = self.mind.think(LLMRequest("letter", system, prompts.letter_prompt(str(review.get("review") or "")),
                                                  600, thinking=False), dying=True)
-            letter = str((data or {}).get("letter", ""))
+            letter = str(data.get("letter", "")) if isinstance(data, dict) else ""
             summary = json.dumps({k: stats[k] for k in ("cause", "ticks", "successes", "income", "tools",
                                                         "loop_at_end", "curve")}, ensure_ascii=False)
             data, _ = self.mind.think(LLMRequest(
                 "autopsy", "你是一个客观的观察者。",
                 f"以下是一个个体一生的客观数据：{summary}\n用三四句话客观描述它这一生，尤其是最后一段时间发生了什么。"
                 '只输出 JSON：{"narrative": "..."}', 500, thinking=False), dying=True)
-            narrative = str((data or {}).get("narrative", ""))
+            narrative = str(data.get("narrative", "")) if isinstance(data, dict) else ""
         except LLMUnavailable as exc:
             self.log.event(t, "dying_incomplete", {"error": str(exc)[:300]})
         lessons = [n.text for n in self.memory.layer3() if n.kind == "lesson"]
-        draft = next_genome_draft(self.genome, lessons, letter, review.get("regrets") or {})
+        draft = next_genome_draft(self.genome, lessons, letter, review.get("regrets"))
         write_all(self.log_dir, self.life_id, cause, review, stats, narrative, letter, draft)
         self.meta["status"] = "dead"
         self.meta["death"] = {"cause": cause, "tick": t, "at": _now()}
-        self.log.event(t, "death", {"cause": cause, "ending": review.get("ending")})
+        self.log.event(t, "death", {"cause": cause, "ending": str(review.get("ending") or "")[:50]})
         self.notifier.send("它死了", f"{self.life_id}：{cause}。走马灯、尸检和传承信在 logs/lives/{self.life_id}/", "urgent")
         self.save()

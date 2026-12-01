@@ -51,6 +51,7 @@ class WakeContext:
     happenings: list = field(default_factory=list)
     messages: list = field(default_factory=list)
     projects: list = field(default_factory=list)
+    last_result: str = ""  # 上一刻用身体做的事的完整结果（已过 sanitize），不截成 300 字
 
 
 @dataclass
@@ -104,7 +105,7 @@ class Mind:
         prompt = prompts.wake_prompt(ctx.now_text, ctx.wallet.balance, feelings(ctx.state, runway),
                                      list(ctx.stream[-p.context_items:]), [n.text for n in recalls],
                                      list(ctx.happenings[-p.context_items:]), list(ctx.messages),
-                                     list(ctx.projects), specs, important)
+                                     list(ctx.projects), specs, important, last_result=ctx.last_result)
         self_chars = sum(len(t) for t in self_texts) + sum(len(s) for s in ctx.genome.instincts)
         kind = "inner_dialogue" if important else "decide"
         req = LLMRequest(kind=kind, system=system, prompt=prompt, max_tokens=p.max_tokens,

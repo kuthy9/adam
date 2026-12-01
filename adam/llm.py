@@ -97,8 +97,8 @@ class _HTTPClient:
                 if resp.status_code == 200:
                     return resp.json()
                 last = f"HTTP {resp.status_code}: {resp.text[:200]}"
-                if resp.status_code in (400, 401, 403, 404):
-                    break  # 配置错误，重试没用
+                if resp.status_code in (400, 401, 402, 403, 404):
+                    break  # 配置错误或余额不足，重试没用
             except httpx.HTTPError as exc:
                 last = str(exc)
             if attempt < self.cfg.max_retries - 1:

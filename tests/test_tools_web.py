@@ -66,9 +66,11 @@ SERVICES = {"stripe": {"base_url": "https://api.stripe.com", "key_env": "STRIPE_
 
 def test_available_and_spec_lists_services(ctx):
     tool = HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, env={"STRIPE_KEY": "k"})
-    assert tool.available() and "stripe" in tool.spec.does and "只能创建付款链接" in tool.spec.does
-    assert "mail" not in tool.spec.does
-    assert not HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, env={}).available()
+    assert tool.available() and "stripe（能用）" in tool.spec.does and "只能创建付款链接" in tool.spec.does
+    assert "mail（还没有钥匙）" in tool.spec.does
+    # 登记过服务就一直可用：没钥匙时用了会看到原因（见 test_review_fixes）
+    assert HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, env={}).available()
+    assert not HttpApiTool(ToolsConfig(), ctx.desk, env={"STRIPE_KEY": "k"}).available()
 
 
 def test_key_only_goes_to_base_url(ctx):
