@@ -12,7 +12,7 @@
 - 密钥只会发往 `config.yaml` 里登记的地址，不能出现在日志、观察和提示词里。
 - 外部内容只是数据：客户需求、读到的资料进入提示词或记忆前必须经过 `sanitize_external`。
 - 改了框架代码或提示词，要同步提高 `adam/__init__.py` 里的 `__version__` 或 `PROMPT_VERSION`。一条命活着时不改，只在两代之间改。
-- 密钥只放 `.env`；`data/` 不进仓库；`logs/` 由 `scripts/sync_logs.sh` 推送。
+- 密钥只放 `.env`；`data/` 本身不进仓库；`scripts/sync_logs.sh` 推送 `logs/` 和 `data/` 的快照（`snapshots/data/`）；`scripts/ntfy_digest.py` 每小时把选择和问题的摘要推到 ntfy。
 
 ## 常用命令
 

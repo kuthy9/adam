@@ -89,18 +89,22 @@ docker compose logs -f               # 看它的运行输出
 - v2 的代码不接着跑 v0.1 的命：要么用旧容器让它走完，要么直接用 `adam birth` 开始 v2 的第一条命。
 - 看状态：`docker compose exec adam adam status`
 
-## 第四步：定期把日志推回 GitHub
+## 第四步：定期把日志和数据推回 GitHub，每小时在手机上看摘要
 
-`scripts/sync_logs.sh` 只提交 `logs/` 目录并推送，不会碰 `data/`、`.env`、`config.yaml`。
+`scripts/sync_logs.sh` 提交 `logs/` 和 `data/` 的快照并推送，不会碰 `.env`、`config.yaml`。
+`data/` 本身不进仓库（容器一直在写它）：脚本先用 `scripts/snapshot_data.py` 把它拷成一致的快照放进 `snapshots/data/`（记忆库用 SQLite 的备份接口拷，锁文件和临时文件不拷），NAS 坏了也能从仓库恢复。
+
+`scripts/ntfy_digest.py` 每小时往 ntfy 推一份摘要：这段时间它做了哪些选择（重要时刻、项目、申请账号、睡觉）、在忙什么、赚了多少花了多少、遇到了哪些问题。它睡着、没有新念头时不发。它只读日志，不碰 Adam 的状态。
 
 1. 让 NAS 上的这个仓库能推送：建议在 GitHub 上建一个**只对这个仓库有写权限**的 fine-grained token（Contents: Read and write），或者给这个仓库加一个有写权限的 deploy key。
-2. 先手动跑一次确认能推：`./scripts/sync_logs.sh`
-3. 放进 NAS 的定时任务（群晖：控制面板 → 任务计划 → 用户定义的脚本），比如每 6 小时：
+2. 先手动各跑一次：`./scripts/sync_logs.sh`、`python3 scripts/ntfy_digest.py`
+3. 放进 NAS 的定时任务（群晖：控制面板 → 任务计划 → 用户定义的脚本），比如推送每 6 小时、摘要每小时：
    ```bash
    cd /volume1/你的路径/adam && ./scripts/sync_logs.sh
+   cd /volume1/你的路径/adam && python3 scripts/ntfy_digest.py
    ```
 
-容器以 root 身份写日志，定时任务也用 root 运行，避免权限问题。
+两个脚本都在 NAS 宿主机上用系统自带的 `python3`（3.11 以上）跑，只用标准库。容器以 root 身份写日志和数据，文件对其他用户可读，所以定时任务用普通用户跑也可以。
 
 ## 看懂日志
 
@@ -138,8 +142,9 @@ docker compose exec adam adam birth --genome genomes/gen2.yaml
 adam/            框架代码
 genomes/         基因文件
 tests/           测试（用模拟模型，不花钱）
-scripts/         日志推送脚本
+scripts/         推送日志和数据、每小时 ntfy 摘要的脚本
 logs/            日志和报告（推回 GitHub）
-data/            状态、记忆、钱包、账号申请、训练数据（不进仓库）
+data/            状态、记忆、钱包、账号申请、训练数据（本身不进仓库）
+snapshots/data/  data/ 的快照（推回 GitHub）
 docs/            搭建计划
 ```

@@ -1,7 +1,11 @@
 # 密钥和本地状态不进仓库
 .env
-data/
+/data/
 config.yaml
+# NAS 上的运维脚本：data/ 的快照放在 snapshots/data/（要进仓库），下面这些不进
+.ntfy_digest_state.json
+.sync.log
+.digest.log
 
 # Python
 __pycache__/
