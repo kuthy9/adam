@@ -244,7 +244,8 @@ class MockClient:
     def _k_sleep(self, ctx):
         r = self.rng
         recent = ctx.get("recent") or []
-        props = [{"text": f"我记得：{t[:30]}", "kind": "semantic", "link_to_recent": i, "relation": "grounding"}
+        props = [{"text": f"我记得：{t[:30]}", "kind": "semantic", "link_to_recent": i, "relation": "grounding",
+                  "situation": "那时候", "action": t[:30], "result": r.choice(["还行", "不太顺", "出乎意料"])}
                  for i, t in enumerate(recent[:3])]
         return {"propositions": props, "lessons": [r.choice(self.LESSONS)],
                 "question": "如果旁人看着今天的它，会觉得它在逃避什么？"}

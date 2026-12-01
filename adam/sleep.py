@@ -31,6 +31,7 @@ class SleepReport:
     dream: str | None = None
     pruned: int = 0
     tokens: int = 0
+    propositions: list = field(default_factory=list)  # [{text, situation, action, result}]，攒训练数据用
 
 
 def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg: Config,
@@ -44,7 +45,8 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
 
     data, res = mind.think(LLMRequest(kind="sleep", system=system,
                                       prompt=prompts.sleep_prompt([n.text for n in recent], lessons, self_texts),
-                                      max_tokens=900, context={"recent": [n.text for n in recent]}))
+                                      max_tokens=900, context={"recent": [n.text for n in recent]},
+                                      thinking=False))
     report.tokens += res.input_tokens + res.output_tokens
     data = data or {}
 
@@ -59,6 +61,8 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
         if src is not None:
             memory.link(src.id, nid, str(p.get("relation", "grounding")), 0.8)
         report.compressed += 1
+        report.propositions.append({"text": str(p["text"])[:300],
+                                    **{k: str(p.get(k) or "")[:300] for k in ("situation", "action", "result")}})
 
     for text in (data.get("lessons") or [])[:2]:
         text = str(text).strip()[:200]
@@ -82,7 +86,7 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
     if len(pool) >= 2 and rng.random() < state.emotion.curiosity * 0.5:
         a, b = rng.sample(pool, 2)
         ddata, dres = mind.think(LLMRequest(kind="dream", system=system, prompt=prompts.dream_prompt(a.text, b.text),
-                                            max_tokens=200, context={}))
+                                            max_tokens=200, context={}, thinking=False))
         report.tokens += dres.input_tokens + dres.output_tokens
         idea = str((ddata or {}).get("idea") or "").strip()[:300]
         if idea:
