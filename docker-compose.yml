@@ -1,0 +1,12 @@
+services:
+  adam:
+    build: .
+    container_name: adam
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data            # 状态和记忆（不进仓库，NAS 重启后从这里接着活）
+      - ./logs:/app/logs            # 日志和报告（由 scripts/sync_logs.sh 推回 GitHub）
+      - ./genomes:/app/genomes      # 基因文件
+      - ./config.yaml:/app/config.yaml:ro
+      - ./.env:/app/.env:ro

@@ -1,0 +1,43 @@
+# 复制成 config.yaml 再修改：cp config.example.yaml config.yaml
+# 没写的项会用默认值（见 adam/config.py）。
+
+llm:
+  # mock：不花钱的模拟模型，用来试跑和测试
+  # anthropic：Anthropic 官方接口
+  # openai：任何兼容 OpenAI 格式的服务（OpenRouter、DeepSeek 等），需要填 base_url
+  provider: mock
+  model: ""
+  base_url: ""
+  api_key_env: ADAM_API_KEY      # 密钥放在 .env 里，名字和这里一致
+  # 每百万 token 的美元价格。预算控制完全依赖这两个数，请按你所用模型的官网价格填写。
+  price_in_per_mtok: 1.0
+  price_out_per_mtok: 5.0
+
+  # 例子 1：Anthropic
+  # provider: anthropic
+  # model: claude-haiku-5-5
+  #
+  # 例子 2：OpenRouter（兼容 OpenAI 格式）
+  # provider: openai
+  # base_url: https://openrouter.ai/api/v1
+  # model: <在 OpenRouter 上选一个便宜的模型>
+
+budget:
+  per_life_usd: 5.0        # 每条命最多花多少美元
+  per_month_usd: 20.0      # 每月最多花多少美元
+  dying_reserve_usd: 0.3   # 留给走马灯、尸检和传承信的钱，平时不能动
+
+energy:
+  birth_energy: 100
+  basal_awake: 1.0
+  basal_asleep: 0.3
+  per_memory_node: 0.0015
+  per_1k_tokens: 0.4
+
+world:
+  seed: 1                  # 同一个种子 = 同一个世界，可以换不同基因重跑来比较
+  tick_seconds: 0          # 每回合之间真实等待几秒；用真实模型时可以设成 30 之类，放慢节奏、摊平花费
+
+paths:
+  data_dir: data           # 状态和记忆（不进仓库）
+  logs_dir: logs           # 日志和报告（会推回 GitHub）

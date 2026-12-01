@@ -1,0 +1,98 @@
+import json
+
+import httpx
+import pytest
+
+from adam.config import Config, LLMConfig
+from adam.llm import (
+    Budget,
+    LLMRequest,
+    LLMUnavailable,
+    MockClient,
+    OpenAICompatClient,
+    parse_json,
+)
+
+
+def test_mock_is_deterministic():
+    req = LLMRequest(kind="decide", system="s", prompt="p", context={"options": ["a", "b", "rest"]})
+    a = MockClient(7).complete(req)
+    b = MockClient(7).complete(req)
+    assert a.text == b.text
+    assert parse_json(a.text)["action"] in {"a", "b", "rest", "sleep"}
+
+
+def test_parse_json_extracts_block():
+    assert parse_json('说明 {"a": 1} 结束') == {"a": 1}
+    assert parse_json('{"a": {"b": "}"}}') == {"a": {"b": "}"}}
+    assert parse_json("no json") is None
+    assert parse_json("{broken") is None
+
+
+def test_budget_blocks_after_cap_but_keeps_dying_reserve(tmp_path):
+    b = Budget(tmp_path / "b.json", per_life_usd=1.0, per_month_usd=100.0, dying_reserve_usd=0.2)
+    b.charge(0.85)
+    assert not b.can_spend()
+    assert b.can_spend(dying=True)
+    b.charge(0.2)
+    assert not b.can_spend()
+    assert not b.can_spend(dying=True)
+
+
+def test_budget_persists_and_month_rollover(tmp_path):
+    path = tmp_path / "b.json"
+    b = Budget(path, per_life_usd=10, per_month_usd=10, dying_reserve_usd=0)
+    b.charge(3)
+    data = json.loads(path.read_text())
+    data["month"] = "2000-01"
+    path.write_text(json.dumps(data))
+    b2 = Budget(path, per_life_usd=10, per_month_usd=10, dying_reserve_usd=0)
+    assert b2.spent_month == 0
+    assert b2.spent_life == 3
+
+
+def test_http_client_retries_then_raises_unavailable(monkeypatch):
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(500, json={"error": "boom"})
+
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test/v1", backoff_s=0)
+    client = OpenAICompatClient(cfg, transport=httpx.MockTransport(handler))
+    with pytest.raises(LLMUnavailable):
+        client.complete(LLMRequest(kind="decide", system="s", prompt="p"))
+    assert calls["n"] == cfg.max_retries
+
+
+def test_http_client_parses_usage_and_cost(monkeypatch):
+    def handler(request):
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": '{"action": "rest"}'}}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 200},
+        })
+
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test/v1",
+                    price_in_per_mtok=1.0, price_out_per_mtok=5.0)
+    res = OpenAICompatClient(cfg, transport=httpx.MockTransport(handler)).complete(
+        LLMRequest(kind="decide", system="s", prompt="p"))
+    assert res.input_tokens == 1000 and res.output_tokens == 200
+    assert res.cost_usd == pytest.approx(0.002)
+
+
+def test_missing_key_is_unavailable(monkeypatch):
+    monkeypatch.delenv("ADAM_API_KEY", raising=False)
+    cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test/v1")
+    with pytest.raises(LLMUnavailable):
+        OpenAICompatClient(cfg).complete(LLMRequest(kind="decide", system="s", prompt="p"))
+
+
+def test_load_config_overrides(tmp_path):
+    from adam.config import load_config
+    p = tmp_path / "c.yaml"
+    p.write_text("llm:\n  provider: anthropic\n  model: x\nworld:\n  seed: 9\n", encoding="utf-8")
+    cfg = load_config(p)
+    assert cfg.llm.provider == "anthropic" and cfg.world.seed == 9
+    assert isinstance(load_config(None), Config)

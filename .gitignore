@@ -1,0 +1,13 @@
+# 密钥和本地状态不进仓库
+.env
+data/
+config.yaml
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
