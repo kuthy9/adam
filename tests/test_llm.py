@@ -5,6 +5,7 @@ import pytest
 
 from adam.config import Config, LLMConfig
 from adam.llm import (
+    AnthropicClient,
     Budget,
     LLMRequest,
     LLMUnavailable,
@@ -80,6 +81,60 @@ def test_http_client_parses_usage_and_cost(monkeypatch):
         LLMRequest(kind="decide", system="s", prompt="p"))
     assert res.input_tokens == 1000 and res.output_tokens == 200
     assert res.cost_usd == pytest.approx(0.002)
+
+
+def _capture(sent: list, reply: dict):
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=reply)
+    return httpx.MockTransport(handler)
+
+
+OPENAI_REPLY = {"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+ANTHROPIC_REPLY = {"content": [{"type": "text", "text": "{}"}], "usage": {"input_tokens": 1, "output_tokens": 1}}
+
+
+def test_openai_client_sends_extra_body(monkeypatch):
+    # 例如 DeepSeek 默认开思考模式，要在请求里加 thinking.type=disabled 才能关掉
+    sent = []
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test",
+                    extra_body={"thinking": {"type": "disabled"}})
+    OpenAICompatClient(cfg, transport=_capture(sent, OPENAI_REPLY)).complete(
+        LLMRequest(kind="decide", system="s", prompt="p", max_tokens=300))
+    assert sent[0]["thinking"] == {"type": "disabled"}
+    assert sent[0]["model"] == "m" and sent[0]["max_tokens"] == 300
+
+
+def test_extra_body_cannot_override_request_fields(monkeypatch):
+    sent = []
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test",
+                    extra_body={"model": "other", "max_tokens": 99999, "messages": []})
+    OpenAICompatClient(cfg, transport=_capture(sent, OPENAI_REPLY)).complete(
+        LLMRequest(kind="decide", system="s", prompt="p", max_tokens=300))
+    assert sent[0]["model"] == "m"
+    assert sent[0]["max_tokens"] == 300
+    assert sent[0]["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "p"}]
+
+
+def test_anthropic_client_sends_extra_body(monkeypatch):
+    sent = []
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    cfg = LLMConfig(provider="anthropic", model="m", base_url="https://example.test/v1/messages",
+                    extra_body={"thinking": {"type": "disabled"}})
+    AnthropicClient(cfg, transport=_capture(sent, ANTHROPIC_REPLY)).complete(
+        LLMRequest(kind="decide", system="s", prompt="p"))
+    assert sent[0]["thinking"] == {"type": "disabled"}
+    assert sent[0]["system"] == "s"
+
+
+def test_load_config_reads_extra_body(tmp_path):
+    from adam.config import load_config
+    p = tmp_path / "c.yaml"
+    p.write_text("llm:\n  extra_body:\n    thinking:\n      type: disabled\n", encoding="utf-8")
+    assert load_config(p).llm.extra_body == {"thinking": {"type": "disabled"}}
+    assert load_config(None).llm.extra_body == {}
 
 
 def test_missing_key_is_unavailable(monkeypatch):

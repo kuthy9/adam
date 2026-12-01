@@ -23,6 +23,9 @@ class LLMConfig:
     max_retries: int = 3
     backoff_s: float = 5.0
     mock_seed: int = 1
+    # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息）。
+    # 例如 DeepSeek 默认开思考模式，思考 token 会挤占输出上限，关掉：{"thinking": {"type": "disabled"}}
+    extra_body: dict = field(default_factory=dict)
 
 
 @dataclass

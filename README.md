@@ -39,6 +39,7 @@ adam status                                            # 看看它怎么样
 2. 改 `config.yaml` 的 `llm` 部分，例子见文件里的注释：
    - Anthropic：`provider: anthropic`，`model: claude-haiku-5-5`
    - 兼容 OpenAI 格式的服务（如 OpenRouter）：`provider: openai`，并填 `base_url` 和 `model`
+   - DeepSeek：同上，另外要用 `extra_body` 关掉它默认开着的思考模式，否则回答会被截断（见配置文件里的例子 3）
 3. **把 `price_in_per_mtok` 和 `price_out_per_mtok` 改成你所用模型的官网价格。** 预算控制完全靠这两个数。
 4. 设置预算：`budget.per_life_usd`（每条命上限）、`budget.per_month_usd`（每月上限）。
 5. 可以把 `world.tick_seconds` 设成 30 之类，让它慢一点活，花费摊得更平。

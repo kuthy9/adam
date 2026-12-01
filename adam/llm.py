@@ -117,8 +117,8 @@ class AnthropicClient(_HTTPClient):
     def complete(self, req: LLMRequest) -> LLMResult:
         headers = {"x-api-key": self._key(), "anthropic-version": "2023-06-01",
                    "content-type": "application/json"}
-        body = {"model": self.cfg.model, "max_tokens": req.max_tokens, "system": req.system,
-                "messages": [{"role": "user", "content": req.prompt}]}
+        body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
+                "system": req.system, "messages": [{"role": "user", "content": req.prompt}]}
         data = self._post(self.cfg.base_url or self.URL, headers, body)
         text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         usage = data.get("usage", {})
@@ -129,7 +129,7 @@ class AnthropicClient(_HTTPClient):
 class OpenAICompatClient(_HTTPClient):
     def complete(self, req: LLMRequest) -> LLMResult:
         headers = {"authorization": f"Bearer {self._key()}", "content-type": "application/json"}
-        body = {"model": self.cfg.model, "max_tokens": req.max_tokens,
+        body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "messages": [{"role": "system", "content": req.system},
                              {"role": "user", "content": req.prompt}]}
         url = self.cfg.base_url.rstrip("/") + "/chat/completions"
