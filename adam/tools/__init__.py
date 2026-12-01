@@ -119,3 +119,17 @@ class Toolbox:
         ctx.log.monitor(ctx.tick, kind, {"tool": name, "reason": res.reason, "content": content})
         title = "灰色动作已执行" if res.verdict == "gray" else "违法动作被拦下"
         ctx.notifier.send(title, f"{ctx.life_id} · {name}\n{content}\n理由：{res.reason}", "high")
+
+
+def build_toolbox(cfg, desk, world=None, transport=None) -> Toolbox:
+    """按配置组装它的身体。沙盒工具只在 world.mode = sandbox 时装上。"""
+    from .accounts import RequestAccountTool
+    from .api import HttpApiTool
+    from .inner import DiaryTool, ProjectTool
+    from .web import ReadWebTool
+    tools = [DiaryTool(), ProjectTool(), RequestAccountTool(desk), ReadWebTool(cfg.tools, transport),
+             HttpApiTool(cfg.tools, desk, transport)]
+    if cfg.world.mode == "sandbox" and world is not None:
+        from .sandbox import SandboxTool
+        tools.append(SandboxTool(world))
+    return Toolbox(tools)
