@@ -22,7 +22,7 @@ def setup(tmp_path, client):
     cfg = Config()
     mind = Mind(client, Wallet(tmp_path / "w.json", WalletConfig(), FakeClock()), cfg)
     mem = MemoryGraph(tmp_path / "m.db")
-    state = SharedState(Body(energy=50, reserve=5, sleepiness=0.9, awake_ticks=40), Emotion(anxiety=0.8))
+    state = SharedState(Body(sleepiness=0.9, awake_ticks=40), Emotion(anxiety=0.8))
     return cfg, mind, mem, state
 
 
@@ -61,7 +61,7 @@ def test_sleep_links_propositions_to_episodes(tmp_path):
 
 def test_sleep_prunes_to_cap(tmp_path):
     cfg, mind, mem, state = setup(tmp_path, MockClient(2))
-    cfg.energy.max_memory_nodes = 50
+    cfg.body.max_memory_nodes = 50
     for i in range(200):
         mem.add(f"琐事 {i}", "episode", tick=i, importance=0.1)
     report = run_sleep(mind, Genome(id="t"), state, mem, cfg, tick=200, last_sleep_tick=150)

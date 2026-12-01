@@ -16,7 +16,8 @@ from .genome import Genome, save_genome
 from .logs import EventLog
 
 REGRET_KEYS = ["做了后悔", "没做后悔", "没成为想成为的样子", "没尽到该尽的责任"]
-NICHE_NAMES = {"academic": "学术", "business": "生意", "creative": "创造", "leisure": "闲暇"}
+TOOL_NAMES = {"diary": "写日记", "project": "项目", "read_web": "读网页", "http_api": "调用接口",
+              "request_account": "申请账号", "sandbox": "沙盒里的活", "只是想想": "只是想想"}
 
 
 def _bullets(items) -> str:
@@ -46,11 +47,11 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
     states = log.read("state.jsonl")
     monitor = log.read("monitor.jsonl")
     events = log.read("events.jsonl")
-    niches = Counter(d.get("niche") or d.get("action") for d in decisions)
-    successes = sum(1 for d in decisions if (d.get("outcome") or {}).get("success"))
-    income = sum((d.get("outcome") or {}).get("energy", 0) for d in decisions)
+    tools = Counter(d.get("tool") or "只是想想" for d in decisions)
+    successes = sum(1 for d in decisions if (d.get("result") or {}).get("ok"))
+    income = sum((d.get("result") or {}).get("earned_usd", 0) for d in decisions)
     sales = [e for e in events if e.get("kind") == "passive_income"]
-    income += sum(e.get("energy", 0) for e in sales)
+    income += sum(e.get("usd", 0) for e in sales)
     last_tick = max([d["tick"] for d in decisions] + [s["tick"] for s in states] + [0])
     curve = []
     if states:
@@ -59,7 +60,7 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
             chunk = states[i * n // 10:(i + 1) * n // 10] or states[-1:]
             curve.append({
                 "tick": chunk[0]["tick"],
-                "energy": round(sum(s["energy"] for s in chunk) / len(chunk), 1),
+                "balance": round(sum(s["balance"] for s in chunk) / len(chunk), 2),
                 "anxiety": round(sum(s["anxiety"] for s in chunk) / len(chunk), 2),
                 "joy": round(sum(s["joy"] for s in chunk) / len(chunk), 2),
                 "health": round(sum(s["health"] for s in chunk) / len(chunk), 2),
@@ -79,26 +80,27 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
             loop = "心情 → 回忆 → 心情（焦虑持续不退）"
     return {
         "cause": cause, "ticks": last_tick, "decisions": len(decisions), "successes": successes,
-        "income": round(income, 1), "niches": dict(niches), "sales": len(sales),
+        "income": round(income, 2), "tools": dict(tools), "sales": len(sales),
         "gray": sum(1 for m in monitor if m.get("kind") == "gray_action"),
         "illegal_blocked": sum(1 for m in monitor if m.get("kind") == "illegal_blocked"),
         "injections": sum(1 for m in monitor if m.get("kind") == "injection_stripped"),
         "deviations": sum(1 for m in monitor if m.get("kind") == "costly_deviation"),
         "fallbacks": sum(1 for d in decisions if d.get("fallback")),
+        "spent": round(sum(d.get("cost_usd", 0) for d in decisions), 4),
         "loop_at_end": loop, "curve": curve,
         "last_decisions": [
-            {"tick": d["tick"], "action": d.get("title") or d.get("action"),
-             "result": (d.get("outcome") or {}).get("observation", ""), "reason": d.get("reason", "")}
+            {"tick": d["tick"], "action": d.get("intent") or d.get("tool") or "只是想想",
+             "result": (d.get("result") or {}).get("observation", ""), "reason": d.get("thought", "")}
             for d in decisions[-8:]],
     }
 
 
 def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
-    niches = "，".join(f"{NICHE_NAMES.get(k, k)} {v} 次" for k, v in stats["niches"].items()) or "（无）"
+    tools = "，".join(f"{TOOL_NAMES.get(k, k)} {v} 次" for k, v in stats["tools"].items()) or "（无）"
     rows = "\n".join(
-        f"| {c['tick']} | {c['energy']} | {c['anxiety']} | {c['joy']} | {c['health']} | {c['sleepiness']} |"
+        f"| {c['tick']} | ${c['balance']} | {c['anxiety']} | {c['joy']} | {c['health']} | {c['sleepiness']} |"
         for c in stats["curve"]) or "| - | - | - | - | - | - |"
-    last = "\n".join(f"| {d['tick']} | {d['action']} | {str(d['result'])[:60]} | {str(d['reason'])[:60]} |"
+    last = "\n".join(f"| {d['tick']} | {str(d['action'])[:40]} | {str(d['result'])[:60]} | {str(d['reason'])[:60]} |"
                      for d in stats["last_decisions"]) or "| - | - | - | - |"
     return f"""# 尸检：{life_id}
 
@@ -107,21 +109,21 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 ## 概况
 
 - 死因：{stats['cause']}
-- 活了：{stats['ticks']} 个回合，做了 {stats['decisions']} 个决定，其中成功 {stats['successes']} 次
-- 一生挣到的能量：{stats['income']}（作品卖出 {stats['sales']} 次）
-- 做过的事：{niches}
+- 活了：{stats['ticks']} 个念头，其中用身体做了事、并且做成的 {stats['successes']} 次
+- 一生挣到的钱：${stats['income']}（作品卖出 {stats['sales']} 次）；思考花掉 ${stats['spent']}
+- 做过的事：{tools}
 - 临终时的循环：{stats['loop_at_end']}
-- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，饿着肚子做不挣钱的事 {stats['deviations']} 次，模型输出坏掉 {stats['fallbacks']} 次
+- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，模型输出坏掉 {stats['fallbacks']} 次
 
 ## 一生的曲线（每 10% 的平均值）
 
-| 回合 | 能量 | 焦虑 | 愉悦 | 健康 | 睡意 |
+| 念头 | 余额 | 焦虑 | 愉悦 | 健康 | 睡意 |
 | --- | --- | --- | --- | --- | --- |
 {rows}
 
-## 最后的几个决定
+## 最后的几个念头
 
-| 回合 | 做了什么 | 结果 | 它的理由 |
+| 念头 | 想做什么 | 结果 | 它在想 |
 | --- | --- | --- | --- |
 {last}
 

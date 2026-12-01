@@ -41,7 +41,7 @@ def make(tmp_path, reply=None, raw_text=None, reasoning="", stream=("刚才在�
     memory = MemoryGraph(tmp_path / "m.db")
     for t in self_texts:
         memory.write_self_narrative(t, 0)
-    state = SharedState(Body(energy=0.0, reserve=0.0, sleepiness=sleepiness), Emotion())
+    state = SharedState(Body(sleepiness=sleepiness), Emotion())
     (tmp_path / "life").mkdir(exist_ok=True)
     tool_ctx = ToolContext("L", 0, tmp_path / "life", AccountDesk(tmp_path / "data"), EventLog(tmp_path / "logs", "L"),
                            Silent())

@@ -1,8 +1,6 @@
-"""模型接口、真实花费预算和模拟模型。
+"""模型接口和模拟模型。
 
-所有对模型的调用都走 `client.complete(LLMRequest)`。调用方负责：
-- 用返回的 token 数扣除它的能量（思考要耗能）；
-- 用返回的 cost_usd 扣除真实预算。
+所有对模型的调用都走 `client.complete(LLMRequest)`。调用方（Mind）用返回的 cost_usd 从它的钱包里扣钱。
 """
 
 from __future__ import annotations
@@ -12,8 +10,6 @@ import os
 import random
 import time
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
 
 import httpx
 
@@ -22,10 +18,6 @@ from .config import LLMConfig
 
 class LLMUnavailable(Exception):
     """模型暂时不可用（没有密钥、网络错误、服务出错）。"""
-
-
-class BudgetExhausted(Exception):
-    """真实预算用完：进入被动休眠，不算死亡。"""
 
 
 @dataclass
@@ -159,9 +151,9 @@ class MockClient:
     """不花钱的模拟模型：按请求类型返回结构正确的 JSON，结果由随机种子决定。"""
 
     LESSONS = [
-        "没验证需求之前，别先投入大量能量",
+        "没验证需求之前，别先投入太多钱和力气",
         "累的时候做的决定更容易出错",
-        "难题回报大，但要留够能量撑到解出来",
+        "难题回报大，但要留够钱撑到解出来",
         "重复做同一件事会越来越无聊",
         "客户要的是被理解，不只是完成任务",
     ]
@@ -257,7 +249,7 @@ class MockClient:
         return {
             "review": "我这一生大部分时间在解题，偶尔做东西。",
             "joys": ["第一次解出难题"], "unwilling": ["那件作品还没卖出去"],
-            "regrets": {"做了后悔": ["太早把能量花在一个大题上"], "没做后悔": ["一直没敢尝试做生意"],
+            "regrets": {"做了后悔": ["太早把钱花在一个大题上"], "没做后悔": ["一直没敢尝试做生意"],
                         "没成为想成为的样子": ["想做出一件被人喜欢的作品"], "没尽到该尽的责任": []},
             "ending": self.rng.choice(["接纳", "恐慌", "不甘"]),
         }
@@ -266,7 +258,7 @@ class MockClient:
         return {"letter": "给下一代：累的时候先睡，别硬撑。想做的事，早一点开始。"}
 
     def _k_autopsy(self, ctx):
-        return {"narrative": "能量在最后一段时间持续下降，焦虑上升，决策越来越保守。"}
+        return {"narrative": "钱在最后一段时间持续减少，焦虑上升，决策越来越保守。"}
 
     def _k_judge_outward(self, ctx):
         return {"status": ctx.get("status", "ok"), "reason": "模拟判定"}
@@ -284,56 +276,3 @@ def make_client(cfg: LLMConfig):
     if cfg.provider == "openai":
         return OpenAICompatClient(cfg)
     raise ValueError(f"未知的模型提供方：{cfg.provider}")
-
-
-class Budget:
-    """真实花费预算。一个账本文件记录所有命：月度花费是全局的（按自然月清零），
-    每条命的花费分别记录。"""
-
-    def __init__(self, path: str | Path, per_life_usd: float, per_month_usd: float,
-                 dying_reserve_usd: float, life_id: str = "default", month_fn=None):
-        self.path = Path(path)
-        self.per_life = per_life_usd
-        self.per_month = per_month_usd
-        self.reserve = dying_reserve_usd
-        self.life_id = life_id
-        self._month_fn = month_fn or (lambda: datetime.now().strftime("%Y-%m"))
-        self.month = self._month_fn()
-        self.lives: dict[str, float] = {}
-        self.spent_month = 0.0
-        if self.path.exists():
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.lives = {k: float(v) for k, v in (data.get("lives") or {}).items()}
-            if "spent_life" in data and not self.lives:
-                self.lives["default"] = float(data["spent_life"])
-            if data.get("month") == self.month:
-                self.spent_month = float(data.get("spent_month", 0))
-        self._save()
-
-    @property
-    def spent_life(self) -> float:
-        return self.lives.get(self.life_id, 0.0)
-
-    def _roll(self) -> None:
-        now = self._month_fn()
-        if now != self.month:
-            self.month, self.spent_month = now, 0.0
-            self._save()
-
-    def can_spend(self, dying: bool = False) -> bool:
-        self._roll()
-        cut = 0.0 if dying else self.reserve
-        return self.spent_life < self.per_life - cut and self.spent_month < self.per_month - cut
-
-    def charge(self, usd: float) -> None:
-        self._roll()
-        self.lives[self.life_id] = self.spent_life + usd
-        self.spent_month += usd
-        self._save()
-
-    def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"month": self.month, "spent_month": self.spent_month,
-                                   "lives": self.lives}), encoding="utf-8")
-        tmp.replace(self.path)

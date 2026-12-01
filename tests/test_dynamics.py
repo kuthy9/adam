@@ -1,7 +1,6 @@
 import copy
 
-from adam.config import EnergyConfig
-from adam.dynamics import apply_events, basal_cost, death_cause, tick_loops
+from adam.dynamics import apply_events, death_cause, tick_loops
 from adam.genome import HARD_RULES, Genome, load_genome, save_genome
 from adam.state import Body, Emotion, SharedState
 
@@ -10,7 +9,7 @@ def make_state(**emo):
     e = Emotion(anxiety=0.3, joy=0.5, boredom=0.2, curiosity=0.6)
     for k, v in emo.items():
         setattr(e, k, v)
-    return SharedState(Body(energy=100, reserve=5), e)
+    return SharedState(Body(), e)
 
 
 def test_hard_rules_cannot_be_removed(tmp_path):
@@ -63,24 +62,22 @@ def test_baseline_return():
     assert abs(s.emotion.joy - g.emotion_baseline["joy"]) < 0.1
 
 
-def test_memory_and_poor_health_raise_basal_cost():
-    cfg = EnergyConfig()
-    assert basal_cost(100, cfg, asleep=False) > basal_cost(0, cfg, asleep=False)
-    assert basal_cost(0, cfg, asleep=True) < basal_cost(0, cfg, asleep=False)
-    assert basal_cost(0, cfg, asleep=False, health=0.5) > basal_cost(0, cfg, asleep=False, health=1.0)
-
-
 def test_death_cause():
-    s = make_state()
-    s.body.energy = 0
-    assert death_cause(s, memory_share=0.6) == "被自己的历史压垮"
-    assert death_cause(s, memory_share=0.1) == "饿死"
-    s.body.energy = 1
-    assert death_cause(s, memory_share=0.9) is None
+    assert death_cause(0.6) == "被自己的历史压垮"
+    assert death_cause(0.1) == "饿死"
+    assert death_cause(0.6, crush_share=0.8) == "饿死"
+
+
+def test_short_runway_makes_anxious():
+    g = Genome(id="t")
+    broke, fine = make_state(), make_state()
+    tick_loops(broke, g, runway_days=1.0)
+    tick_loops(fine, g, runway_days=None)
+    assert broke.emotion.anxiety > fine.emotion.anxiety
 
 
 def test_state_roundtrip():
     s = make_state(anxiety=0.7)
     s2 = SharedState.from_dict(copy.deepcopy(s.to_dict()))
-    assert s2.emotion.anxiety == 0.7 and s2.body.energy == 100
-    assert "能量" in s2.describe()
+    assert s2.emotion.anxiety == 0.7 and s2.body.health == 1.0
+    assert not hasattr(s2.body, "energy")

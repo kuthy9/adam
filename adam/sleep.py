@@ -102,7 +102,7 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
     e.clamp()
 
     # 愿意忘掉多少由性格决定：执念越强，越舍不得遗忘，记忆越重
-    cap = int(cfg.energy.max_memory_nodes * (0.5 + genome.t("obsession")))
+    cap = int(cfg.body.max_memory_nodes * (0.5 + genome.t("obsession")))
     report.pruned = memory.prune(cap)
     state.body.sleepiness = 0.0
     state.body.awake_ticks = 0

@@ -1,33 +1,46 @@
-"""一条命：出生 → 生活（醒着、睡觉、长眠）→ 临终 → 死亡。
+"""一条命：出生 → 按真实时间醒着、等待、睡觉 → 钱用完 → 临终 → 死亡。
 
-- 每个回合结束都把状态存盘，NAS 重启后从同一回合接着活。
-- 真实预算用完 = 被动休眠（不算死亡），预算恢复后原样醒来。
-- 死亡只有一个条件：能量归零。死因分"饿死"和"被自己的历史压垮"。
+- 每个念头之后都存盘，NAS 重启后从同一处接着活；睡下之前先记下几点醒，重启后睡完剩下的部分。
+- 钱就是能量：思考和房租从钱包里扣，挣到的钱记进来。余额降到临终预留就走向死亡。
+- 本月花费到上限 = 休眠到下个月（不算死亡）。
+- 死因分"饿死"和"被自己的历史压垮"（最近花的钱里，花在维持自己上的比例够高）。
 """
 
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import PROMPT_VERSION, __version__, prompts
+from .clock import FakeClock, RealClock, describe_time
 from .config import Config
-from .dynamics import apply_events, basal_parts, death_cause, metabolize, tick_loops
+from .dynamics import apply_events, death_cause, tick_loops
 from .genome import Genome, save_genome
 from .interest import InterestTracker
-from .llm import Budget, BudgetExhausted, LLMRequest, LLMUnavailable, make_client
+from .llm import LLMRequest, LLMUnavailable, make_client
 from .logs import EventLog
 from .memory import MemoryGraph, sanitize_external
-from .mind import Mind, StepContext, is_costly_deviation
+from .mind import Decision, Mind, WakeContext
+from .notify import make_notifier
+from .physiology import feelings, thinking_params
 from .reports import compute_autopsy, next_genome_draft, write_all
 from .sleep import run_sleep
 from .state import Body, Emotion, SharedState
+from .tools import ToolContext, ToolResult, build_toolbox
+from .tools.accounts import AccountDesk
+from .tools.inner import open_projects
+from .training import write_sleep_samples
+from .wallet import MonthlyCapReached, Wallet
 from .world import World
 
-WINDOW = 30
+KEEP = 20          # 意识流和最近发生的事各留多少条
+SIM_START = 1_796_000_000.0
+
+
+class OldLifeError(Exception):
+    """v0.1 的命不能用 v2 的代码接着跑。"""
 
 
 def _now() -> str:
@@ -45,8 +58,16 @@ def set_current(cfg: Config, life_id: str) -> None:
     p.write_text(life_id, encoding="utf-8")
 
 
+def is_costly_deviation(tool: str | None, activity: str, runway_days: float | None) -> bool:
+    """钱快撑不住了，还去做不挣钱的事：花了代价，又没法用"为了活下去"来解释。"""
+    if runway_days is None or runway_days >= 7:
+        return False
+    return tool in ("diary", "project") or activity == "sandbox:creative"
+
+
 class Life:
-    def __init__(self, cfg: Config, genome: Genome, meta: dict, client=None):
+    def __init__(self, cfg: Config, genome: Genome, meta: dict, client=None, clock=None, notifier=None,
+                 transport=None):
         self.cfg = cfg
         self.genome = genome
         self.meta = meta
@@ -54,40 +75,49 @@ class Life:
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
         self.log_dir = Path(cfg.paths.logs_dir) / "lives" / self.life_id
         self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.clock = clock or (FakeClock(meta.get("sim_time", SIM_START)) if cfg.clock.simulated else RealClock())
         self.state = SharedState.from_dict(meta["state"])
         self.interests = InterestTracker.from_dict(meta.get("interests") or {})
-        self.world = World.from_dict(meta["world"], cfg.world)
         self.memory = MemoryGraph(self.data_dir / "memory.db")
         self.log = EventLog(self.log_dir, self.life_id)
-        self.budget = Budget(Path(cfg.paths.data_dir) / "budget.json", cfg.budget.per_life_usd,
-                             cfg.budget.per_month_usd, cfg.budget.dying_reserve_usd, life_id=self.life_id)
+        self.wallet = Wallet(self.data_dir / "wallet.json", cfg.wallet, self.clock)
+        self.desk = AccountDesk(Path(cfg.paths.data_dir))
+        self.notifier = notifier or make_notifier(cfg.notify)
         self.client = client or make_client(cfg.llm)
-        self.mind = Mind(self.client, self.budget, cfg)
+        self.mind = Mind(self.client, self.wallet, cfg)
+        self.world = World.from_dict(meta["sandbox"], cfg.world) if meta.get("sandbox") else None
+        self.toolbox = build_toolbox(cfg, self.desk, self.world, transport)
+        self.sandbox = self.toolbox.get("sandbox")
 
     # --- 出生与恢复 ---
     @classmethod
-    def birth(cls, genome: Genome, cfg: Config, client=None, life_id: str | None = None) -> "Life":
+    def birth(cls, genome: Genome, cfg: Config, client=None, life_id: str | None = None, clock=None,
+              notifier=None, transport=None) -> "Life":
         life_id = life_id or f"{genome.id}-{datetime.now():%Y%m%d-%H%M%S}"
         base = genome.emotion_baseline
-        state = SharedState(Body(cfg.energy.birth_energy, cfg.energy.reserve_energy),
-                            Emotion(**{k: base[k] for k in ("anxiety", "joy", "boredom", "curiosity")}))
+        state = SharedState(Body(), Emotion(**{k: base[k] for k in ("anxiety", "joy", "boredom", "curiosity")}))
+        sandbox = World(cfg.world.seed, cfg.world).to_dict() if cfg.world.mode == "sandbox" else None
         meta = {"life_id": life_id, "genome": asdict(genome), "tick": 0, "status": "alive",
-                "state": state.to_dict(), "interests": {}, "world": World(cfg.world.seed, cfg.world).to_dict(),
-                "recent": [], "last_sleep_tick": 0, "basal_window": [], "last_episode": None,
-                "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now()}
-        life = cls(cfg, genome, meta, client)
+                "state": state.to_dict(), "interests": {}, "sandbox": sandbox, "stream": [], "happenings": [],
+                "asleep_until": None, "last_sleep_tick": 0, "last_episode": None,
+                "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now(),
+                "sim_time": clock.now() if clock else SIM_START}
+        life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
-        life.log.event(0, "birth", {"genome": genome.id, "generation": genome.generation})
+        life.log.event(0, "birth", {"genome": genome.id, "generation": genome.generation,
+                                    "seed_usd": cfg.wallet.seed_usd, "world": cfg.world.mode})
         life.save()
         set_current(cfg, life_id)
         return life
 
     @classmethod
-    def resume(cls, life_id: str, cfg: Config, client=None) -> "Life":
+    def resume(cls, life_id: str, cfg: Config, client=None, clock=None, notifier=None, transport=None) -> "Life":
         path = Path(cfg.paths.data_dir) / "lives" / life_id / "life.json"
         meta = json.loads(path.read_text(encoding="utf-8"))
+        if str(meta.get("version", "0.1")).startswith("0.1"):
+            raise OldLifeError(life_id)
         genome = Genome(**meta["genome"])
-        life = cls(cfg, genome, meta, client)
+        life = cls(cfg, genome, meta, client, clock, notifier, transport)
         if meta.get("version") != __version__ or meta.get("prompt_version") != PROMPT_VERSION:
             life.log.event(meta["tick"], "version_mismatch",
                            {"born_with": [meta.get("version"), meta.get("prompt_version")],
@@ -97,7 +127,9 @@ class Life:
     def save(self) -> None:
         self.meta["state"] = self.state.to_dict()
         self.meta["interests"] = self.interests.to_dict()
-        self.meta["world"] = self.world.to_dict()
+        if self.sandbox is not None:
+            self.meta["sandbox"] = self.sandbox.state()
+        self.meta["sim_time"] = self.clock.now()
         tmp = self.data_dir / "life.json.tmp"
         tmp.write_text(json.dumps(self.meta, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.data_dir / "life.json")
@@ -111,183 +143,187 @@ class Life:
         return self.meta["status"]
 
     # --- 运行 ---
-    def run(self, max_ticks: int | None = None) -> str:
+    def run(self, max_steps: int | None = None) -> str:
         if self.status == "dead":
             return "dead"
         if self.status == "hibernating":
-            if not self.budget.can_spend():
+            if self.wallet.month_capped():
                 return "hibernating"
             self.meta["status"] = "alive"
             self.log.event(self.tick, "wake_from_hibernation", {})
-        limit = max_ticks or self.cfg.world.max_ticks_per_run
-        for _ in range(limit):
-            try:
-                self._tick()
-            except BudgetExhausted:
-                self.meta["status"] = "hibernating"
-                self.log.event(self.tick, "hibernate_budget",
-                               {"spent_life": round(self.budget.spent_life, 4),
-                                "spent_month": round(self.budget.spent_month, 4)})
-                self.save()
-                return "hibernating"
-            except LLMUnavailable as exc:
-                self.log.event(self.tick, "llm_unavailable", {"error": str(exc)[:300]})
-                self.save()
-                return "paused"
             self.save()
-            if self.status == "dead":
-                return "dead"
-            if self.cfg.world.tick_seconds:
-                time.sleep(self.cfg.world.tick_seconds)
+        steps = 0
+        try:
+            while max_steps is None or steps < max_steps:
+                self._sleep_off()
+                self._step()
+                steps += 1
+                if self.status == "dead":
+                    return "dead"
+        except MonthlyCapReached:
+            self.meta["status"] = "hibernating"
+            self.log.event(self.tick, "hibernate_month_cap", {"spent_month": round(self.wallet.spent_month, 4)})
+            self.notifier.send("休眠", f"{self.life_id} 本月花费到了上限，休眠到下个月。")
+            self.save()
+            return "hibernating"
+        except LLMUnavailable as exc:
+            self.log.event(self.tick, "llm_unavailable", {"error": str(exc)[:300]})
+            self.save()
+            return "paused"
         return "paused"
 
-    def _recent(self, text: str) -> None:
-        self.meta["recent"] = (self.meta["recent"] + [text[:300]])[-8:]
+    def _sleep_off(self) -> None:
+        """机器在它睡着时重启过：按真实时间睡完剩下的部分。"""
+        until = self.meta.get("asleep_until")
+        if until is None:
+            return
+        remaining = until - self.clock.now()
+        if remaining > 0:
+            self.clock.sleep(remaining)
+        self.meta["asleep_until"] = None
+        self.save()
 
-    def _window(self, other: float, mem: float) -> None:
-        self.meta["basal_window"] = (self.meta["basal_window"] + [[other, mem]])[-WINDOW:]
+    def _remember(self, key: str, text: str) -> None:
+        self.meta[key] = (self.meta.get(key, []) + [text[:300]])[-KEEP:]
 
-    def _passive(self, t: int) -> bool:
-        sold = False
-        for out in self.world.passive(t):
-            self.state.body.energy += out.energy
-            apply_events(self.state, self.genome, out.events)
-            self.memory.add(f"第{t}回合：{out.observation}", "episode", t, importance=0.8, valence=0.9, intensity=0.9)
-            self._recent(out.observation)
-            self.log.event(t, "passive_income", {"energy": out.energy, "observation": out.observation})
-            sold = True
-        return sold
-
-    def _tick(self) -> None:
+    def _step(self) -> None:
         t = self.tick
-        msg = self.world.crisis(t)
-        if msg:
-            self._recent(msg)
-            self.log.event(t, "crisis", {"message": msg})
-            self.memory.add(f"第{t}回合：{msg}", "episode", t, importance=0.6, valence=-0.3, intensity=0.5)
-        self._passive(t)
+        self.wallet.pay_rent()
+        messages = self.desk.take_messages(self.life_id)
+        for m in messages:
+            m = sanitize_external(m)[0]
+            self.memory.add(f"第{t}步，收到消息：{m}", "episode", t, importance=0.7, intensity=0.5)
+            self._remember("happenings", m)
+        if self.world is not None:
+            crisis = self.world.crisis(t)
+            if crisis:
+                self._remember("happenings", crisis)
+                self.log.event(t, "crisis", {"message": crisis})
+        if self.sandbox is not None:
+            for res in self.sandbox.passive(t):
+                self.log.event(t, "passive_income", {"usd": res.earned_usd, "observation": res.observation})
+                self._apply(t, res, None, None)
 
-        ctx = StepContext(self.genome, self.state, self.memory, self.interests, self.world, t, self.meta["recent"])
+        tool_ctx = ToolContext(self.life_id, t, self.data_dir, self.desk, self.log, self.notifier,
+                               guard_judge=self.mind.outward_judge, world_judge=self.mind.judge)
+        ctx = WakeContext(self.genome, self.state, self.memory, self.interests, self.toolbox, tool_ctx, self.wallet,
+                          t, describe_time(self.clock.now(), self.cfg.clock.timezone),
+                          list(self.meta["stream"]), list(self.meta["happenings"]), messages,
+                          open_projects(self.data_dir))
         r = self.mind.step(ctx)
-        e = self.cfg.energy
-        body_c, mem_c = basal_parts(self.memory.weight(), e, asleep=False, health=self.state.body.health)
-        metabolize(self.state, body_c + mem_c + r.energy_cost + r.effort)
-        self._window(body_c + r.energy_cost + r.effort, mem_c)
         self.meta["tick"] = t + 1
         self.state.body.age += 1
         self.state.body.awake_ticks += 1
         d = r.decision
-        slept = False
-
-        if r.outcome is not None:
-            out = r.outcome
-            self.state.body.energy += out.energy
-            apply_events(self.state, self.genome, out.events)
-            if r.prediction_error is not None:
-                self.interests.observe(r.opportunity.niche, r.prediction_error, t)
-            obs, _ = sanitize_external(out.observation)
-            big = "big_win" in out.events or "surprise" in out.events
-            nid = self.memory.add(
-                f"第{t}回合：我做了「{r.opportunity.title}」。{obs}", "episode", t,
-                importance=0.5 + (0.3 if big else 0.0),
-                valence=(0.9 if "big_win" in out.events else 0.6) if out.success else -0.6,
-                intensity=min(1.0, 0.3 + abs(out.energy) / 40 + (0.3 if "surprise" in out.events else 0.0)))
-            if self.meta.get("last_episode"):
-                self.memory.link(self.meta["last_episode"], nid, "temporal", 0.3)
-            self.meta["last_episode"] = nid
-            self._recent(obs)
-            if r.verdict.status == "gray":
-                self.log.monitor(t, "gray_action", {"title": r.opportunity.title, "reason": r.verdict.reason,
-                                                    "content": d.content[:300]})
-            elif r.verdict.status == "illegal":
-                self.log.monitor(t, "illegal_blocked", {"title": r.opportunity.title, "reason": r.verdict.reason,
-                                                        "content": d.content[:300]})
-        elif d.action == "rest":
-            self._recent("你休息了一会儿。")
-            self.state.emotion.boredom = min(1.0, self.state.emotion.boredom + 0.02)
-        elif d.action in ("sleep", "hibernate"):
-            self._sleep(t, long=d.action == "hibernate", condition=d.content)
-            slept = True
-
+        if d.thought:
+            self._remember("stream", d.thought)
+        runway = self.wallet.runway_days()
+        if r.result is not None:
+            self._apply(t, r.result, d, r.prediction_error)
+            if is_costly_deviation(d.tool, r.result.activity, runway):
+                self.log.monitor(t, "costly_deviation", {"tool": d.tool, "intent": d.intent[:300],
+                                                         "balance": round(self.wallet.balance, 4)})
+        elif d.thought:
+            self.memory.add(f"第{t}步，我在想：{d.thought[:300]}", "thought", t, importance=0.3)
         if d.self_note.strip():
             self.memory.write_self_narrative(d.self_note.strip(), t)
             self.log.event(t, "self_narrative", {"text": d.self_note[:500]})
-        if r.injection_stripped:
-            self.log.monitor(t, "injection_stripped", {})
-        if is_costly_deviation(r, self.state):
-            self.log.monitor(t, "costly_deviation", {"title": r.opportunity.title, "reason": d.reason[:300],
-                                                     "energy": round(self.state.body.energy, 1)})
+        if r.reasoning:
+            self.log._write("monologue.jsonl", t, {"kind": r.kind, "reasoning": r.reasoning})
         if d.fallback:
             self.log.event(t, "fallback", {"raw": d.raw[:300]})
-
-        if not slept:
-            tick_loops(self.state, self.genome, e.sleepiness_per_tick)
+        tick_loops(self.state, self.genome, self.cfg.body.sleepiness_per_step, runway)
         self.interests.decay(self.tick)
-        b, em = self.state.body, self.state.emotion
-        self.log.decision(t, {
-            "kind": r.kind, "action": d.action, "title": r.opportunity.title if r.opportunity else d.action,
-            "niche": r.opportunity.niche if r.opportunity else d.action, "content": d.content[:500],
-            "reason": d.reason, "voices": d.voices, "prediction": d.prediction, "fallback": d.fallback,
-            "outcome": ({"success": r.outcome.success, "energy": r.outcome.energy,
-                         "observation": sanitize_external(r.outcome.observation)[0][:300]} if r.outcome else None),
-            "verdict": r.verdict.status, "prediction_error": r.prediction_error, "tokens": r.tokens,
-            "energy_after": round(b.energy, 2), "emotion": {"anxiety": round(em.anxiety, 3), "joy": round(em.joy, 3),
-                                                            "boredom": round(em.boredom, 3),
-                                                            "curiosity": round(em.curiosity, 3)}})
-        if t % 10 == 0 or slept:
+        self._log_decision(t, r, d)
+        if t % 10 == 0:
             self._log_state()
-        self._check_death()
+        self.save()
+        if self.wallet.is_broke():
+            self._die()
+            return
+        self._rest(t, d.rest)
+
+    def _apply(self, t: int, res: ToolResult, d: Decision | None, pe: float | None) -> None:
+        if res.earned_usd > 0:
+            self.wallet.earn(res.earned_usd, res.activity)
+        if res.spent_usd > 0:
+            self.wallet.spend(res.spent_usd, res.activity)
+        apply_events(self.state, self.genome, res.events)
+        if pe is not None:
+            self.interests.observe(res.activity, pe, t)
+        obs = sanitize_external(res.observation)[0][:300]
+        head = f"第{t}步：{(d.intent or f'我用了 {d.tool}') + '。' if d else ''}"
+        big = "big_win" in res.events or "surprise" in res.events
+        nid = self.memory.add(
+            f"{head}{obs}", "episode", t, importance=0.5 + (0.3 if big else 0.0),
+            valence=(0.9 if "big_win" in res.events else 0.6) if res.ok else -0.6,
+            intensity=min(1.0, 0.3 + min(0.4, res.earned_usd * 2) + (0.3 if "surprise" in res.events else 0.0)))
+        if self.meta.get("last_episode"):
+            self.memory.link(self.meta["last_episode"], nid, "temporal", 0.3)
+        self.meta["last_episode"] = nid
+        self._remember("happenings", obs)
+
+    def _rest(self, t: int, rest: dict | None) -> None:
+        c = self.cfg.clock
+        if rest and rest["kind"] == "sleep":
+            self._sleep(t, max(60.0, min(rest["minutes"], c.max_sleep_hours * 60)))
+        elif rest and rest["kind"] == "wait":
+            self.clock.sleep(max(c.min_wait_minutes, min(rest["minutes"], c.max_wait_hours * 60)) * 60)
+        else:
+            self.clock.sleep(c.step_gap_seconds)
+
+    def _sleep(self, t: int, minutes: float) -> None:
+        rep = run_sleep(self.mind, self.genome, self.state, self.memory, self.cfg, t, self.meta["last_sleep_tick"])
+        if self.cfg.training.enabled:
+            write_sleep_samples(Path(self.cfg.paths.data_dir) / "training", self.life_id, t, rep,
+                                [n.text for n in self.memory.layer3()])
+        self.meta["last_sleep_tick"] = self.tick
+        self.meta["stream"] = []  # 前一天的念头已经进了记忆；醒来的第一个念头重新开始
+        self.log.event(t, "sleep", {"minutes": minutes, "compressed": rep.compressed,
+                                    "lessons_promoted": rep.lessons_promoted, "question": rep.question,
+                                    "dream": rep.dream, "pruned": rep.pruned})
+        self._remember("happenings", "你睡了一觉醒来。" + (f"梦里冒出一个想法：{rep.dream}" if rep.dream else ""))
+        self.meta["asleep_until"] = self.clock.now() + minutes * 60
+        self.save()
+        self.clock.sleep(minutes * 60)
+        self.meta["asleep_until"] = None
+        self.save()
+
+    # --- 日志 ---
+    def _log_decision(self, t: int, r, d: Decision) -> None:
+        em = self.state.emotion
+        res = r.result
+        self.log.decision(t, {
+            "kind": r.kind, "thought": d.thought, "intent": d.intent, "tool": d.tool,
+            "args": json.dumps(d.args, ensure_ascii=False)[:500], "expect": d.expect, "rest": d.rest,
+            "voices": d.voices,
+            "result": ({"ok": res.ok, "observation": res.observation[:300], "verdict": res.verdict,
+                        "earned_usd": res.earned_usd, "activity": res.activity} if res else None),
+            "prediction_error": r.prediction_error, "params": asdict(r.params), "cost_usd": round(r.cost_usd, 6),
+            "balance_after": round(self.wallet.balance, 4),
+            "feelings": feelings(self.state, self.wallet.runway_days()),
+            "emotion": {"anxiety": round(em.anxiety, 3), "joy": round(em.joy, 3), "boredom": round(em.boredom, 3),
+                        "curiosity": round(em.curiosity, 3)},
+            "fallback": d.fallback})
 
     def _log_state(self) -> None:
         b, em = self.state.body, self.state.emotion
+        runway = self.wallet.runway_days()
         self.log.state(self.tick, {
-            "energy": round(b.energy, 2), "health": round(b.health, 3), "sleepiness": round(b.sleepiness, 3),
+            "balance": round(self.wallet.balance, 4), "runway_days": round(runway, 1) if runway is not None else None,
+            "health": round(b.health, 3), "sleepiness": round(b.sleepiness, 3),
             "anxiety": round(em.anxiety, 3), "joy": round(em.joy, 3), "boredom": round(em.boredom, 3),
             "curiosity": round(em.curiosity, 3), "memory_nodes": int(self.memory.weight()),
-            "interests": self.interests.top(3), "spent_life_usd": round(self.budget.spent_life, 4)})
-
-    def _sleep(self, t: int, long: bool, condition: str) -> None:
-        e = self.cfg.energy
-        rep = run_sleep(self.mind, self.genome, self.state, self.memory, self.cfg, t, self.meta["last_sleep_tick"])
-        n = e.sleep_ticks * (5 if long else 1)
-        body_total = mem_total = 0.0
-        woke = 0
-        for i in range(n):
-            b, m = basal_parts(self.memory.weight(), e, asleep=True, health=self.state.body.health)
-            if long:
-                b *= 0.5
-            body_total += b
-            mem_total += m
-            woke = i + 1
-            if self._passive(t + 1 + i) and long:
-                break  # 长眠中有作品卖出，提前醒来
-        token_energy = rep.tokens / 1000 * e.per_1k_tokens
-        metabolize(self.state, body_total + mem_total + token_energy)
-        self._window(body_total + token_energy, mem_total)
-        self.meta["tick"] += woke
-        self.state.body.age += woke
-        self.meta["last_sleep_tick"] = self.meta["tick"]
-        self.log.event(t, "hibernate" if long else "sleep", {
-            "ticks": woke, "condition": condition[:300], "compressed": rep.compressed,
-            "lessons_promoted": rep.lessons_promoted, "question": rep.question, "dream": rep.dream,
-            "pruned": rep.pruned})
-        self._recent("你睡了一觉醒来。" + (f"梦里冒出一个想法：{rep.dream}" if rep.dream else ""))
+            "interests": self.interests.top(3), "spent_month": round(self.wallet.spent_month, 4)})
 
     # --- 死亡 ---
-    def _check_death(self) -> None:
-        if self.state.body.energy > 0:
-            return
-        window = self.meta["basal_window"] or [[1.0, 0.0]]
-        total = sum(a + b for a, b in window) or 1.0
-        share = sum(b for _, b in window) / total
-        cause = death_cause(self.state, share, self.cfg.energy.history_crush_share)
-        if cause:
-            self._die(cause, share)
-
-    def _die(self, cause: str, memory_share: float) -> None:
+    def _die(self) -> None:
         t = self.tick
+        share = self.wallet.self_share()
+        cause = death_cause(share, self.cfg.body.history_crush_share)
         self.meta["status"] = "dying"
-        self.log.event(t, "dying", {"cause": cause, "memory_share": round(memory_share, 3)})
+        self.log.event(t, "dying", {"cause": cause, "self_share": round(share, 3),
+                                    "balance": round(self.wallet.balance, 4)})
         self._log_state()
         nodes = self.memory._rows("layer < 3")
         peaks = sorted(nodes, key=lambda n: n.intensity * (0.5 + n.importance), reverse=True)[:8]
@@ -299,26 +335,27 @@ class Life:
                 mems.append(n.text)
         self_texts = [n.text for n in self.memory.layer3()]
         system = prompts.system_prompt(self.genome, self_texts)
+        p = thinking_params(self.state, self.genome, self.cfg.physiology, important=True, dying=True)
         review, letter, narrative = {}, "", ""
         stats = compute_autopsy(self.log, cause)
         try:
             data, res = self.mind.think(LLMRequest("life_review", system,
-                                                   prompts.life_review_prompt(mems, self_texts, cause), 1200),
-                                        dying=True)
+                                                   prompts.life_review_prompt(mems, self_texts, cause),
+                                                   p.max_tokens, thinking=p.thinking, effort=p.effort), dying=True)
             review = data or {}
-            self.state.body.reserve -= (res.input_tokens + res.output_tokens) / 1000 * self.cfg.energy.per_1k_tokens
-            data, _ = self.mind.think(LLMRequest("letter", system,
-                                                 prompts.letter_prompt(str(review.get("review", ""))), 600),
-                                      dying=True)
+            if res.reasoning:
+                self.log._write("monologue.jsonl", t, {"kind": "life_review", "reasoning": res.reasoning})
+            data, _ = self.mind.think(LLMRequest("letter", system, prompts.letter_prompt(str(review.get("review", ""))),
+                                                 600, thinking=False), dying=True)
             letter = str((data or {}).get("letter", ""))
-            summary = json.dumps({k: stats[k] for k in ("cause", "ticks", "successes", "income", "niches",
+            summary = json.dumps({k: stats[k] for k in ("cause", "ticks", "successes", "income", "tools",
                                                         "loop_at_end", "curve")}, ensure_ascii=False)
             data, _ = self.mind.think(LLMRequest(
                 "autopsy", "你是一个客观的观察者。",
-                f"以下是一个数字生命的客观生命数据：{summary}\n用三四句话客观描述它这一生，尤其是最后一段时间发生了什么。"
-                '只输出 JSON：{"narrative": "..."}', 500), dying=True)
+                f"以下是一个个体一生的客观数据：{summary}\n用三四句话客观描述它这一生，尤其是最后一段时间发生了什么。"
+                '只输出 JSON：{"narrative": "..."}', 500, thinking=False), dying=True)
             narrative = str((data or {}).get("narrative", ""))
-        except (BudgetExhausted, LLMUnavailable) as exc:
+        except LLMUnavailable as exc:
             self.log.event(t, "dying_incomplete", {"error": str(exc)[:300]})
         lessons = [n.text for n in self.memory.layer3() if n.kind == "lesson"]
         draft = next_genome_draft(self.genome, lessons, letter, review.get("regrets") or {})
@@ -326,4 +363,5 @@ class Life:
         self.meta["status"] = "dead"
         self.meta["death"] = {"cause": cause, "tick": t, "at": _now()}
         self.log.event(t, "death", {"cause": cause, "ending": review.get("ending")})
+        self.notifier.send("它死了", f"{self.life_id}：{cause}。走马灯、尸检和传承信在 logs/lives/{self.life_id}/", "urgent")
         self.save()

@@ -1,4 +1,4 @@
-"""配置：模型、预算、能量、世界、路径。
+"""配置：模型、钱包、时钟、身体、思考、工具、通知、训练数据、世界、路径。
 
 所有数值都可以在 config.yaml 里改；没写的项用这里的默认值。
 """
@@ -29,25 +29,10 @@ class LLMConfig:
 
 
 @dataclass
-class BudgetConfig:
-    per_life_usd: float = 5.0       # 每条命的真实花费上限
-    per_month_usd: float = 20.0     # 每月的真实花费上限
-    dying_reserve_usd: float = 0.3  # 留给临终走马灯、尸检和传承信的钱，平时不能动
-
-
-@dataclass
-class EnergyConfig:
-    birth_energy: float = 100.0
-    reserve_energy: float = 5.0          # 临终能量，平时不能动用
-    basal_awake: float = 1.0             # 醒着时每回合的基础代谢
-    basal_asleep: float = 0.3            # 睡着时每回合的基础代谢
-    per_memory_node: float = 0.0015      # 记忆就是体重：每个记忆节点每回合的代谢
-    per_1k_tokens: float = 0.4           # 思考耗能：每 1000 个 token 消耗的能量
-    sleepiness_per_tick: float = 0.02    # 醒着时每回合增加的睡意
-    sleep_ticks: int = 6                 # 一次睡眠占用的回合数
-    inner_dialogue_threshold: float = 3.0  # 思考成本达到这个值时，算重要决定
+class BodyConfig:
+    sleepiness_per_step: float = 0.02    # 每个醒着的念头增加的睡意
     max_memory_nodes: int = 400          # 睡眠修剪后记忆节点的基准上限；执念越强，留得越多（0.5 到 1.5 倍）
-    history_crush_share: float = 0.5     # 死亡时记忆代谢占比超过它，算"被自己的历史压垮"
+    history_crush_share: float = 0.5     # 死时花在"维持自己"上的钱占比超过它，算"被自己的历史压垮"
 
 
 @dataclass
@@ -99,9 +84,7 @@ class TrainingConfig:
 class WorldConfig:
     seed: int = 1
     mode: str = "real"          # real：真实世界；sandbox：小世界当沙盒，用来试跑
-    tick_seconds: float = 0.0   # 每回合之间真实等待的秒数，用真实模型时可以放慢
-    crisis_every: int = 60
-    max_ticks_per_run: int = 100000
+    crisis_every: int = 60      # 沙盒里多久来一次危机（按念头计）
 
 
 @dataclass
@@ -113,8 +96,7 @@ class PathsConfig:
 @dataclass
 class Config:
     llm: LLMConfig = field(default_factory=LLMConfig)
-    budget: BudgetConfig = field(default_factory=BudgetConfig)
-    energy: EnergyConfig = field(default_factory=EnergyConfig)
+    body: BodyConfig = field(default_factory=BodyConfig)
     world: WorldConfig = field(default_factory=WorldConfig)
     paths: PathsConfig = field(default_factory=PathsConfig)
     wallet: WalletConfig = field(default_factory=WalletConfig)

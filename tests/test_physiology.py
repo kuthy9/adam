@@ -10,7 +10,7 @@ from adam.state import Body, Emotion, SharedState
 
 def state(**kw):
     body = {k: kw.pop(k) for k in ("sleepiness", "health") if k in kw}
-    return SharedState(Body(energy=0.0, reserve=0.0, **body), Emotion(**kw))
+    return SharedState(Body(**body), Emotion(**kw))
 
 
 def test_tired_thinks_shorter_and_recalls_less():

@@ -6,7 +6,6 @@ import pytest
 from adam.config import Config, LLMConfig
 from adam.llm import (
     AnthropicClient,
-    Budget,
     LLMRequest,
     LLMUnavailable,
     MockClient,
@@ -29,28 +28,6 @@ def test_parse_json_extracts_block():
     assert parse_json('{"a": {"b": "}"}}') == {"a": {"b": "}"}}
     assert parse_json("no json") is None
     assert parse_json("{broken") is None
-
-
-def test_budget_blocks_after_cap_but_keeps_dying_reserve(tmp_path):
-    b = Budget(tmp_path / "b.json", per_life_usd=1.0, per_month_usd=100.0, dying_reserve_usd=0.2)
-    b.charge(0.85)
-    assert not b.can_spend()
-    assert b.can_spend(dying=True)
-    b.charge(0.2)
-    assert not b.can_spend()
-    assert not b.can_spend(dying=True)
-
-
-def test_budget_persists_and_month_rollover(tmp_path):
-    path = tmp_path / "b.json"
-    b = Budget(path, per_life_usd=10, per_month_usd=10, dying_reserve_usd=0)
-    b.charge(3)
-    data = json.loads(path.read_text())
-    data["month"] = "2000-01"
-    path.write_text(json.dumps(data))
-    b2 = Budget(path, per_life_usd=10, per_month_usd=10, dying_reserve_usd=0)
-    assert b2.spent_month == 0
-    assert b2.spent_life == 3
 
 
 def test_http_client_retries_then_raises_unavailable(monkeypatch):
