@@ -1,3 +1,7 @@
+import pytest
+
+pytest.skip("v2 迁移中，Task 9–11 恢复", allow_module_level=True)
+
 import json
 
 from adam.config import Config

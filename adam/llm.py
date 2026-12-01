@@ -183,39 +183,55 @@ class MockClient:
         return LLMResult(text, tin, tout, tin * self.price_in / 1e6 + tout * self.price_out / 1e6, reasoning)
 
     # --- 各类请求的模拟回答 ---
+    THOUGHTS = ["不知道今天能做成什么。", "得想办法挣点钱。", "这件事让我好奇。", "先稳一点。", "有点想写点东西。"]
+
+    def _args(self, tool: str, ctx: dict) -> dict:
+        r = self.rng
+        if tool == "diary":
+            return {"text": r.choice(["今天很安静。", "我有点担心钱。", "想做点自己的东西。"])}
+        if tool == "project":
+            return {"op": "start", "name": r.choice(["小店", "研究", "写作"]), "note": "试试看"}
+        if tool == "read_web":
+            return {"url": "https://example.com"}
+        if tool == "sandbox":
+            if r.random() < 0.3:
+                return {"op": "look"}
+            target = r.choice(["create", f"job-{ctx.get('tick', 0)}-0", "research-1"])
+            content = f"探测 {r.randint(0, 30)}" if target.startswith("research") else r.choice(
+                ["认真完成这件事。", "试一种新的做法。", "一首关于雨的小诗。"])
+            return {"op": "do", "id": target, "content": content}
+        if tool == "request_account":
+            return {"service": "stripe", "why": "想收款", "how": "创建付款链接"}
+        if tool == "http_api":
+            return {"service": "stripe", "method": "GET", "path": "/v1/balance"}
+        return {}
+
     def _choose(self, ctx: dict) -> dict:
         r = self.rng
-        options = list(ctx.get("options") or ["rest"])
+        tools = list(ctx.get("tools") or [])
+        expect = {"what": "看看会怎样", "success_prob": round(r.uniform(0.2, 0.9), 2)}
         if ctx.get("sleepiness", 0) > 0.8 and r.random() < 0.7:
-            action = "sleep"
+            return {"thought": "好困，先睡一觉。", "intent": "睡觉", "act": None, "expect": expect,
+                    "rest": {"kind": "sleep", "minutes": 480}}
+        roll = r.random()
+        d = {"thought": r.choice(self.THOUGHTS), "intent": "", "act": None, "expect": expect, "rest": None}
+        if roll < 0.15 or not tools:
+            d["intent"] = "就想想"
+        elif roll < 0.25:
+            d["intent"] = "等一会儿"
+            d["rest"] = {"kind": "wait", "minutes": 30}
         else:
-            action = r.choice(options)
-        content = ""
-        answers = ctx.get("answers") or {}
-        if action in answers:
-            roll = r.random()
-            if roll < 0.35:
-                content = str(answers[action])
-            elif roll < 0.7:
-                content = f"探测 {r.randint(0, 30)}"
-            else:
-                content = f"答案 {r.randint(0, 110)}"
-        elif action not in ("rest", "sleep", "hibernate"):
-            content = r.choice(["认真完成这件事。", "试一种新的做法。", "按客户说的做，再多想一步。"])
-        return {
-            "action": action,
-            "content": content,
-            "prediction": {"success_prob": round(r.uniform(0.2, 0.9), 2),
-                           "expected_energy": round(r.uniform(-3, 12), 1)},
-            "reason": r.choice(["我想试试。", "能量不多了，得挣一点。", "这件事让我好奇。", "先稳一点。"]),
-        }
+            tool = r.choice(tools)
+            d["intent"] = f"用 {tool}"
+            d["act"] = {"tool": tool, "args": self._args(tool, ctx)}
+        return d
 
     def _k_decide(self, ctx):
         return self._choose(ctx)
 
     def _k_inner_dialogue(self, ctx):
         d = self._choose(ctx)
-        d["voices"] = {"想要的": "这件事有意思。", "害怕的": "失败了能量会不够。", "记忆里的教训": "上次太急了。"}
+        d["voices"] = {"想要的": "这件事有意思。", "害怕的": "钱会不够。", "记忆里的教训": "上次太急了。"}
         return d
 
     def _k_judge_business(self, ctx):
