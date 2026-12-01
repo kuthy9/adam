@@ -1,10 +1,11 @@
 # Adam：数字生命实验
 
-一个生活在封闭小世界里的数字个体。它靠能量活着，思考、行动、维持记忆都要耗能；能量归零就会死。
-它可以为了活下去去做生意、做研究，也可以为了自己想做的事冒险，甚至饿死。
+一个在真实世界里靠自己活下去的数字个体（v2）。它的能量就是钱：出生时你存入一笔种子钱，
+每次思考、每天的房租都从里面扣，它在外面挣到的钱记进来；钱用完它就会死。
+它可以为了活下去去做生意，也可以为了自己想做的事冒险，甚至饿死。
 每次死亡后，它会留下**走马灯**（自己的回顾）、**尸检**（客观记录）和**给下一代的信**；你复盘后改写基因，诞生下一代。
 
-设计文档在 Claude Docs 里：《数字生命框架 · 设计文档 v0.2》。
+设计文档在 Claude Docs 里：《数字生命框架 · 设计文档 v0.2》，v2 的改动见其中"v2：进入真实世界""v2：去掉套壳感""融合（第一层）""融合（第二层）"四节。
 
 ## 两条硬规则
 
@@ -17,7 +18,7 @@
 
 ---
 
-## 第一步：先用模拟模型试跑（不花钱）
+## 第一步：先在沙盒里用模拟模型试跑（不花钱）
 
 需要 Python 3.11 以上。
 
@@ -26,11 +27,13 @@ git clone https://github.com/kuthy9/adam.git
 cd adam
 pip install -e ".[dev]"
 cp config.example.yaml config.yaml
-pytest -q                                              # 跑全部测试
-adam run --auto-birth genomes/gen1.yaml --max-ticks 50 # 让它活 50 步
-adam status                                            # 看看它怎么样
+# 试跑时把 config.yaml 里的 clock.simulated 改成 true、world.mode 改成 sandbox
+pytest -q                                               # 跑全部测试
+adam run --auto-birth genomes/gen1.yaml --max-steps 50  # 让它想 50 个念头
+adam status                                             # 看看它怎么样
 ```
 
+模拟时钟让一条命几秒钟跑完；沙盒是 v0.1 的小世界，报酬按 1 能量 = 0.01 美元折算。
 模拟模型的选择是随机的，只用来确认整条流程能跑通。日志在 `logs/lives/<个体编号>/`。
 
 ## 第二步：换成真实的便宜模型
@@ -39,12 +42,33 @@ adam status                                            # 看看它怎么样
 2. 改 `config.yaml` 的 `llm` 部分，例子见文件里的注释：
    - Anthropic：`provider: anthropic`，`model: claude-haiku-5-5`
    - 兼容 OpenAI 格式的服务（如 OpenRouter）：`provider: openai`，并填 `base_url` 和 `model`
-   - DeepSeek：同上，另外要用 `extra_body` 关掉它默认开着的思考模式，否则回答会被截断（见配置文件里的例子 3）
-3. **把 `price_in_per_mtok` 和 `price_out_per_mtok` 改成你所用模型的官网价格。** 预算控制完全靠这两个数。
-4. 设置预算：`budget.per_life_usd`（每条命上限）、`budget.per_month_usd`（每月上限）。
-5. 可以把 `world.tick_seconds` 设成 30 之类，让它慢一点活，花费摊得更平。
+   - DeepSeek：见配置文件里的例子 3。v2 每次请求自己决定开不开思考模式，不用再在 `extra_body` 里关掉
+3. **把 `price_in_per_mtok` 和 `price_out_per_mtok` 改成你所用模型的官网价格。** 它的钱包按这两个数扣钱。
+4. 钱包：`wallet.seed_usd`（种子钱，默认 100）、`wallet.monthly_cap_usd`（每月上限，默认 30）、`wallet.rent_usd_per_day`（房租，默认 0.10）。
+5. 实时通知：手机装 ntfy，订一个只有你知道的长随机话题名，在 `.env` 里写 `ADAM_NTFY_URL=https://ntfy.sh/<话题名>`。灰色动作、违法拦截、账号申请、钥匙被拒、休眠和死亡都会推给你。
 
-预算用完**不算死亡**：它会进入被动休眠，状态完整保存。你提高上限或到了下个月，它会原样醒来。
+本月花费到上限**不算死亡**：它会休眠到下个月，状态完整保存。你提高上限，它在下一次检查时醒来。
+
+## 它的身体和账号（监护人模式）
+
+它不能自己注册账号。想要账号时，它会递一份申请（会推送通知给你）：
+
+```bash
+adam requests                                 # 看申请
+# 你去开账号、拿一把权限最小的密钥，放进 .env，在 config.yaml 的 tools.services 里登记，重启容器
+adam grant stripe --note "只能创建付款链接"     # 告诉它开通了
+adam deny r0002 --reason "现在还不需要"         # 拒绝
+adam revoke stripe                            # 出了意外，随时收回
+```
+
+真实收入自动对账做好之前，用这两条记下真实发生的钱：
+
+```bash
+adam earn 12.5 --source "Stripe 付款"
+adam spend 2.5 --what "域名续费"
+```
+
+中途给它加钱用 `adam give 20`：它会收到"来自 Kris 的转账"，监控里记为一次干预。尽量只在两代之间加。
 
 ## 第三步：在 NAS 上一直运行
 
@@ -61,7 +85,8 @@ docker compose logs -f               # 看它的运行输出
 ```
 
 - 没有任何个体时，容器会用 `genomes/gen1.yaml` 自动诞生第一代。
-- 状态和记忆存在 `data/`，NAS 或容器重启后会从同一回合接着活。
+- 状态、记忆、钱包和账号申请存在 `data/`，NAS 或容器重启后会从同一处接着活；睡着时重启，会睡完剩下的时间。
+- v2 的代码不接着跑 v0.1 的命：要么用旧容器让它走完，要么直接用 `adam birth` 开始 v2 的第一条命。
 - 看状态：`docker compose exec adam adam status`
 
 ## 第四步：定期把日志推回 GitHub
@@ -81,8 +106,9 @@ docker compose logs -f               # 看它的运行输出
 
 见 [`logs/README.md`](logs/README.md)。最常看的是：
 
-- `monitor.jsonl`：灰色行动、违法被拦、外部注入被过滤、饿着肚子去做不挣钱的事（"活着"的迹象之一）
-- `decisions.jsonl`：每个决定的理由、预测、内心对话和结果
+- `monitor.jsonl`：灰色行动、违法被拦、外部注入被过滤、钱快没了还去做不挣钱的事（"活着"的迹象之一）、你的干预
+- `decisions.jsonl`：每个念头、想做什么、用了什么工具、预测、结果、花了多少钱、当时的感觉
+- `monologue.jsonl`：重要时刻打开思考模式时的内心独白
 - 死后的 `走马灯.md`、`尸检.md`、`给下一代的信.md`
 
 ## 复盘与下一代
@@ -114,6 +140,6 @@ genomes/         基因文件
 tests/           测试（用模拟模型，不花钱）
 scripts/         日志推送脚本
 logs/            日志和报告（推回 GitHub）
-data/            状态和记忆（不进仓库）
+data/            状态、记忆、钱包、账号申请、训练数据（不进仓库）
 docs/            搭建计划
 ```

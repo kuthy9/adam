@@ -123,8 +123,8 @@ def test_blank_extra_body_keeps_default(tmp_path):
     assert load_config(p).llm.extra_body == {}
 
 
-def test_uncommenting_deepseek_example_disables_thinking(tmp_path):
-    # 照 README 把 config.example.yaml 的例子 3 取消注释，关闭思考的设置必须真的生效
+def test_uncommenting_deepseek_example(tmp_path):
+    # 照 README 把 config.example.yaml 的例子 3 取消注释：v2 每次请求自己决定开不开思考，不再在 extra_body 里关掉
     import re
     from pathlib import Path
 
@@ -141,7 +141,8 @@ def test_uncommenting_deepseek_example_disables_thinking(tmp_path):
     p.write_text("\n".join(out) + "\n", encoding="utf-8")
     llm = load_config(p).llm
     assert (llm.provider, llm.base_url, llm.model) == ("openai", "https://api.deepseek.com", "deepseek-flash")
-    assert llm.extra_body == {"thinking": {"type": "disabled"}}
+    assert (llm.price_in_per_mtok, llm.price_out_per_mtok) == (0.14, 0.28)
+    assert llm.extra_body == {}
 
 
 def test_missing_key_is_unavailable(monkeypatch):

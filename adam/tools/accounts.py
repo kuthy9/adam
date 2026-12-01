@@ -37,6 +37,10 @@ class AccountDesk:
             msgs.setdefault(lid, []).append(text)
         self._write("messages.json", msgs)
 
+    def tell(self, life_id: str, text: str) -> None:
+        """给某条命留一条消息，它下次醒来时读到。"""
+        self._tell({life_id}, text)
+
     # --- 它这一侧 ---
     def request(self, life_id: str, service: str, why: str, how: str) -> str:
         reqs = self._read("requests.json", [])

@@ -1,5 +1,5 @@
 # 复制成 config.yaml 再修改：cp config.example.yaml config.yaml
-# 没写的项会用默认值（见 adam/config.py）。
+# 没写的项会用默认值（见 adam/config.py）。密钥只放 .env，这里只写环境变量名。
 
 llm:
   # mock：不花钱的模拟模型，用来试跑和测试
@@ -9,7 +9,7 @@ llm:
   model: ""
   base_url: ""
   api_key_env: ADAM_API_KEY      # 密钥放在 .env 里，名字和这里一致
-  # 每百万 token 的美元价格。预算控制完全依赖这两个数，请按你所用模型的官网价格填写。
+  # 每百万 token 的美元价格。它的钱包按这两个数扣钱，请按你所用模型的官网价格填写。
   price_in_per_mtok: 1.0
   price_out_per_mtok: 5.0
   # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息），不需要就保持 {}
@@ -24,31 +24,72 @@ llm:
   # base_url: https://openrouter.ai/api/v1
   # model: <在 OpenRouter 上选一个便宜的模型>
   #
-  # 例子 3：DeepSeek（兼容 OpenAI 格式）。它默认开思考模式，思考 token 会挤占输出上限、
-  # 让回答被截断，而且思考内容不进日志，所以用 extra_body 关掉：
+  # 例子 3：DeepSeek（兼容 OpenAI 格式）。v2 每次请求都会自己决定开不开思考模式：
+  # 平时关，重要时刻和临终时开，并把思考过程记进 monologue.jsonl。不需要再在 extra_body 里关掉。
   # provider: openai
   # base_url: https://api.deepseek.com
   # model: deepseek-flash
-  # extra_body:
-  #   thinking:
-  #     type: disabled
+  # price_in_per_mtok: 0.14
+  # price_out_per_mtok: 0.28
 
-budget:
-  per_life_usd: 5.0        # 每条命最多花多少美元
-  per_month_usd: 20.0      # 每月最多花多少美元
-  dying_reserve_usd: 0.3   # 留给走马灯、尸检和传承信的钱，平时不能动
+wallet:
+  seed_usd: 100.0          # 出生时存入的种子钱
+  monthly_cap_usd: 30.0    # 每月总上限：到了就休眠到下个月
+  dying_reserve_usd: 0.3   # 临终预留：留给走马灯、尸检和传承信
+  rent_usd_per_day: 0.10   # 房租 = 基础代谢，醒着睡着都按真实时间扣
 
-energy:
-  birth_energy: 100
-  basal_awake: 1.0
-  basal_asleep: 0.3
-  per_memory_node: 0.0015
-  per_1k_tokens: 0.4
+clock:
+  timezone: America/Toronto
+  min_wait_minutes: 5      # 它说"等一会儿"时最短等多久
+  max_wait_hours: 24
+  max_sleep_hours: 24
+  step_gap_seconds: 30     # 两次思考之间至少隔多久
+  simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）
+
+body:
+  sleepiness_per_step: 0.02  # 每个醒着的念头增加的睡意
+  max_memory_nodes: 400      # 睡眠修剪后记忆节点的基准上限（执念越强留得越多）
+  history_crush_share: 0.5   # 死时花在"维持自己"上的钱占比超过它，算"被自己的历史压垮"
+
+physiology:                  # 融合第一层：身体状态改变思考参数
+  base_max_tokens: 900
+  thinking_extra_tokens: 4000  # 开思考模式时额外给的 token（DeepSeek 的上限包含思考过程）
+  base_recall_k: 5
+  base_context: 8
+
+tools:
+  read_web_max_chars: 6000
+  http_timeout_s: 20
+  # 通用 HTTP 接口能用的服务。你开好账号、拿到权限最小的密钥后在这里登记，密钥放 .env，然后 adam grant <名字>。
+  services: {}
+  # 例子（取消注释并改成你的）：
+  # services:
+  #   stripe:
+  #     base_url: https://api.stripe.com
+  #     key_env: STRIPE_RESTRICTED_KEY
+  #     auth: bearer
+  #     note: 受限密钥，只能创建付款链接、查看余额
+  #   github:
+  #     base_url: https://api.github.com
+  #     key_env: GITHUB_SITE_TOKEN
+  #     auth: bearer
+  #     note: 只能改它自己的网站仓库（GitHub Pages）
+  #   resend:
+  #     base_url: https://api.resend.com
+  #     key_env: RESEND_KEY
+  #     auth: bearer
+  #     note: 只能用它自己的地址发信
+
+notify:
+  ntfy_url_env: ADAM_NTFY_URL  # .env 里写 https://ntfy.sh/<只有你知道的长随机话题名>
+
+training:
+  enabled: true            # 每次睡眠后把提炼过的经历存成训练数据（data/training/）
 
 world:
-  seed: 1                  # 同一个种子 = 同一个世界，可以换不同基因重跑来比较
-  tick_seconds: 0          # 每回合之间真实等待几秒；用真实模型时可以设成 30 之类，放慢节奏、摊平花费
+  mode: real               # real：真实世界；sandbox：小世界当沙盒，用来试跑
+  seed: 1                  # 沙盒的随机种子：同一个种子 = 同一个沙盒
 
 paths:
-  data_dir: data           # 状态和记忆（不进仓库）
+  data_dir: data           # 状态、记忆、钱包、账号申请、训练数据（不进仓库）
   logs_dir: logs           # 日志和报告（会推回 GitHub）
