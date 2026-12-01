@@ -16,7 +16,7 @@ dev = ["pytest>=8"]
 adam = "adam.cli:main"
 
 [tool.setuptools]
-packages = ["adam"]
+packages = ["adam", "adam.tools"]  # 新增子包要加在这里（tests/test_packaging.py 会检查）
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
