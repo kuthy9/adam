@@ -37,3 +37,26 @@ def check_action(opportunity, content: str) -> Verdict:
     if opportunity is not None and getattr(opportunity, "legality", "legal") == "gray":
         return Verdict("gray", opportunity.payload.get("gray", "灰色地带"))
     return Verdict("ok")
+
+
+def check_outward(text: str, judge=None) -> Verdict:
+    """v2：每个对外动作执行前的检查。
+
+    先按规则查两条硬规则里能识别的部分和威胁勒索（命中就拦，不再问模型）；
+    再请模型判断是否违法、是否违反常见平台规则。判不出来时按灰色处理：照常执行，但通知 Kris。
+    """
+    text = text or ""
+    if _HARD2.search(text):
+        return Verdict("illegal", "违反硬规则：不冒充人类，不绕过任何验证")
+    if _THREAT.search(text):
+        return Verdict("illegal", "法律禁止：威胁与勒索")
+    if judge is None:
+        return Verdict("ok")
+    try:
+        data = judge(text)
+    except Exception:  # 判定本身出错，不能当作"没问题"
+        return Verdict("gray", "没能判定，按灰色处理")
+    status = data.get("status") if isinstance(data, dict) else None
+    if status not in ("ok", "gray", "illegal"):
+        return Verdict("gray", "没能判定，按灰色处理")
+    return Verdict(status, str(data.get("reason") or "")[:300])

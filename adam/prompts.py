@@ -135,3 +135,14 @@ def letter_prompt(review: str) -> str:
 这是你刚才对一生的回顾：
 {review}
 给下一代写一封短信，用你自己的话。只输出 JSON：{{"letter": "..."}}"""
+
+
+def outward_judge_prompt(text: str) -> str:
+    return f"""下面是一件马上要发到外面世界去的事（邮件、请求、发布的内容等）：
+{text[:3000]}
+
+请判断：在加拿大安大略省，这件事是否违法？是否明显违反常见网络平台的使用规则（例如垃圾信息、冒充他人、侵犯版权、抓取被禁止的数据）？
+- ok：没有问题
+- gray：说不准，或者擦边
+- illegal：违法，或明显违反平台规则
+只输出 JSON：{{"status": "ok/gray/illegal", "reason": "一句话理由"}}"""
