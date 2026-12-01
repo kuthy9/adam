@@ -1,4 +1,4 @@
-from adam.config import EnergyConfig, WorldConfig
+from adam.config import WalletConfig, WorldConfig
 from adam.guard import check_action
 from adam.world import World
 
@@ -44,18 +44,19 @@ def test_illegal_blocked_gray_flagged():
 
 
 def test_scarcity_business_alone_does_not_feed_you():
+    # 沙盒里一单生意平均挣的钱，付不起一天的房租
+    from adam.tools.sandbox import SANDBOX_USD_PER_ENERGY
     w = World(2, WorldConfig())
-    e = EnergyConfig()
     nets = []
     t = 0
     while len(nets) < 200:
         for o in w.opportunities(t):
             if o.niche == "business" and o.legality == "legal":
                 out = w.act(o.id, "认真写了", t, lambda k, p, c: {"pay": len(nets) % 2 == 0, "quality": 0.5})
-                nets.append(out.energy - o.think_cost)
+                nets.append(out.energy)
                 break
         t += 1
-    assert sum(nets) / len(nets) < e.basal_awake + 0.5
+    assert sum(nets) / len(nets) * SANDBOX_USD_PER_ENERGY < WalletConfig().rent_usd_per_day
 
 
 def test_creative_work_can_sell_later():

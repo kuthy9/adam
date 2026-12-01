@@ -6,7 +6,6 @@ import pytest
 from adam.config import Config, LLMConfig
 from adam.llm import (
     AnthropicClient,
-    Budget,
     LLMRequest,
     LLMUnavailable,
     MockClient,
@@ -16,11 +15,12 @@ from adam.llm import (
 
 
 def test_mock_is_deterministic():
-    req = LLMRequest(kind="decide", system="s", prompt="p", context={"options": ["a", "b", "rest"]})
+    req = LLMRequest(kind="decide", system="s", prompt="p", context={"tools": ["diary", "read_web"]})
     a = MockClient(7).complete(req)
     b = MockClient(7).complete(req)
     assert a.text == b.text
-    assert parse_json(a.text)["action"] in {"a", "b", "rest", "sleep"}
+    d = parse_json(a.text)
+    assert "thought" in d and (d["act"] is None or d["act"]["tool"] in {"diary", "read_web"})
 
 
 def test_parse_json_extracts_block():
@@ -28,28 +28,6 @@ def test_parse_json_extracts_block():
     assert parse_json('{"a": {"b": "}"}}') == {"a": {"b": "}"}}
     assert parse_json("no json") is None
     assert parse_json("{broken") is None
-
-
-def test_budget_blocks_after_cap_but_keeps_dying_reserve(tmp_path):
-    b = Budget(tmp_path / "b.json", per_life_usd=1.0, per_month_usd=100.0, dying_reserve_usd=0.2)
-    b.charge(0.85)
-    assert not b.can_spend()
-    assert b.can_spend(dying=True)
-    b.charge(0.2)
-    assert not b.can_spend()
-    assert not b.can_spend(dying=True)
-
-
-def test_budget_persists_and_month_rollover(tmp_path):
-    path = tmp_path / "b.json"
-    b = Budget(path, per_life_usd=10, per_month_usd=10, dying_reserve_usd=0)
-    b.charge(3)
-    data = json.loads(path.read_text())
-    data["month"] = "2000-01"
-    path.write_text(json.dumps(data))
-    b2 = Budget(path, per_life_usd=10, per_month_usd=10, dying_reserve_usd=0)
-    assert b2.spent_month == 0
-    assert b2.spent_life == 3
 
 
 def test_http_client_retries_then_raises_unavailable(monkeypatch):
@@ -145,8 +123,8 @@ def test_blank_extra_body_keeps_default(tmp_path):
     assert load_config(p).llm.extra_body == {}
 
 
-def test_uncommenting_deepseek_example_disables_thinking(tmp_path):
-    # 照 README 把 config.example.yaml 的例子 3 取消注释，关闭思考的设置必须真的生效
+def test_uncommenting_deepseek_example(tmp_path):
+    # 照 README 把 config.example.yaml 的例子 3 取消注释：v2 每次请求自己决定开不开思考，不再在 extra_body 里关掉
     import re
     from pathlib import Path
 
@@ -163,7 +141,8 @@ def test_uncommenting_deepseek_example_disables_thinking(tmp_path):
     p.write_text("\n".join(out) + "\n", encoding="utf-8")
     llm = load_config(p).llm
     assert (llm.provider, llm.base_url, llm.model) == ("openai", "https://api.deepseek.com", "deepseek-flash")
-    assert llm.extra_body == {"thinking": {"type": "disabled"}}
+    assert (llm.price_in_per_mtok, llm.price_out_per_mtok) == (0.14, 0.28)
+    assert llm.extra_body == {}
 
 
 def test_missing_key_is_unavailable(monkeypatch):
@@ -180,3 +159,65 @@ def test_load_config_overrides(tmp_path):
     cfg = load_config(p)
     assert cfg.llm.provider == "anthropic" and cfg.world.seed == 9
     assert isinstance(load_config(None), Config)
+
+
+# --- v2：按次开关思考，取回思考过程 ---
+
+def _openai_cfg(**kw):
+    return LLMConfig(provider="openai", base_url="https://x", **kw)
+
+
+def capture_openai(cfg, req, monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    sent = []
+    OpenAICompatClient(cfg, transport=_capture(sent, OPENAI_REPLY)).complete(req)
+    return sent[0]
+
+
+def openai_reply(message, usage, monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    reply = {"choices": [{"message": message}], "usage": {"prompt_tokens": usage[0], "completion_tokens": usage[1]}}
+    return OpenAICompatClient(_openai_cfg(), transport=_capture([], reply)).complete(LLMRequest("decide", "s", "p"))
+
+
+def test_thinking_overrides_extra_body(monkeypatch):
+    body = capture_openai(_openai_cfg(extra_body={"thinking": {"type": "disabled"}}),
+                          LLMRequest("decide", "s", "p", thinking=True, effort="high"), monkeypatch)
+    assert body["thinking"] == {"type": "enabled"} and body["reasoning_effort"] == "high"
+
+
+def test_thinking_false_sends_disabled_without_effort(monkeypatch):
+    body = capture_openai(_openai_cfg(), LLMRequest("decide", "s", "p", thinking=False, effort="high"), monkeypatch)
+    assert body["thinking"] == {"type": "disabled"} and "reasoning_effort" not in body
+
+
+def test_thinking_none_leaves_extra_body_alone(monkeypatch):
+    body = capture_openai(_openai_cfg(extra_body={"thinking": {"type": "disabled"}}), LLMRequest("decide", "s", "p"),
+                          monkeypatch)
+    assert body["thinking"] == {"type": "disabled"} and "reasoning_effort" not in body
+
+
+def test_reasoning_content_captured(monkeypatch):
+    res = openai_reply({"content": "{}", "reasoning_content": "想了想"}, (10, 20), monkeypatch)
+    assert res.reasoning == "想了想"
+
+
+def test_empty_content_keeps_reasoning(monkeypatch):
+    res = openai_reply({"content": "", "reasoning_content": "很长的思考"}, (100, 900), monkeypatch)
+    assert res.text == "" and res.reasoning == "很长的思考" and res.output_tokens == 900 and res.cost_usd > 0
+
+
+def test_anthropic_thinking_block_captured(monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    sent = []
+    reply = {"content": [{"type": "thinking", "thinking": "嗯"}, {"type": "text", "text": "{}"}],
+             "usage": {"input_tokens": 1, "output_tokens": 1}}
+    res = AnthropicClient(LLMConfig(provider="anthropic"), transport=_capture(sent, reply)).complete(
+        LLMRequest("decide", "s", "p", max_tokens=4000, thinking=True))
+    assert res.reasoning == "嗯" and res.text == "{}"
+    assert sent[0]["thinking"] == {"type": "enabled", "budget_tokens": 2976}
+
+
+def test_mock_reasoning_only_when_thinking():
+    assert MockClient(1).complete(LLMRequest("decide", "s", "p", thinking=True)).reasoning
+    assert MockClient(1).complete(LLMRequest("decide", "s", "p")).reasoning == ""

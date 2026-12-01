@@ -31,6 +31,7 @@ class SleepReport:
     dream: str | None = None
     pruned: int = 0
     tokens: int = 0
+    propositions: list = field(default_factory=list)  # [{text, situation, action, result}]，攒训练数据用
 
 
 def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg: Config,
@@ -44,11 +45,14 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
 
     data, res = mind.think(LLMRequest(kind="sleep", system=system,
                                       prompt=prompts.sleep_prompt([n.text for n in recent], lessons, self_texts),
-                                      max_tokens=900, context={"recent": [n.text for n in recent]}))
+                                      max_tokens=900, context={"recent": [n.text for n in recent]},
+                                      thinking=False))
     report.tokens += res.input_tokens + res.output_tokens
-    data = data or {}
+    data = data if isinstance(data, dict) else {}
+    props = data.get("propositions") if isinstance(data.get("propositions"), list) else []
+    lessons_out = data.get("lessons") if isinstance(data.get("lessons"), list) else []
 
-    for p in data.get("propositions") or []:
+    for p in props:
         if not isinstance(p, dict) or not str(p.get("text", "")).strip():
             continue
         src = recent[p["link_to_recent"]] if isinstance(p.get("link_to_recent"), int) \
@@ -59,8 +63,10 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
         if src is not None:
             memory.link(src.id, nid, str(p.get("relation", "grounding")), 0.8)
         report.compressed += 1
+        report.propositions.append({"text": str(p["text"])[:300],
+                                    **{k: str(p.get(k) or "")[:300] for k in ("situation", "action", "result")}})
 
-    for text in (data.get("lessons") or [])[:2]:
+    for text in lessons_out[:2]:
         text = str(text).strip()[:200]
         if not text:
             continue
@@ -71,7 +77,8 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
                 memory.promote(nid)
                 report.lessons_promoted.append(text)
 
-    question = str(data.get("question") or "").strip()[:300]
+    question = data.get("question")
+    question = question.strip()[:300] if isinstance(question, str) else ""
     if question:
         memory.add(f"我问自己：{question}", "semantic", tick, importance=0.5, layer=2, source="metacognition")
         report.question = question
@@ -82,9 +89,10 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
     if len(pool) >= 2 and rng.random() < state.emotion.curiosity * 0.5:
         a, b = rng.sample(pool, 2)
         ddata, dres = mind.think(LLMRequest(kind="dream", system=system, prompt=prompts.dream_prompt(a.text, b.text),
-                                            max_tokens=200, context={}))
+                                            max_tokens=200, context={}, thinking=False))
         report.tokens += dres.input_tokens + dres.output_tokens
-        idea = str((ddata or {}).get("idea") or "").strip()[:300]
+        idea = (ddata or {}).get("idea") if isinstance(ddata, dict) else ""
+        idea = idea.strip()[:300] if isinstance(idea, str) else ""
         if idea:
             memory.add(f"梦里冒出的想法：{idea}", "idea", tick, importance=0.2, layer=2, source="dream")
             report.dream = idea
@@ -98,7 +106,7 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
     e.clamp()
 
     # 愿意忘掉多少由性格决定：执念越强，越舍不得遗忘，记忆越重
-    cap = int(cfg.energy.max_memory_nodes * (0.5 + genome.t("obsession")))
+    cap = int(cfg.body.max_memory_nodes * (0.5 + genome.t("obsession")))
     report.pruned = memory.prune(cap)
     state.body.sleepiness = 0.0
     state.body.awake_ticks = 0

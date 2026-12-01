@@ -1,10 +1,12 @@
-from adam.config import Config
+from adam.clock import FakeClock
+from adam.config import Config, WalletConfig
 from adam.genome import Genome
-from adam.llm import Budget, LLMResult, MockClient
+from adam.llm import LLMResult, MockClient
 from adam.memory import MemoryGraph
 from adam.mind import Mind
 from adam.sleep import run_sleep
 from adam.state import Body, Emotion, SharedState
+from adam.wallet import Wallet
 
 
 class FixedClient:
@@ -12,14 +14,15 @@ class FixedClient:
         self.text = text
 
     def complete(self, req):
+        self.last = req
         return LLMResult(self.text, 10, 10, 0.0)
 
 
 def setup(tmp_path, client):
     cfg = Config()
-    mind = Mind(client, Budget(tmp_path / "b.json", 10, 10, 0.1), cfg)
+    mind = Mind(client, Wallet(tmp_path / "w.json", WalletConfig(), FakeClock()), cfg)
     mem = MemoryGraph(tmp_path / "m.db")
-    state = SharedState(Body(energy=50, reserve=5, sleepiness=0.9, awake_ticks=40), Emotion(anxiety=0.8))
+    state = SharedState(Body(sleepiness=0.9, awake_ticks=40), Emotion(anxiety=0.8))
     return cfg, mind, mem, state
 
 
@@ -58,9 +61,23 @@ def test_sleep_links_propositions_to_episodes(tmp_path):
 
 def test_sleep_prunes_to_cap(tmp_path):
     cfg, mind, mem, state = setup(tmp_path, MockClient(2))
-    cfg.energy.max_memory_nodes = 50
+    cfg.body.max_memory_nodes = 50
     for i in range(200):
         mem.add(f"琐事 {i}", "episode", tick=i, importance=0.1)
     report = run_sleep(mind, Genome(id="t"), state, mem, cfg, tick=200, last_sleep_tick=150)
     assert mem.weight() <= 50
     assert report.pruned >= 150
+
+
+def test_sleep_report_has_structured_propositions(tmp_path):
+    cfg, mind, mem, state = setup(tmp_path, MockClient(1))
+    mem.add("接了一单生意", "episode", tick=5)
+    rep = run_sleep(mind, Genome(id="t"), state, mem, cfg, tick=10, last_sleep_tick=0)
+    assert rep.propositions and set(rep.propositions[0]) >= {"text", "situation", "action", "result"}
+
+
+def test_sleep_does_not_turn_thinking_on(tmp_path):
+    client = FixedClient('{"propositions": [], "lessons": [], "question": "q"}')
+    cfg, mind, mem, state = setup(tmp_path, client)
+    run_sleep(mind, Genome(id="t"), state, mem, cfg, tick=10, last_sleep_tick=0)
+    assert client.last.thinking is False

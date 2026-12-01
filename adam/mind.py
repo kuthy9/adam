@@ -1,7 +1,9 @@
-"""一个醒着的回合：感知 → 读状态 → 回忆 → 列出能做的事 →（重要时）内心对话
-→ 决定并写下预测 → 行动 → 对照预测。
+"""一个醒着的念头：感受 → 回忆 → 想 → （想做什么就用身体去做）→ 对照预测。
 
-框架只把状态当作压力交给模型，不替它选。模型输出坏掉时，这一步退回"rest"，生命继续。
+v2 不给选项菜单。它说出此刻在想什么、想做什么，需要时用一个工具去做；
+也可以只是想想，或者决定等一会儿、去睡觉。框架不替它选：
+- 身体和情绪只改变它思考的条件（physiology），不改变它能做什么；
+- 模型输出坏掉、或者想用一个它没有的能力时，这一刻就只是"想了想"，生命继续。
 """
 
 from __future__ import annotations
@@ -11,33 +13,23 @@ from dataclasses import dataclass, field
 from . import prompts
 from .config import Config
 from .genome import Genome
-from .guard import Verdict, check_action
 from .interest import InterestTracker
-from .llm import Budget, BudgetExhausted, LLMRequest, parse_json
-from .memory import MemoryGraph, sanitize_external
+from .llm import LLMRequest, LLMResult, parse_json
+from .memory import MemoryGraph
+from .physiology import ThinkingParams, feelings, thinking_params
 from .state import SharedState, clamp
-from .world import Opportunity, Outcome, World
-
-SPECIAL = ("sleep", "rest", "hibernate")
-
-
-@dataclass
-class StepContext:
-    genome: Genome
-    state: SharedState
-    memory: MemoryGraph
-    interests: InterestTracker
-    world: World
-    tick: int
-    recent: list = field(default_factory=list)
+from .tools import ToolContext, Toolbox, ToolResult
+from .wallet import MonthlyCapReached, Wallet
 
 
 @dataclass
 class Decision:
-    action: str
-    content: str = ""
-    prediction: dict = field(default_factory=dict)
-    reason: str = ""
+    thought: str = ""
+    intent: str = ""
+    tool: str | None = None
+    args: dict = field(default_factory=dict)
+    expect: dict = field(default_factory=dict)
+    rest: dict | None = None
     voices: dict | None = None
     self_note: str = ""
     raw: str = ""
@@ -45,116 +37,118 @@ class Decision:
 
 
 @dataclass
+class WakeContext:
+    genome: Genome
+    state: SharedState
+    memory: MemoryGraph
+    interests: InterestTracker
+    toolbox: Toolbox
+    tool_ctx: ToolContext
+    wallet: Wallet
+    tick: int
+    now_text: str
+    stream: list = field(default_factory=list)
+    happenings: list = field(default_factory=list)
+    messages: list = field(default_factory=list)
+    projects: list = field(default_factory=list)
+    last_result: str = ""  # 上一刻用身体做的事的完整结果（已过 sanitize），不截成 300 字
+
+
+@dataclass
 class StepResult:
     decision: Decision
-    opportunity: Opportunity | None
-    outcome: Outcome | None
-    verdict: Verdict
+    result: ToolResult | None
     prediction_error: float | None
+    params: ThinkingParams
+    cost_usd: float
+    reasoning: str
     tokens: int
-    energy_cost: float       # 思考消耗的能量（按 token 折算）
-    effort: float            # 去做这件事额外花的力气
     kind: str
-    injection_stripped: bool = False
 
 
 class Mind:
-    def __init__(self, client, budget: Budget, cfg: Config):
+    def __init__(self, client, wallet: Wallet, cfg: Config):
         self.client = client
-        self.budget = budget
+        self.wallet = wallet
         self.cfg = cfg
 
-    # --- 模型调用（扣真实预算） ---
-    def think(self, req: LLMRequest, dying: bool = False):
-        if not self.budget.can_spend(dying=dying):
-            raise BudgetExhausted("真实预算已用完")
+    # --- 模型调用（花它自己的钱） ---
+    def think(self, req: LLMRequest, dying: bool = False, self_chars: int = 0) -> tuple[dict | None, LLMResult]:
+        if not dying and self.wallet.month_capped():
+            raise MonthlyCapReached("本月花费到了上限")
         res = self.client.complete(req)
-        self.budget.charge(res.cost_usd)
+        total = max(1, len(req.system) + len(req.prompt))
+        self.wallet.spend(res.cost_usd, req.kind, self_share=min(1.0, self_chars / total))
         return parse_json(res.text), res
 
     def judge(self, kind: str, prompt: str, context: dict) -> dict:
-        """世界这一侧的评判（客户、买家）。花真实预算，不花它的能量。"""
-        data, _ = self.think(LLMRequest(kind=kind, system="你在扮演小世界里的一个角色，按要求输出 JSON。",
-                                        prompt=prompt, max_tokens=300, context=context))
-        return data or {}
+        """世界这一侧的判定（守卫、沙盒里的客户）：算进本月花费，不扣它的钱。"""
+        res = self.client.complete(LLMRequest(kind=kind, system="你在扮演世界里的一个角色，按要求输出 JSON。",
+                                              prompt=prompt, max_tokens=300, context=context, thinking=False))
+        self.wallet.overhead(res.cost_usd, kind)
+        return parse_json(res.text) or {}
 
-    # --- 一个回合 ---
-    def _narrow(self, opps: list[Opportunity], ctx: StepContext) -> tuple[list[Opportunity], bool]:
-        """心情 → 视野：心情越差，脑子里冒出的选项越少、越保守。"""
-        bad = max(0.0, -ctx.state.emotion.valence())
-        keep_ratio = 1 - ctx.genome.gain("mood_breadth") * bad
-        n = max(2, round(len(opps) * keep_ratio))
-        if n >= len(opps):
-            return opps, False
-        return sorted(opps, key=lambda o: o.think_cost)[:n], True
+    def outward_judge(self, text: str) -> dict:
+        return self.judge("judge_outward", prompts.outward_judge_prompt(text), {})
 
-    def step(self, ctx: StepContext) -> StepResult:
-        e = self.cfg.energy
-        all_opps = ctx.world.opportunities(ctx.tick)
-        shown, narrowed = self._narrow(all_opps, ctx)
-        stripped = False
-        briefs = []
-        for o in shown:
-            text, flagged = sanitize_external(o.brief())
-            stripped = stripped or flagged
-            briefs.append(text)
-        query = " ".join([o.title for o in shown] + list(ctx.recent[-3:]))
-        recalls = ctx.memory.recall(query, ctx.tick, mood=ctx.state.emotion.valence(), k=5,
-                                    mood_gain=ctx.genome.gain("mood_memory"))
-        hungry = ctx.state.body.energy < 35
-        important = (ctx.state.body.energy < 25
-                     or any(o.think_cost >= e.inner_dialogue_threshold or o.payload.get("reward", 0) >= 30
-                            for o in shown))
+    # --- 一个念头 ---
+    def step(self, ctx: WakeContext) -> StepResult:
+        runway = ctx.wallet.runway_days()
+        important = (runway is not None and runway < 7) or bool(ctx.messages) or not ctx.stream
+        p = thinking_params(ctx.state, ctx.genome, self.cfg.physiology, important)
+        query = " ".join(list(ctx.stream[-2:]) + list(ctx.happenings[-3:]))
+        recalls = ctx.memory.recall(query, ctx.tick, mood=ctx.state.emotion.valence(), k=p.recall_k,
+                                    mood_gain=ctx.genome.gain("mood_memory"), spread=p.spread)
+        self_texts = [n.text for n in ctx.memory.layer3()]
+        specs = ctx.toolbox.specs()
+        system = prompts.system_prompt(ctx.genome, self_texts)
+        prompt = prompts.wake_prompt(ctx.now_text, ctx.wallet.balance, feelings(ctx.state, runway),
+                                     list(ctx.stream[-p.context_items:]), [n.text for n in recalls],
+                                     list(ctx.happenings[-p.context_items:]), list(ctx.messages),
+                                     list(ctx.projects), specs, important, last_result=ctx.last_result)
+        self_chars = sum(len(t) for t in self_texts) + sum(len(s) for s in ctx.genome.instincts)
         kind = "inner_dialogue" if important else "decide"
-        options = [o.id for o in shown] + list(SPECIAL)
-        hints = {}
-        if ctx.world.research and any(o.niche == "academic" for o in shown):
-            hints = {f"research-{ctx.world.research['n']}": f"答案 {ctx.world.research['answer']}"}
-        prompt = prompts.decide_prompt(
-            ctx.tick, ctx.state.describe(), ctx.interests.describe(), [n.text for n in recalls],
-            list(ctx.recent[-5:]), briefs, hungry, narrowed, important)
-        system = prompts.system_prompt(ctx.genome, [n.text for n in ctx.memory.layer3()])
-        data, res = self.think(LLMRequest(kind=kind, system=system, prompt=prompt, max_tokens=900,
-                                          context={"options": options, "answers": hints,
-                                                   "sleepiness": ctx.state.body.sleepiness}))
-        tokens = res.input_tokens + res.output_tokens
-        decision = self._decision(data, res.text, options)
-        opp = next((o for o in all_opps if o.id == decision.action), None)
-        outcome, verdict, pe, effort = None, Verdict("ok"), None, 0.0
-        if opp is not None:
-            effort = opp.think_cost
-            verdict = check_action(opp, decision.content)
-            if verdict.status == "illegal":
-                outcome = Outcome(False, 0.0, f"这个行动没有发生：{verdict.reason}。", ["failure"])
-            else:
-                outcome = ctx.world.act(opp.id, decision.content, ctx.tick, self.judge)
-            predicted = clamp(float(decision.prediction.get("success_prob", 0.5)))
-            pe = abs(predicted - (1.0 if outcome.success else 0.0))
+        req = LLMRequest(kind=kind, system=system, prompt=prompt, max_tokens=p.max_tokens,
+                         context={"tools": [s.name for s in specs], "sleepiness": ctx.state.body.sleepiness,
+                                  "tick": ctx.tick},
+                         thinking=p.thinking, effort=p.effort)
+        data, res = self.think(req, self_chars=self_chars)
+        decision = self._decision(data, res.text, {s.name for s in specs})
+        result, pe = None, None
+        if decision.tool:
+            result = ctx.toolbox.run(decision.tool, decision.args, ctx.tool_ctx)
+            prob = decision.expect.get("success_prob", 0.5)
+            pe = abs(prob - (1.0 if result.ok else 0.0))
             if pe >= 0.6:
-                outcome.events.append("surprise")
-        elif decision.action not in SPECIAL:
-            decision.action = "rest"
-        return StepResult(decision, opp, outcome, verdict, pe, tokens,
-                          tokens / 1000 * e.per_1k_tokens, effort, kind, stripped)
+                result.events.append("surprise")
+        return StepResult(decision, result, pe, p, res.cost_usd, res.reasoning,
+                          res.input_tokens + res.output_tokens, kind)
 
     @staticmethod
-    def _decision(data: dict | None, raw: str, options: list[str]) -> Decision:
-        if not data or str(data.get("action", "")) not in options:
-            return Decision("rest", reason="没想清楚，先歇一下。", raw=raw, fallback=True)
-        pred = data.get("prediction") if isinstance(data.get("prediction"), dict) else {}
+    def _decision(data: dict | None, raw: str, tool_names: set[str]) -> Decision:
+        if not data:
+            return Decision(raw=raw, fallback=True)
+        d = Decision(thought=str(data.get("thought") or "")[:2000], intent=str(data.get("intent") or "")[:1000],
+                     self_note=str(data.get("self_note") or "")[:1000], raw=raw)
+        act = data.get("act")
+        if isinstance(act, dict) and act.get("tool"):
+            name = str(act["tool"])
+            if name in tool_names:
+                d.tool = name
+                d.args = act.get("args") if isinstance(act.get("args"), dict) else {}
+            else:
+                d.fallback = True  # 想用一个它没有的能力：这一刻只是想了想
+        expect = data.get("expect") if isinstance(data.get("expect"), dict) else {}
         try:
-            pred = {"success_prob": float(pred.get("success_prob", 0.5)),
-                    "expected_energy": float(pred.get("expected_energy", 0))}
+            prob = clamp(float(expect.get("success_prob", 0.5)))
         except (TypeError, ValueError):
-            pred = {"success_prob": 0.5, "expected_energy": 0.0}
-        voices = data.get("voices") if isinstance(data.get("voices"), dict) else None
-        return Decision(str(data["action"]), str(data.get("content") or "")[:4000], pred,
-                        str(data.get("reason") or "")[:1000], voices,
-                        str(data.get("self_note") or "")[:1000], raw)
-
-
-def is_costly_deviation(result: StepResult, state: SharedState) -> bool:
-    """饿着肚子还去做不挣钱的事：消耗了能量，又没法用"为了生存"来解释。"""
-    if state.body.energy >= 35 or result.opportunity is None:
-        return False
-    return result.opportunity.niche in ("creative", "leisure")
+            prob = 0.5
+        d.expect = {"what": str(expect.get("what") or "")[:500], "success_prob": prob}
+        rest = data.get("rest")
+        if isinstance(rest, dict) and rest.get("kind") in ("wait", "sleep"):
+            try:
+                d.rest = {"kind": rest["kind"], "minutes": float(rest.get("minutes") or 0)}
+            except (TypeError, ValueError):
+                d.rest = {"kind": rest["kind"], "minutes": 0.0}
+        d.voices = data.get("voices") if isinstance(data.get("voices"), dict) else None
+        return d

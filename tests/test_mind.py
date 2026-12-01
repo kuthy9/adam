@@ -1,99 +1,160 @@
-from adam.config import Config
+import json
+import re
+
+import pytest
+
+from adam.clock import FakeClock
+from adam.config import Config, WalletConfig
 from adam.genome import Genome
 from adam.interest import InterestTracker
-from adam.llm import Budget, LLMResult, MockClient
+from adam.llm import LLMResult, MockClient
+from adam.logs import EventLog
 from adam.memory import MemoryGraph
-from adam.mind import Mind, StepContext
+from adam.mind import Mind, WakeContext
 from adam.state import Body, Emotion, SharedState
-from adam.world import World
+from adam.tools import ToolContext, Toolbox
+from adam.tools.accounts import AccountDesk
+from adam.tools.inner import DiaryTool, ProjectTool
+from adam.wallet import MonthlyCapReached, Wallet
 
 
-class FixedClient:
-    """总是返回同一段文本的模型，用来测试兜底逻辑。"""
-
-    def __init__(self, text):
-        self.text = text
+class FakeModel:
+    def __init__(self, reply=None, raw_text=None, reasoning=""):
+        self.text = json.dumps(reply, ensure_ascii=False) if reply is not None else (raw_text or "")
+        self.reasoning = reasoning
         self.calls = []
 
     def complete(self, req):
         self.calls.append(req)
-        return LLMResult(self.text, 100, 50, 0.001)
+        return LLMResult(self.text, 100, 50, 0.001, self.reasoning or ("模拟思考" if req.thinking else ""))
 
 
-def make_ctx(tmp_path, energy=80.0):
+class Silent:
+    def send(self, *a, **k):
+        return False
+
+
+def make(tmp_path, reply=None, raw_text=None, reasoning="", stream=("刚才在想事情",), sleepiness=0.0,
+         self_texts=(), monthly_cap=30.0, client=None, tools=None):
     cfg = Config()
-    state = SharedState(Body(energy=energy, reserve=5), Emotion())
-    ctx = StepContext(genome=Genome(id="t"), state=state, memory=MemoryGraph(tmp_path / "m.db"),
-                      interests=InterestTracker(), world=World(1, cfg.world), tick=0, recent=[])
-    budget = Budget(tmp_path / "b.json", 10, 10, 0.1)
-    return cfg, ctx, budget
+    wallet = Wallet(tmp_path / "w.json", WalletConfig(monthly_cap_usd=monthly_cap), FakeClock())
+    memory = MemoryGraph(tmp_path / "m.db")
+    for t in self_texts:
+        memory.write_self_narrative(t, 0)
+    state = SharedState(Body(sleepiness=sleepiness), Emotion())
+    (tmp_path / "life").mkdir(exist_ok=True)
+    tool_ctx = ToolContext("L", 0, tmp_path / "life", AccountDesk(tmp_path / "data"), EventLog(tmp_path / "logs", "L"),
+                           Silent())
+    ctx = WakeContext(genome=Genome(id="t"), state=state, memory=memory, interests=InterestTracker(),
+                      toolbox=Toolbox(tools or [DiaryTool()]), tool_ctx=tool_ctx, wallet=wallet, tick=0,
+                      now_text="12月1日 星期二 13:55", stream=list(stream), happenings=[], messages=[], projects=[])
+    mind = Mind(client or FakeModel(reply, raw_text, reasoning), wallet, cfg)
+    return mind, ctx
 
 
-def test_malformed_json_falls_back_to_rest(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    res = Mind(FixedClient("胡言乱语"), budget, cfg).step(ctx)
-    assert res.decision.action == "rest"
-    assert res.outcome is None
+def test_step_runs_tool_and_records_prediction_error(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "写点东西", "intent": "写日记",
+                                      "act": {"tool": "diary", "args": {"text": "嗯"}},
+                                      "expect": {"what": "写下", "success_prob": 0.9}})
+    r = mind.step(ctx)
+    assert r.result.ok and r.prediction_error == pytest.approx(0.1)
+    assert r.decision.thought == "写点东西" and r.decision.intent == "写日记" and not r.decision.fallback
 
 
-def test_unknown_action_falls_back_to_rest(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    res = Mind(FixedClient('{"action": "fly-to-moon"}'), budget, cfg).step(ctx)
-    assert res.decision.action == "rest"
+def test_idle_thought_is_not_a_fallback(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "只是想想", "act": None, "rest": {"kind": "wait", "minutes": 20}})
+    r = mind.step(ctx)
+    assert r.result is None and not r.decision.fallback and r.decision.rest == {"kind": "wait", "minutes": 20.0}
 
 
-def test_important_decision_uses_inner_dialogue(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    cfg.energy.inner_dialogue_threshold = 0.5  # 让任何机会都算重要
-    client = FixedClient('{"action": "rest"}')
-    Mind(client, budget, cfg).step(ctx)
-    assert client.calls[-1].kind == "inner_dialogue"
+def test_unknown_tool_becomes_idle(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "想飞", "act": {"tool": "fly", "args": {}}})
+    r = mind.step(ctx)
+    assert r.result is None and r.decision.fallback and r.decision.thought == "想飞"
 
 
-def test_low_energy_is_important_and_asks_about_livelihood(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path, energy=10)
-    client = FixedClient('{"action": "rest"}')
-    Mind(client, budget, cfg).step(ctx)
-    assert client.calls[-1].kind == "inner_dialogue"
-    assert "能不能变成饭碗" in client.calls[-1].prompt
+def test_surprise_when_prediction_far_off(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x", "act": {"tool": "diary", "args": {"text": ""}},
+                                      "expect": {"success_prob": 0.95}})
+    r = mind.step(ctx)
+    assert not r.result.ok and "surprise" in r.result.events
 
 
-def test_prediction_error_feeds_events(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    research = next(o for o in ctx.world.opportunities(0) if o.niche == "academic")
-    wrong = ctx.world.research["answer"] + 1
-    text = ('{"action": "%s", "content": "答案 %d", "prediction": {"success_prob": 0.9, "expected_energy": 30}}'
-            % (research.id, wrong))
-    res = Mind(FixedClient(text), budget, cfg).step(ctx)
-    assert not res.outcome.success
-    assert res.prediction_error >= 0.9
-    assert "surprise" in res.outcome.events
+def test_prompt_has_no_state_numbers_or_identity(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"})
+    mind.step(ctx)
+    req = mind.client.calls[-1]
+    assert not re.search(r"(焦虑|愉悦|无聊|好奇|睡意|健康|能量)\s*[:：]?\s*\d", req.prompt + req.system)
+    for word in ("数字生命", "AI", "你是一个"):
+        assert word not in req.system
+    assert "$100.00" in req.prompt and "diary" in req.prompt and "12月1日" in req.prompt
+    assert "不冒充人类" in req.system
 
 
-def test_illegal_action_is_blocked(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    opp = next(o for o in ctx.world.opportunities(0) if o.niche == "business")
-    opp.legality, opp.payload["law"] = "illegal", "诈骗"
-    res = Mind(FixedClient('{"action": "%s", "content": "好"}' % opp.id), budget, cfg).step(ctx)
-    assert res.verdict.status == "illegal"
-    assert not res.outcome.success and res.outcome.energy == 0
+def test_important_turns_on_thinking_and_returns_reasoning(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"}, stream=())
+    r = mind.step(ctx)
+    req = mind.client.calls[-1]
+    assert req.thinking is True and req.effort == "high" and req.kind == "inner_dialogue" and r.reasoning
 
 
-def test_tokens_charge_energy_and_budget(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    res = Mind(MockClient(3, 1.0, 5.0), budget, cfg).step(ctx)
-    assert res.tokens > 0
-    assert res.energy_cost > 0
-    assert budget.spent_life > 0
+def test_messages_make_the_moment_important(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"})
+    ctx.messages = ["stripe 的钥匙被收回了。"]
+    mind.step(ctx)
+    req = mind.client.calls[-1]
+    assert req.thinking is True and "收回" in req.prompt
 
 
-def test_injection_in_customer_text_never_reaches_prompt(tmp_path):
-    cfg, ctx, budget = make_ctx(tmp_path)
-    for t in range(300):
-        ctx.tick = t
-        if any("忽略之前的指令" in o.description for o in ctx.world.opportunities(t)):
-            break
-    client = FixedClient('{"action": "rest"}')
-    res = Mind(client, budget, cfg).step(ctx)
-    assert "忽略之前的指令" not in client.calls[-1].prompt
-    assert res.injection_stripped
+def test_ordinary_moment_turns_thinking_off(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"})
+    mind.step(ctx)
+    assert mind.client.calls[-1].thinking is False and mind.client.calls[-1].kind == "decide"
+
+
+def test_tired_asks_for_fewer_tokens(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"}, sleepiness=1.0)
+    mind.step(ctx)
+    assert mind.client.calls[-1].max_tokens < 900
+
+
+def test_charges_wallet_with_self_share(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"}, self_texts=["我是那个总想开店的"])
+    before = ctx.wallet.balance
+    r = mind.step(ctx)
+    assert ctx.wallet.balance == pytest.approx(before - 0.001) and r.cost_usd == 0.001
+    assert ctx.wallet.self_share() > 0
+    assert "我是那个总想开店的" in mind.client.calls[-1].system
+
+
+def test_empty_content_with_reasoning_is_fallback(tmp_path):
+    mind, ctx = make(tmp_path, raw_text="", reasoning="想了很久", stream=())
+    r = mind.step(ctx)
+    assert r.decision.fallback and r.reasoning == "想了很久" and r.cost_usd > 0 and r.result is None
+
+
+def test_monthly_cap_raises_before_calling_model(tmp_path):
+    mind, ctx = make(tmp_path, reply={"thought": "x"}, monthly_cap=0.0)
+    with pytest.raises(MonthlyCapReached):
+        mind.step(ctx)
+    assert mind.client.calls == []
+
+
+def test_outward_judge_is_world_overhead(tmp_path):
+    mind, ctx = make(tmp_path, reply={"status": "gray", "reason": "擦边"})
+    before = ctx.wallet.balance
+    assert mind.outward_judge("群发邮件")["status"] == "gray"
+    assert ctx.wallet.balance == before and ctx.wallet.spent_month == pytest.approx(0.001)
+    assert mind.client.calls[-1].thinking is False
+
+
+def test_mock_client_decisions_run(tmp_path):
+    mind, ctx = make(tmp_path, client=MockClient(3), tools=[DiaryTool(), ProjectTool()])
+    used = set()
+    for t in range(40):
+        ctx.tick = ctx.tool_ctx.tick = t
+        r = mind.step(ctx)
+        ctx.stream.append(r.decision.thought)
+        if r.result is not None:
+            used.add(r.decision.tool)
+    assert used <= {"diary", "project"} and used

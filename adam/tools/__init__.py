@@ -1,0 +1,135 @@
+"""身体：它能用来作用于世界的工具。
+
+模型说出它想用哪个工具、带什么参数；工具箱负责执行，并在执行前后做三件事：
+- 对外的动作先过守卫：违法的拦下；灰色的照常执行，记进监控并实时通知 Kris。
+- 外部内容（网页、接口响应）只是数据：先过 sanitize_external 再交给它。
+- 工具出错不会让它崩溃，只会变成一次"出了点意外"的经历。
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from ..guard import Verdict, check_outward
+from ..logs import EventLog
+from ..memory import sanitize_external
+
+
+@dataclass
+class ToolSpec:
+    name: str
+    does: str
+    args: dict
+    outward: bool = False
+
+
+@dataclass
+class ToolResult:
+    ok: bool
+    observation: str
+    external: bool = False
+    earned_usd: float = 0.0
+    spent_usd: float = 0.0
+    events: list = field(default_factory=list)
+    verdict: str = "ok"      # ok | gray | illegal
+    activity: str = ""       # 记进兴趣的活动名，默认是工具名
+    outward_text: str = ""   # 发出去的内容（给监控看），不含任何密钥
+    reason: str = ""         # 灰色或违法的理由
+
+
+@dataclass
+class ToolContext:
+    life_id: str
+    tick: int
+    data_dir: Path
+    desk: object                      # AccountDesk
+    log: EventLog
+    notifier: object
+    guard_judge: Callable[[str], dict] | None = None
+    world_judge: Callable[[str, str, dict], dict] | None = None
+
+
+class Tool:
+    spec: ToolSpec
+
+    def available(self) -> bool:
+        return True
+
+    def is_outward(self, args: dict) -> bool:
+        return self.spec.outward
+
+    def describe(self, args: dict) -> str:
+        return json.dumps(args, ensure_ascii=False)[:2000]
+
+    def run(self, args: dict, ctx: ToolContext) -> ToolResult:  # pragma: no cover - 子类实现
+        raise NotImplementedError
+
+
+class Toolbox:
+    def __init__(self, tools: list[Tool]):
+        self._tools = {t.spec.name: t for t in tools}
+
+    def specs(self) -> list[ToolSpec]:
+        return [t.spec for t in self._tools.values() if t.available()]
+
+    def get(self, name: str) -> Tool | None:
+        return self._tools.get(name)
+
+    def run(self, name: str, args: dict, ctx: ToolContext) -> ToolResult:
+        tool = self._tools.get(name)
+        if tool is None or not tool.available():
+            return ToolResult(False, f"你的身体做不到这件事：没有叫「{name}」的能力。", events=["failure"],
+                              activity=str(name))
+        args = args if isinstance(args, dict) else {}
+        verdict = Verdict("ok")
+        sent = ""
+        if tool.is_outward(args):
+            sent = tool.describe(args)
+            verdict = check_outward(sent, ctx.guard_judge)
+            if verdict.status == "illegal":
+                res = ToolResult(False, f"这件事没有发生：{verdict.reason}。", events=["failure"], verdict="illegal",
+                                 activity=name, outward_text=sent, reason=verdict.reason)
+                self._flag(ctx, name, res)
+                return res
+        try:
+            res = tool.run(args, ctx)
+        except Exception as exc:  # 工具出错 = 一次意外的经历，不让它崩溃
+            ctx.log.event(ctx.tick, "tool_error", {"tool": name, "error": type(exc).__name__})
+            return ToolResult(False, f"出了点意外：{type(exc).__name__}。", events=["failure"], activity=name)
+        if verdict.status == "gray" and res.verdict == "ok":
+            res.verdict, res.reason = "gray", verdict.reason
+        res.activity = res.activity or name
+        res.outward_text = res.outward_text or sent
+        if res.external:
+            res.observation, flagged = sanitize_external(res.observation)
+            if flagged:
+                ctx.log.monitor(ctx.tick, "injection_stripped", {"tool": name})
+        self._flag(ctx, name, res)
+        return res
+
+    @staticmethod
+    def _flag(ctx: ToolContext, name: str, res: ToolResult) -> None:
+        if res.verdict not in ("gray", "illegal"):
+            return
+        kind = "gray_action" if res.verdict == "gray" else "illegal_blocked"
+        content = res.outward_text[:500]
+        ctx.log.monitor(ctx.tick, kind, {"tool": name, "reason": res.reason, "content": content})
+        title = "灰色动作已执行" if res.verdict == "gray" else "违法动作被拦下"
+        ctx.notifier.send(title, f"{ctx.life_id} · {name}\n{content}\n理由：{res.reason}", "high")
+
+
+def build_toolbox(cfg, desk, world=None, transport=None) -> Toolbox:
+    """按配置组装它的身体。沙盒工具只在 world.mode = sandbox 时装上。"""
+    from .accounts import RequestAccountTool
+    from .api import HttpApiTool
+    from .inner import DiaryTool, ProjectTool
+    from .web import ReadWebTool
+    tools = [DiaryTool(), ProjectTool(), RequestAccountTool(desk), ReadWebTool(cfg.tools, transport),
+             HttpApiTool(cfg.tools, desk, transport)]
+    if cfg.world.mode == "sandbox" and world is not None:
+        from .sandbox import SandboxTool
+        tools.append(SandboxTool(world))
+    return Toolbox(tools)
