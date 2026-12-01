@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 SKIP_SUFFIXES = (".lock", ".tmp", "-journal", "-wal", "-shm")
+# GitHub 拒收 100MB 以上的文件，而且一旦提交过，之后每次推送都会失败；超过的文件保留上一次的快照
+MAX_FILE_BYTES = 90 * 1024 * 1024
 
 
 def _wanted(path: Path) -> bool:
@@ -47,6 +49,10 @@ def snapshot(src: Path, dst: Path) -> list[str]:
         keep.add(rel)
         out.parent.mkdir(parents=True, exist_ok=True)
         try:
+            size = f.stat().st_size
+            if size > MAX_FILE_BYTES:
+                warnings.append(f"{rel}: {size / 1024 / 1024:.0f}MB 太大，GitHub 收不下，保留上一次的快照")
+                continue
             if f.suffix == ".db":
                 _copy_sqlite(f, out)
             else:
