@@ -35,6 +35,8 @@ class LLMRequest:
     prompt: str
     max_tokens: int = 800
     context: dict | None = None  # 只给模拟模型用，真实模型忽略
+    thinking: bool | None = None  # None：不指定，沿用 extra_body；True/False：这一次开或关思考模式
+    effort: str | None = None     # 思考力度 low | high | max，只在开思考时发送
 
 
 @dataclass
@@ -43,6 +45,7 @@ class LLMResult:
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    reasoning: str = ""  # 思考模式下的思考过程（内心独白）
 
 
 def parse_json(text: str) -> dict | None:
@@ -119,11 +122,15 @@ class AnthropicClient(_HTTPClient):
                    "content-type": "application/json"}
         body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "system": req.system, "messages": [{"role": "user", "content": req.prompt}]}
+        if req.thinking:
+            body["thinking"] = {"type": "enabled", "budget_tokens": max(1024, req.max_tokens - 1024)}
         data = self._post(self.cfg.base_url or self.URL, headers, body)
-        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+        blocks = data.get("content", [])
+        text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        reasoning = "".join(b.get("thinking", "") for b in blocks if b.get("type") == "thinking")
         usage = data.get("usage", {})
         tin, tout = int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
-        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout))
+        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning)
 
 
 class OpenAICompatClient(_HTTPClient):
@@ -132,13 +139,20 @@ class OpenAICompatClient(_HTTPClient):
         body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "messages": [{"role": "system", "content": req.system},
                              {"role": "user", "content": req.prompt}]}
+        if req.thinking is not None:  # 这一次明确开或关，覆盖 extra_body 里的同名项
+            body["thinking"] = {"type": "enabled" if req.thinking else "disabled"}
+            body.pop("reasoning_effort", None)
+            if req.thinking and req.effort:
+                body["reasoning_effort"] = req.effort
         url = self.cfg.base_url.rstrip("/") + "/chat/completions"
         data = self._post(url, headers, body)
         choices = data.get("choices") or [{}]
-        text = (choices[0].get("message") or {}).get("content") or ""
+        message = choices[0].get("message") or {}
+        text = message.get("content") or ""
+        reasoning = message.get("reasoning_content") or ""
         usage = data.get("usage", {})
         tin, tout = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
-        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout))
+        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning)
 
 
 class MockClient:
@@ -165,7 +179,8 @@ class MockClient:
         text = json.dumps(handler(ctx), ensure_ascii=False)
         tin = max(1, len(req.system + req.prompt) // 2)
         tout = max(1, len(text) // 2)
-        return LLMResult(text, tin, tout, tin * self.price_in / 1e6 + tout * self.price_out / 1e6)
+        reasoning = "（模拟的思考）我在权衡……" if req.thinking else ""
+        return LLMResult(text, tin, tout, tin * self.price_in / 1e6 + tout * self.price_out / 1e6, reasoning)
 
     # --- 各类请求的模拟回答 ---
     def _choose(self, ctx: dict) -> dict:

@@ -180,3 +180,65 @@ def test_load_config_overrides(tmp_path):
     cfg = load_config(p)
     assert cfg.llm.provider == "anthropic" and cfg.world.seed == 9
     assert isinstance(load_config(None), Config)
+
+
+# --- v2：按次开关思考，取回思考过程 ---
+
+def _openai_cfg(**kw):
+    return LLMConfig(provider="openai", base_url="https://x", **kw)
+
+
+def capture_openai(cfg, req, monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    sent = []
+    OpenAICompatClient(cfg, transport=_capture(sent, OPENAI_REPLY)).complete(req)
+    return sent[0]
+
+
+def openai_reply(message, usage, monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    reply = {"choices": [{"message": message}], "usage": {"prompt_tokens": usage[0], "completion_tokens": usage[1]}}
+    return OpenAICompatClient(_openai_cfg(), transport=_capture([], reply)).complete(LLMRequest("decide", "s", "p"))
+
+
+def test_thinking_overrides_extra_body(monkeypatch):
+    body = capture_openai(_openai_cfg(extra_body={"thinking": {"type": "disabled"}}),
+                          LLMRequest("decide", "s", "p", thinking=True, effort="high"), monkeypatch)
+    assert body["thinking"] == {"type": "enabled"} and body["reasoning_effort"] == "high"
+
+
+def test_thinking_false_sends_disabled_without_effort(monkeypatch):
+    body = capture_openai(_openai_cfg(), LLMRequest("decide", "s", "p", thinking=False, effort="high"), monkeypatch)
+    assert body["thinking"] == {"type": "disabled"} and "reasoning_effort" not in body
+
+
+def test_thinking_none_leaves_extra_body_alone(monkeypatch):
+    body = capture_openai(_openai_cfg(extra_body={"thinking": {"type": "disabled"}}), LLMRequest("decide", "s", "p"),
+                          monkeypatch)
+    assert body["thinking"] == {"type": "disabled"} and "reasoning_effort" not in body
+
+
+def test_reasoning_content_captured(monkeypatch):
+    res = openai_reply({"content": "{}", "reasoning_content": "想了想"}, (10, 20), monkeypatch)
+    assert res.reasoning == "想了想"
+
+
+def test_empty_content_keeps_reasoning(monkeypatch):
+    res = openai_reply({"content": "", "reasoning_content": "很长的思考"}, (100, 900), monkeypatch)
+    assert res.text == "" and res.reasoning == "很长的思考" and res.output_tokens == 900 and res.cost_usd > 0
+
+
+def test_anthropic_thinking_block_captured(monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    sent = []
+    reply = {"content": [{"type": "thinking", "thinking": "嗯"}, {"type": "text", "text": "{}"}],
+             "usage": {"input_tokens": 1, "output_tokens": 1}}
+    res = AnthropicClient(LLMConfig(provider="anthropic"), transport=_capture(sent, reply)).complete(
+        LLMRequest("decide", "s", "p", max_tokens=4000, thinking=True))
+    assert res.reasoning == "嗯" and res.text == "{}"
+    assert sent[0]["thinking"] == {"type": "enabled", "budget_tokens": 2976}
+
+
+def test_mock_reasoning_only_when_thinking():
+    assert MockClient(1).complete(LLMRequest("decide", "s", "p", thinking=True)).reasoning
+    assert MockClient(1).complete(LLMRequest("decide", "s", "p")).reasoning == ""
