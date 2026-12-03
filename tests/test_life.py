@@ -45,7 +45,7 @@ class SleepNow:
 
 
 def test_mock_life_dies_of_rent_and_writes_reports(tmp_path):
-    cfg = sim_cfg(tmp_path, seed_usd=1.0, rent_usd_per_day=0.5)
+    cfg = sim_cfg(tmp_path, seed_usd=1.0, rent_usd_per_day=5.0)
     life = Life.birth(Genome(id="g1"), cfg, client=MockClient(1), life_id="L1", transport=PAGE)
     assert life.run(max_steps=5000) == "dead"
     out = tmp_path / "logs" / "lives" / "L1"

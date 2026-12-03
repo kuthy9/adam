@@ -12,6 +12,7 @@ Kris 用的：
   adam grant stripe [--note "..."]          开通（先把密钥放进 .env、服务写进 config.yaml）
   adam deny r0002 --reason "..."            拒绝一份申请
   adam revoke stripe                        收回一把钥匙
+  adam end --reason "..."                   结束当前这条命（先停掉正在运行的容器）
 """
 
 from __future__ import annotations
@@ -200,6 +201,19 @@ def cmd_revoke(args, cfg) -> int:
     return 0
 
 
+def cmd_end(args, cfg) -> int:
+    life = _life(args, cfg)
+    if life is None:
+        return 1
+    if life.status == "dead":
+        print(f"{life.life_id} 已经死亡，不用再结束。")
+        return 1
+    life.end(args.reason)
+    _say(f"{life.life_id} 已经结束（{args.reason}）。走马灯、尸检和给下一代的信在 {cfg.paths.logs_dir}/lives/{life.life_id}/。"
+         "用 adam birth --genome <基因> 开始下一条命。")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="adam", description="数字生命框架")
     p.add_argument("--config", default="config.yaml", help="配置文件（默认 config.yaml）")
@@ -234,13 +248,16 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--reason", required=True)
     rv = sub.add_parser("revoke", help="收回一把钥匙")
     rv.add_argument("service")
+    en = sub.add_parser("end", help="结束当前这条命（先停掉正在运行的容器）")
+    en.add_argument("--reason", required=True)
+    en.add_argument("--life")
     args = p.parse_args(argv)
     _load_env()
     cfg = load_config(args.config)
     handlers = {"birth": cmd_birth, "run": cmd_run, "status": cmd_status,
                 "give": lambda a, c: _money(a, c, "gift"), "earn": lambda a, c: _money(a, c, "earn"),
                 "spend": lambda a, c: _money(a, c, "spend"), "requests": cmd_requests, "grant": cmd_grant,
-                "deny": cmd_deny, "revoke": cmd_revoke}
+                "deny": cmd_deny, "revoke": cmd_revoke, "end": cmd_end}
     return handlers[args.cmd](args, cfg)
 
 

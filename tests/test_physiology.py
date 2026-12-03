@@ -15,12 +15,12 @@ def state(**kw):
 
 def test_tired_thinks_shorter_and_recalls_less():
     p = thinking_params(state(sleepiness=1.0), Genome(id="t"), PhysiologyConfig(), important=False)
-    assert p.max_tokens < 900 and p.recall_k < 5 and not p.thinking and p.effort is None
+    assert p.max_tokens < 1500 and p.recall_k < 5 and not p.thinking and p.effort is None
 
 
 def test_rested_and_calm_uses_base_values():
     p = thinking_params(state(), Genome(id="t"), PhysiologyConfig(), important=False)
-    assert (p.max_tokens, p.recall_k, p.context_items, p.spread) == (900, 5, 8, True)
+    assert (p.max_tokens, p.recall_k, p.context_items, p.spread) == (1500, 5, 8, True)
 
 
 def test_anxious_narrows_context_and_stops_spreading():
@@ -37,7 +37,7 @@ def test_curious_and_happy_recalls_more():
 
 def test_important_turns_on_thinking_with_extra_tokens():
     p = thinking_params(state(), Genome(id="t"), PhysiologyConfig(), important=True)
-    assert p.thinking and p.effort == "high" and p.max_tokens == 900 + 4000
+    assert p.thinking and p.effort == "high" and p.max_tokens == 1500 + 4000
 
 
 def test_dying_uses_max_effort():

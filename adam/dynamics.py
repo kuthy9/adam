@@ -19,9 +19,15 @@ def _intensity(state: SharedState, g: Genome) -> float:
     return s * (1 + g.gain("sleepdep_emotion") * deprivation)
 
 
-def apply_events(state: SharedState, g: Genome, events: list[str]) -> None:
+def habituation(n_same: int) -> float:
+    """习惯化：同一件事最近已经发生过 n 次，这一次的情绪反应就只剩 1/(1+0.5n)。"""
+    return 1.0 / (1.0 + 0.5 * max(0, n_same))
+
+
+def apply_events(state: SharedState, g: Genome, events: list[str], scale: float = 1.0) -> None:
+    """scale：情绪反应的强度系数，习惯化时小于 1。"""
     e = state.emotion
-    k = _intensity(state, g)
+    k = _intensity(state, g) * scale
     for ev in events:
         if ev == "success":
             e.joy += 0.15 * k
@@ -35,20 +41,24 @@ def apply_events(state: SharedState, g: Genome, events: list[str]) -> None:
             e.anxiety += 0.12 * k
             e.joy -= 0.08 * k
         elif ev == "surprise":
-            e.curiosity += 0.05
+            e.curiosity += 0.05 * scale
             e.anxiety += 0.04 * k
         elif ev == "novelty":
-            e.curiosity += 0.08
-            e.boredom -= 0.1
+            e.curiosity += 0.08 * scale
+            e.boredom -= 0.1 * scale
         elif ev == "repetition":
-            e.boredom += 0.06
-            e.curiosity -= 0.02
+            e.boredom += 0.06 * scale
+            e.curiosity -= 0.02 * scale
         e.clamp()
 
 
 def tick_loops(state: SharedState, g: Genome, sleepiness_rate: float = 0.0,
-               runway_days: float | None = None) -> None:
-    """每个醒着的念头之后跑一次：饥饿、长期焦虑、回归基线、睡意累积。"""
+               runway_days: float | None = None, awake_hours: float = 0.0,
+               hours_to_exhaustion: float = 16.0) -> None:
+    """每个醒着的念头之后跑一次：饥饿、长期焦虑、回归基线、睡意累积。
+
+    睡意主要按醒着的真实时间涨（醒满 hours_to_exhaustion 小时就困到极点），
+    每想一个念头再加一点（sleepiness_rate），想得越多越累。"""
     b, e = state.body, state.emotion
     # 饥饿的声音：钱能撑的天数越少越响，但不接管决策
     if runway_days is not None and runway_days < 14:
@@ -65,7 +75,7 @@ def tick_loops(state: SharedState, g: Genome, sleepiness_rate: float = 0.0,
         cur = getattr(e, name)
         setattr(e, name, cur + (base - cur) * rate)
     e.clamp()
-    b.sleepiness = clamp(b.sleepiness + sleepiness_rate)
+    b.sleepiness = clamp(b.sleepiness + sleepiness_rate + max(0.0, awake_hours) / max(0.1, hours_to_exhaustion))
 
 
 def death_cause(self_share: float, crush_share: float = 0.5) -> str:

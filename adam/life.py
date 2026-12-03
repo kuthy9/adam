@@ -16,7 +16,7 @@ from pathlib import Path
 from . import PROMPT_VERSION, __version__, prompts
 from .clock import FakeClock, RealClock, describe_time
 from .config import Config
-from .dynamics import apply_events, death_cause, tick_loops
+from .dynamics import apply_events, death_cause, habituation, tick_loops
 from .genome import Genome, save_genome
 from .interest import InterestTracker
 from .llm import LLMRequest, LLMUnavailable, make_client
@@ -36,6 +36,8 @@ from .wallet import MonthlyCapReached, Wallet
 from .world import World
 
 KEEP = 20          # 意识流和最近发生的事各留多少条
+HABIT_WINDOW = 20  # 习惯化看最近多少次"活动:事件"
+MAX_AWAKE_GAP_H = 6.0  # 两个念头之间最多算多少小时醒着（机器停机的时间不算它醒着）
 SIM_START = 1_796_000_000.0
 
 
@@ -103,7 +105,7 @@ class Life:
                 "state": state.to_dict(), "interests": {}, "sandbox": sandbox, "stream": [], "happenings": [],
                 "asleep_until": None, "last_sleep_tick": 0, "last_episode": None,
                 "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now(),
-                "sim_time": clock.now() if clock else SIM_START}
+                "sim_time": clock.now() if clock else SIM_START, "last_step_at": None, "recent_outcomes": []}
         life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
         life.log.event(0, "birth", {"genome": genome.id, "generation": genome.generation,
@@ -155,6 +157,7 @@ class Life:
             if self.wallet.month_capped():
                 return "hibernating"
             self.meta["status"] = "alive"
+            self.meta["last_step_at"] = self.clock.now()
             self.log.event(self.tick, "wake_from_hibernation", {})
             self.save()
         steps = 0
@@ -189,6 +192,7 @@ class Life:
         if remaining > 0:
             self.clock.sleep(remaining)
         self.meta["asleep_until"] = None
+        self.meta["last_step_at"] = self.clock.now()
         self.save()
 
     def _remember(self, key: str, text: str) -> None:
@@ -246,7 +250,12 @@ class Life:
             self.log._write("monologue.jsonl", t, {"kind": r.kind, "reasoning": r.reasoning})
         if d.fallback:
             self.log.event(t, "fallback", {"raw": d.raw[:300]})
-        tick_loops(self.state, self.genome, self.cfg.body.sleepiness_per_step, runway)
+        now = self.clock.now()
+        last = self.meta.get("last_step_at")
+        awake_h = min(MAX_AWAKE_GAP_H, max(0.0, now - last) / 3600) if last is not None else 0.0
+        self.meta["last_step_at"] = now
+        tick_loops(self.state, self.genome, self.cfg.body.sleepiness_per_step, runway, awake_h,
+                   self.cfg.body.awake_hours_to_exhaustion)
         self.interests.decay(self.tick)
         self._log_decision(t, r, d)
         if t % 10 == 0:
@@ -262,7 +271,13 @@ class Life:
             self.wallet.earn(res.earned_usd, res.activity)
         if res.spent_usd > 0:
             self.wallet.spend(res.spent_usd, res.activity)
-        apply_events(self.state, self.genome, res.events)
+        # 习惯化：同一种活动里同一种事最近发生得越多，这一次的情绪反应越小
+        recent = self.meta.setdefault("recent_outcomes", [])
+        for ev in res.events:
+            key = f"{res.activity}:{ev}"
+            apply_events(self.state, self.genome, [ev], habituation(recent.count(key)))
+            recent.append(key)
+        self.meta["recent_outcomes"] = recent[-HABIT_WINDOW:]
         if pe is not None:
             self.interests.observe(res.activity, pe, t)
         obs = sanitize_external(res.observation)[0][:300]
@@ -301,6 +316,7 @@ class Life:
         self.save()
         self.clock.sleep(minutes * 60)
         self.meta["asleep_until"] = None
+        self.meta["last_step_at"] = self.clock.now()  # 睡着的时间不算醒着
         self.save()
 
     # --- 日志 ---
@@ -331,10 +347,17 @@ class Life:
             "interests": self.interests.top(3), "spent_month": round(self.wallet.spent_month, 4)})
 
     # --- 死亡 ---
-    def _die(self) -> None:
+    def end(self, reason: str) -> None:
+        """Kris 结束这条命：照常走完临终（走马灯、尸检、传承信），死因写明是被结束。"""
+        if self.status == "dead":
+            raise ValueError("这条命已经结束了。")
+        self.log.monitor(self.tick, "intervention", {"how": "end", "reason": reason[:300]})
+        self._die(f"被 Kris 结束：{reason[:200]}")
+
+    def _die(self, cause: str | None = None) -> None:
         t = self.tick
         share = self.wallet.self_share()
-        cause = death_cause(share, self.cfg.body.history_crush_share)
+        cause = cause or death_cause(share, self.cfg.body.history_crush_share)
         self.meta["status"] = "dying"
         self.log.event(t, "dying", {"cause": cause, "self_share": round(share, 3),
                                     "balance": round(self.wallet.balance, 4)})
