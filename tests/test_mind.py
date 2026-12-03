@@ -115,7 +115,7 @@ def test_ordinary_moment_turns_thinking_off(tmp_path):
 def test_tired_asks_for_fewer_tokens(tmp_path):
     mind, ctx = make(tmp_path, reply={"thought": "x"}, sleepiness=1.0)
     mind.step(ctx)
-    assert mind.client.calls[-1].max_tokens < 900
+    assert mind.client.calls[-1].max_tokens < 1500
 
 
 def test_charges_wallet_with_self_share(tmp_path):

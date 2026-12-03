@@ -114,3 +114,8 @@ def test_request_grant_deny_revoke(ctx, notes):
     assert ctx.desk.pending() == [] and "现在还不行" in ctx.desk.take_messages(ctx.life_id)[0]
     ctx.desk.grant("stripe")
     assert not ctx.desk.is_revoked("stripe")
+
+
+def test_failed_result_counts_as_failure(ctx):
+    r = Toolbox([DiaryTool()]).run("diary", {"text": ""}, ctx)
+    assert not r.ok and "failure" in r.events

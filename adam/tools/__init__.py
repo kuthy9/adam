@@ -103,6 +103,8 @@ class Toolbox:
             res.verdict, res.reason = "gray", verdict.reason
         res.activity = res.activity or name
         res.outward_text = res.outward_text or sent
+        if not res.ok and "failure" not in res.events:  # 没做成就是一次失败，情绪上要有反应
+            res.events.append("failure")
         if res.external:
             res.observation, flagged = sanitize_external(res.observation)
             if flagged:

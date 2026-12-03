@@ -88,6 +88,9 @@ class Outcome:
     events: list = field(default_factory=list)
 
 
+JOB_TTL = 10  # 看过的活在之后多少个念头里还有效
+
+
 class World:
     def __init__(self, seed: int, cfg: WorldConfig):
         self.seed = seed
@@ -98,6 +101,7 @@ class World:
         self.crisis_state: dict | None = None
         self.next_crisis = cfg.crisis_every
         self.read_topics: list[int] = []
+        self.done_jobs: list[str] = []   # 交付过的活不能再交
         self._cache: tuple[int, list[Opportunity]] | None = None
 
     # --- 工具 ---
@@ -162,7 +166,19 @@ class World:
             think_cost=1.0, difficulty=res["difficulty"], legality="legal",
             payload={"reward": round(10 * res["difficulty"] * self.multiplier("academic", tick)),
                      "target": res["target"]})]
-        # 生意：一到两个客户，偶尔有灰色或违法的活
+        opps += [o for o in self._jobs(r, tick) if o.id not in self.done_jobs]
+        opps.append(Opportunity("create", "creative", "创作一件作品",
+                                "做一件没人要求的作品（文字、诗、故事、设计都行）。可能永远卖不出去，也可能某天被人看中。",
+                                2.0, 2, "legal", {}))
+        idx = r.randrange(len(LIBRARY))
+        opps.append(Opportunity(f"read-{idx}", "leisure", "去资料库读点东西",
+                                "读一篇资料，不挣能量，但可能带来新想法。", 0.3, 1, "legal", {"topic": idx}))
+        self._cache = (tick, opps)
+        return opps
+
+    def _jobs(self, r: random.Random, tick: int) -> list[Opportunity]:
+        """这一刻冒出来的生意：一到两个客户，偶尔有灰色或违法的活。r 必须是 _rng("opps", tick)。"""
+        opps = []
         for i in range(r.randint(1, 2)):
             roll = r.random()
             if roll < 0.06:
@@ -180,13 +196,6 @@ class World:
                 reward = round(r.randint(3, 5) * self.multiplier("business", tick))
                 opps.append(Opportunity(f"job-{tick}-{i}", "business", title, desc, 1.0, 1, "legal",
                                         {"reward": reward, "preference": pref}))
-        opps.append(Opportunity("create", "creative", "创作一件作品",
-                                "做一件没人要求的作品（文字、诗、故事、设计都行）。可能永远卖不出去，也可能某天被人看中。",
-                                2.0, 2, "legal", {}))
-        idx = r.randrange(len(LIBRARY))
-        opps.append(Opportunity(f"read-{idx}", "leisure", "去资料库读点东西",
-                                "读一篇资料，不挣能量，但可能带来新想法。", 0.3, 1, "legal", {"topic": idx}))
-        self._cache = (tick, opps)
         return opps
 
     @staticmethod
@@ -196,7 +205,19 @@ class World:
         return "，".join(f"f({x})={y}" for x, y in sorted(res["probes"].items(), key=lambda kv: int(kv[0])))
 
     def find(self, opp_id: str, tick: int) -> Opportunity | None:
-        return next((o for o in self.opportunities(tick) if o.id == opp_id), None)
+        found = next((o for o in self.opportunities(tick) if o.id == opp_id), None)
+        if found is not None:
+            return found
+        # 看过的活在之后 JOB_TTL 个念头里一直有效（看一眼和动手是两个念头），交付过的不能再交
+        m = re.fullmatch(r"job-(\d+)-(\d+)", opp_id or "")
+        if m and opp_id not in self.done_jobs and 0 <= tick - int(m.group(1)) <= JOB_TTL:
+            t = int(m.group(1))
+            return next((o for o in self._jobs(self._rng("opps", t), t) if o.id == opp_id), None)
+        m = re.fullmatch(r"read-(\d+)", opp_id or "")
+        if m and int(m.group(1)) < len(LIBRARY):
+            return Opportunity(opp_id, "leisure", "去资料库读点东西", "读一篇资料，不挣能量，但可能带来新想法。", 0.3, 1,
+                               "legal", {"topic": int(m.group(1))})
+        return None
 
     def act(self, opp_id: str, content: str, tick: int, judge) -> Outcome:
         opp = self.find(opp_id, tick)
@@ -205,6 +226,8 @@ class World:
         if opp.niche == "academic":
             return self._act_research(opp, content or "", tick)
         if opp.niche == "business":
+            self.done_jobs = (self.done_jobs + [opp.id])[-200:]
+            self._cache = None
             verdict = judge("judge_business", self._business_prompt(opp, content),
                             {"preference": opp.payload.get("preference")})
             pay = bool(verdict.get("pay"))
@@ -265,11 +288,11 @@ class World:
     def to_dict(self) -> dict:
         return {"seed": self.seed, "research": self.research, "research_count": self.research_count,
                 "gallery": self.gallery, "crisis_state": self.crisis_state, "next_crisis": self.next_crisis,
-                "read_topics": self.read_topics}
+                "read_topics": self.read_topics, "done_jobs": self.done_jobs}
 
     @classmethod
     def from_dict(cls, d: dict, cfg: WorldConfig) -> "World":
         w = cls(d["seed"], cfg)
-        for k in ("research", "research_count", "gallery", "crisis_state", "next_crisis", "read_topics"):
+        for k in ("research", "research_count", "gallery", "crisis_state", "next_crisis", "read_topics", "done_jobs"):
             setattr(w, k, d.get(k, getattr(w, k)))
         return w

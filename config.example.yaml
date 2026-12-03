@@ -43,16 +43,17 @@ clock:
   min_wait_minutes: 5      # 它说"等一会儿"时最短等多久
   max_wait_hours: 24
   max_sleep_hours: 24
-  step_gap_seconds: 30     # 两次思考之间至少隔多久
+  step_gap_seconds: 60     # 两次思考之间至少隔多久
   simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）
 
 body:
-  sleepiness_per_step: 0.02  # 每个醒着的念头增加的睡意
+  sleepiness_per_step: 0.002       # 每想一个念头多加的一点睡意
+  awake_hours_to_exhaustion: 16    # 睡意主要按醒着的真实时间涨：醒满这么多小时就困到极点
   max_memory_nodes: 400      # 睡眠修剪后记忆节点的基准上限（执念越强留得越多）
   history_crush_share: 0.5   # 死时花在"维持自己"上的钱占比超过它，算"被自己的历史压垮"
 
 physiology:                  # 融合第一层：身体状态改变思考参数
-  base_max_tokens: 900
+  base_max_tokens: 1500
   thinking_extra_tokens: 4000  # 开思考模式时额外给的 token（DeepSeek 的上限包含思考过程）
   base_recall_k: 5
   base_context: 8

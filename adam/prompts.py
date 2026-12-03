@@ -90,7 +90,7 @@ def wake_prompt(now_text: str, balance_usd: float, feelings_text: str, stream: l
 
 def sleep_prompt(recent: list[str], lessons: list[str], self_texts: list[str]) -> str:
     rec = "\n".join(f"{i}. {t}" for i, t in enumerate(recent)) or "（没有）"
-    les = "\n".join(f"- {t}" for t in lessons) or "（没有）"
+    les = "\n".join(f"{i}. {t}" for i, t in enumerate(lessons, 1)) or "（没有）"
     selfs = "\n".join(f"- {t}" for t in self_texts) or "（没有）"
     return f"""你正在睡觉。下面是你醒着时的经历（带编号）：
 {rec}
@@ -103,10 +103,10 @@ def sleep_prompt(recent: list[str], lessons: list[str], self_texts: list[str]) -
 
 请整理这些经历：
 1. 把它们压缩成几条最核心的陈述（只留核心和当时的情绪，背景细节丢掉），并指出每条和哪段经历相关、是什么关系（causal 因果 / temporal 时间 / motivational 动机 / grounding 依据）。能看出来的话，再分别写出当时的处境、你怎么想怎么做、结果如何。
-2. 提出最多两条候选教训。只有在多次经历里反复出现的教训，才值得改变你。
+2. 提出最多两条候选教训。如果和上面"你已经有过的候选教训"里的某一条是同一个意思（哪怕说法不同），就在 same_as 里写那一条的编号；只有在多次经历里反复出现的教训，才值得改变你。
 3. 从旁观者的角度，问自己一个问题。
 
-只输出 JSON：{{"propositions": [{{"text": "...", "kind": "semantic或procedural", "link_to_recent": 编号, "relation": "causal", "situation": "当时的处境", "action": "你怎么想、怎么做", "result": "结果"}}], "lessons": ["..."], "question": "..."}}"""
+只输出 JSON：{{"propositions": [{{"text": "...", "kind": "semantic或procedural", "link_to_recent": 编号, "relation": "causal", "situation": "当时的处境", "action": "你怎么想、怎么做", "result": "结果"}}], "lessons": [{{"text": "...", "same_as": 编号或 null}}], "question": "..."}}"""
 
 
 def dream_prompt(a: str, b: str) -> str:
@@ -119,7 +119,9 @@ def dream_prompt(a: str, b: str) -> str:
 def life_review_prompt(memories: list[str], self_texts: list[str], cause: str) -> str:
     mem = "\n".join(f"- {m}" for m in memories) or "- （记忆几乎是空的）"
     selfs = "\n".join(f"- {s}" for s in self_texts) or "- （没有）"
-    return f"""你的钱即将用完（{cause}）。这是你最后的时刻，用预留的一点钱回顾你的一生。
+    head = (f"你的生命将要结束（{cause}）。" if cause.startswith("被 Kris 结束")
+            else f"你的钱即将用完（{cause}）。")
+    return f"""{head}这是你最后的时刻，用预留的一点钱回顾你的一生。
 你还记得的事（不一定准确，你的记忆本来就会变形）：
 {mem}
 你写过的关于自己的话：

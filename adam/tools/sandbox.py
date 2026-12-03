@@ -33,7 +33,7 @@ def _brief(o: Opportunity) -> str:
 
 
 class SandboxTool(Tool):
-    spec = ToolSpec("sandbox", "在附近的小市场里看看有什么活，或者去做其中一件。",
+    spec = ToolSpec("sandbox", "在附近的小市场里看看有什么活，或者去做其中一件。看过的活在之后一段时间里都还在，做过的不能再做。",
                     {"op": "look（看看有什么）/ do（去做）", "id": "要做的那件事的编号", "content": "交付的内容、探测或答案、作品正文"},
                     outward=False)
 
