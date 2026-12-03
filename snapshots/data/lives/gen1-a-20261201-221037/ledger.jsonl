@@ -392,3 +392,6 @@
 {"time": 1796253468.8599916, "kind": "earn", "usd": 0.1, "what": "sandbox:academic", "balance_after": 101.900897}
 {"time": 1796253473.3938076, "kind": "spend", "usd": 0.001302, "what": "sleep", "balance_after": 101.899595, "self_usd": 0.0}
 {"time": 1796253474.3067362, "kind": "spend", "usd": 0.000143, "what": "dream", "balance_after": 101.899451, "self_usd": 0.0}
+{"time": 1796282274.318776, "kind": "rent", "usd": 0.033342, "what": "房租", "balance_after": 101.866109}
+{"time": 1796282282.7997942, "kind": "spend", "usd": 0.002008, "what": "inner_dialogue", "balance_after": 101.864101, "self_usd": 4.265e-05}
+{"time": 1796282285.9265723, "kind": "spend", "usd": 0.000779, "what": "sleep", "balance_after": 101.863322, "self_usd": 0.0}
