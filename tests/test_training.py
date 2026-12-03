@@ -1,5 +1,7 @@
 import json
 
+import adam
+
 from adam.sleep import SleepReport
 from adam.training import write_sleep_samples
 
@@ -12,7 +14,8 @@ def test_write_samples_kinds(tmp_path):
     assert path.name == "sleep-000012.jsonl" and path.parent.name == "L1"
     assert [l["kind"] for l in lines] == ["experience", "lesson", "self"]
     assert lines[0]["situation"] == "缺钱" and lines[1]["lesson"] == "先问清楚需求"
-    assert all(l["version"] == "0.2.0" and l["prompt_version"] == "p2" and l["life_id"] == "L1" for l in lines)
+    assert all(l["version"] == adam.__version__ and l["prompt_version"] == adam.PROMPT_VERSION and l["life_id"] == "L1"
+               for l in lines)
 
 
 def test_samples_are_sanitized(tmp_path):

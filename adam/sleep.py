@@ -39,7 +39,8 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
     report = SleepReport()
     recent = [n for n in memory.recent(12) if n.tick >= last_sleep_tick]
     recent.reverse()  # 按时间顺序
-    lessons = [n.text for n in memory._rows("kind='lesson' AND layer=2")]
+    lesson_nodes = memory._rows("kind='lesson' AND layer=2")
+    lessons = [n.text for n in lesson_nodes]
     self_texts = [n.text for n in memory.layer3()]
     system = prompts.system_prompt(genome, self_texts)
 
@@ -66,8 +67,14 @@ def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg
         report.propositions.append({"text": str(p["text"])[:300],
                                     **{k: str(p.get(k) or "")[:300] for k in ("situation", "action", "result")}})
 
-    for text in lessons_out[:2]:
-        text = str(text).strip()[:200]
+    for item in lessons_out[:2]:
+        same = item.get("same_as") if isinstance(item, dict) else None
+        if isinstance(same, str) and same.strip().isdigit():
+            same = int(same.strip())
+        text = str(item.get("text", "") if isinstance(item, dict) else item).strip()[:200]
+        if isinstance(same, int) and not isinstance(same, bool) and 1 <= same <= len(lesson_nodes):
+            # 和已有的某条教训是同一个意思：给那一条计数，用它原来的说法
+            text = lesson_nodes[same - 1].text
         if not text:
             continue
         nid, count = memory.bump_lesson(text, tick)

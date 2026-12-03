@@ -97,10 +97,10 @@ def test_config_has_v2_sections():
     cfg = Config()
     assert cfg.wallet.seed_usd == 100.0 and cfg.wallet.monthly_cap_usd == 30.0
     assert cfg.wallet.dying_reserve_usd == 0.3 and cfg.wallet.rent_usd_per_day == 0.10
-    assert cfg.clock.step_gap_seconds == 30.0 and cfg.world.mode == "real"
+    assert cfg.clock.step_gap_seconds == 60.0 and cfg.world.mode == "real"
     assert cfg.physiology.thinking_extra_tokens == 4000 and cfg.tools.services == {}
 
 
 def test_version_bumped():
     import adam
-    assert adam.__version__ == "0.2.0" and adam.PROMPT_VERSION == "p2"
+    assert adam.__version__ == "0.2.1" and adam.PROMPT_VERSION == "p3"
