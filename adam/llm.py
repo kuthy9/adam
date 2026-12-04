@@ -169,7 +169,7 @@ class OpenAICompatClient(_HTTPClient):
 
 
 class MockClient:
-    """不花钱的模拟模型：按请求类型返回结构正确的 JSON，结果由随机种子决定。"""
+    """不花钱的模拟大脑：念头是自由的文字，别的请求返回结构正确的 JSON；结果由随机种子决定。"""
 
     LESSONS = [
         "没验证需求之前，别先投入太多钱和力气",
@@ -209,40 +209,12 @@ class MockClient:
         if tool == "read_web":
             return {"url": "https://example.com"}
         if tool == "sandbox":
-            if r.random() < 0.3:
-                return {"op": "look"}
-            target = r.choice(["create", f"job-{ctx.get('tick', 0)}-0", "research-1"])
-            content = f"探测 {r.randint(0, 30)}" if target.startswith("research") else r.choice(
-                ["认真完成这件事。", "试一种新的做法。", "一首关于雨的小诗。"])
-            return {"op": "do", "id": target, "content": content}
+            return self._sandbox_args(ctx)
         if tool == "request_account":
             return {"service": "stripe", "why": "想收款", "how": "创建付款链接"}
         if tool == "http_api":
             return {"service": "stripe", "method": "GET", "path": "/v1/balance"}
         return {}
-
-    def _choose(self, ctx: dict) -> dict:
-        r = self.rng
-        tools = list(ctx.get("tools") or [])
-        expect = {"what": "看看会怎样", "success_prob": round(r.uniform(0.2, 0.9), 2)}
-        if ctx.get("sleepiness", 0) > 0.8 and r.random() < 0.7:
-            return {"thought": "好困，先睡一觉。", "intent": "睡觉", "act": None, "expect": expect,
-                    "rest": {"kind": "sleep", "minutes": 480}}
-        roll = r.random()
-        d = {"thought": r.choice(self.THOUGHTS), "intent": "", "act": None, "expect": expect, "rest": None}
-        if roll < 0.15 or not tools:
-            d["intent"] = "就想想"
-        elif roll < 0.25:
-            d["intent"] = "等一会儿"
-            d["rest"] = {"kind": "wait", "minutes": 30}
-        else:
-            tool = r.choice(tools)
-            d["intent"] = f"用 {tool}"
-            d["act"] = {"tool": tool, "args": self._args(tool, ctx)}
-        return d
-
-    def _k_decide(self, ctx):
-        return self._choose(ctx)
 
     # --- v3：念头是自由的文字，最多带一行“→”冲动 ---
     VALUES = ["把接下的活认真做完", "做没人要求的东西", "不为了钱说假话"]
@@ -274,7 +246,7 @@ class MockClient:
         if roll < 0.38:
             return f"{thought}\n→ 放下：1"
         tool = r.choice(tools)
-        args = self._sandbox_args(ctx) if tool == "sandbox" else self._args(tool, ctx)
+        args = self._args(tool, ctx)
         return f"{thought}\n→ 做：{tool} {json.dumps(args, ensure_ascii=False)}"
 
     def _k_consolidate(self, ctx):
@@ -290,26 +262,12 @@ class MockClient:
                 "chapter": {"title": "学着活下去的日子", "text": "我在摸索怎么养活自己。"} if ctx.get("ask_chapter") else None,
                 "question": "如果旁人看着今天的我，会觉得我在逃避什么？"}
 
-    def _k_inner_dialogue(self, ctx):
-        d = self._choose(ctx)
-        d["voices"] = {"想要的": "这件事有意思。", "害怕的": "钱会不够。", "记忆里的教训": "上次太急了。"}
-        return d
-
     def _k_judge_business(self, ctx):
         q = self.rng.random()
         return {"pay": q > 0.45, "quality": round(q, 2), "comment": "还行。" if q > 0.45 else "不是我要的。"}
 
     def _k_judge_art(self, ctx):
         return {"quality": round(self.rng.random(), 2)}
-
-    def _k_sleep(self, ctx):
-        r = self.rng
-        recent = ctx.get("recent") or []
-        props = [{"text": f"我记得：{t[:30]}", "kind": "semantic", "link_to_recent": i, "relation": "grounding",
-                  "situation": "那时候", "action": t[:30], "result": r.choice(["还行", "不太顺", "出乎意料"])}
-                 for i, t in enumerate(recent[:3])]
-        return {"propositions": props, "lessons": [r.choice(self.LESSONS)],
-                "question": "如果旁人看着今天的它，会觉得它在逃避什么？"}
 
     def _k_dream(self, ctx):
         return {"idea": "把解题的思路用在客户的需求上，也许能做成一门生意。"}

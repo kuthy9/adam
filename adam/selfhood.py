@@ -130,15 +130,19 @@ class Self:
         self.candidates = [c for c in self.candidates if day - int(c.get("seen_day", day)) <= 7]
         return gone
 
-    def stake(self, text: str) -> float:
-        """一件事和它在乎的东西、挂着的心事有多相关（0…1）。只用来算利害，不替它判断对错。"""
+    def stake(self, text: str, skip_kind: str = "") -> float:
+        """一件事和它在乎的东西、挂着的心事有多相关（0…1）。只用来算利害，不替它判断对错。
+
+        skip_kind：这件事自己的类别。同一类事没做成留下的心事不算进来——否则失败一次就更在意、
+        再失败就更难受，意料之中的失败反而越来越痛，和“习惯化”正相反。"""
         best = 0.0
         if self.values:
             sims = lexical_similarity(text, [v.text for v in self.values])
             best = max([v.weight * min(1.0, s * 2.5) for v, s in zip(self.values, sims) if s >= 0.1] + [best])
-        if self.concerns:
-            sims = lexical_similarity(text, [c.text for c in self.concerns])
-            best = max([c.heat * 0.8 * min(1.0, s * 2.5) for c, s in zip(self.concerns, sims) if s >= 0.1] + [best])
+        others = [c for c in self.concerns if not (skip_kind and c.kind == skip_kind and c.source == "interrupted")]
+        if others:
+            sims = lexical_similarity(text, [c.text for c in others])
+            best = max([c.heat * 0.8 * min(1.0, s * 2.5) for c, s in zip(others, sims) if s >= 0.1] + [best])
         return clamp(best)
 
     # --- 心事 ---

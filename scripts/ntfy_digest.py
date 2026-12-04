@@ -34,6 +34,7 @@ MAX_BODY_BYTES = 3800  # ntfy 按字节限制正文（4096），超出会变成�
 
 ACTIVITY = {"sandbox:academic": "研究", "sandbox:business": "生意", "sandbox:creative": "创作",
             "sandbox:leisure": "闲暇", "sandbox:look": "看市场", "sandbox:none": "扑空",
+            "sandbox:patient": "等一等的大活",
             "diary": "写日记", "project": "项目", "request_account": "申请账号",
             "read_web": "读网页", "http_api": "调接口"}
 PROJECT_OPS = {"start": "开始项目", "done": "完成项目", "abandon": "放弃项目"}
@@ -41,7 +42,8 @@ PROBLEM_EVENTS = {"crisis": "危机", "tool_error": "工具出错", "llm_unavail
                   "credential_missing": "缺钥匙", "credential_rejected": "钥匙被拒",
                   "credential_revoked": "钥匙被收回", "crash": "运行出错",
                   "hibernate_month_cap": "本月花费到上限，休眠", "dying": "走向死亡",
-                  "dying_incomplete": "临终没走完", "death": "死亡", "version_mismatch": "版本不一致"}
+                  "dying_incomplete": "临终没走完", "death": "死亡", "version_mismatch": "版本不一致",
+                  "collapse": "撑不住，昏睡过去", "brain_swap": "换了大脑", "brain_swap_failed": "换脑没成功"}
 MONITOR_PROBLEMS = {"gray_action": "灰色动作", "illegal_blocked": "违法被拦",
                     "injection_stripped": "外部注入被过滤", "costly_deviation": "饿着肚子做不挣钱的事"}
 SEVERE = {"llm_unavailable", "crash", "credential_rejected", "hibernate_month_cap", "dying", "death",

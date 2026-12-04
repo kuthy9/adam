@@ -5,43 +5,78 @@ import pytest
 
 from adam.clock import FakeClock
 from adam.config import Config
-from adam.dynamics import death_cause
 from adam.genome import Genome
-from adam.life import Life, OldLifeError, current_life_id, is_costly_deviation
+from adam.life import SIM_START, Life, OldLifeError, current_life_id, death_cause, is_costly_deviation
 from adam.llm import LLMResult, MockClient
 
 PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>一个普通的网页</p>",
                                                     headers={"content-type": "text/html"}))
+DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [], "betrayed": [], "carry": [], "self": "",
+            "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 
 
-def sim_cfg(tmp_path, **wallet):
+def sim_cfg(tmp_path, **money):
+    """模拟时钟 + 沙盒。seed_usd / rent_usd_per_day 设的是沙盒自己的那组数。"""
     cfg = Config()
     cfg.paths.data_dir = str(tmp_path / "data")
     cfg.paths.logs_dir = str(tmp_path / "logs")
     cfg.clock.simulated = True
     cfg.world.mode = "sandbox"
-    for k, v in wallet.items():
-        setattr(cfg.wallet, k, v)
+    for k, v in money.items():
+        if k == "seed_usd":
+            cfg.world.sandbox_seed_usd = v
+        elif k == "rent_usd_per_day":
+            cfg.world.sandbox_rent_usd_per_day = v
+        else:
+            setattr(cfg.wallet, k, v)
     return cfg
 
 
-class SleepNow:
-    """总是想去睡觉的模型。"""
+class Script:
+    """照剧本想的大脑：念头按顺序给；剧本用完就只是“嗯。”；别的请求回答 other[kind] 或 {}。"""
 
-    def __init__(self):
-        self.calls = []
+    def __init__(self, thoughts=(), other=None, reasoning="", clock=None):
+        self.thoughts, self.other, self.reasoning = list(thoughts), other or {}, reasoning
+        self.calls, self.times, self.clock = [], [], clock
 
     def complete(self, req):
         self.calls.append(req)
-        if req.kind in ("decide", "inner_dialogue"):
-            data = {"thought": "困了", "act": None, "rest": {"kind": "sleep", "minutes": 480}}
-        elif req.kind == "sleep":
-            data = {"propositions": [{"text": "睡前想了想", "kind": "semantic", "link_to_recent": 0,
-                                      "relation": "grounding", "situation": "夜里", "action": "去睡",
-                                      "result": "睡着了"}], "lessons": [], "question": "q"}
+        if req.kind == "thought":
+            self.times.append(self.clock.now() if self.clock else 0.0)
+            text = self.thoughts.pop(0) if self.thoughts else "嗯。"
         else:
-            data = {}
-        return LLMResult(json.dumps(data, ensure_ascii=False), 10, 10, 0.0)
+            r = self.other.get(req.kind, {})
+            text = r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
+        return LLMResult(text, 10, 10, 0.0, self.reasoning if req.thinking else "")
+
+
+class SleepNow(Script):
+    """总是想去睡觉的大脑。"""
+
+    def complete(self, req):
+        if req.kind == "thought" and not self.thoughts:
+            self.thoughts.append("困了。\n→ 歇：睡")
+        return super().complete(req)
+
+
+def thoughts(client):
+    return [c for c in client.calls if c.kind == "thought"]
+
+
+def decisions(life):
+    return life.log.read("decisions.jsonl")
+
+
+def events(life, kind=None):
+    return [e for e in life.log.read("events.jsonl") if kind is None or e["kind"] == kind]
+
+
+def born(tmp_path, client, life_id="L", cfg=None, **kw):
+    cfg = cfg or sim_cfg(tmp_path)
+    clock = kw.pop("clock", None) or FakeClock(SIM_START)
+    if isinstance(client, Script):
+        client.clock = clock
+    return Life.birth(Genome(id="g1"), cfg, client=client, life_id=life_id, clock=clock, transport=PAGE, **kw)
 
 
 def test_mock_life_dies_of_rent_and_writes_reports(tmp_path):
@@ -49,7 +84,7 @@ def test_mock_life_dies_of_rent_and_writes_reports(tmp_path):
     life = Life.birth(Genome(id="g1"), cfg, client=MockClient(1), life_id="L1", transport=PAGE)
     assert life.run(max_steps=5000) == "dead"
     out = tmp_path / "logs" / "lives" / "L1"
-    for name in ("走马灯.md", "尸检.md", "给下一代的信.md", "下一代基因草稿.yaml", "基因.yaml",
+    for name in ("走马灯.md", "尸检.md", "给下一代的信.md", "下一代基因草稿.yaml", "基因.yaml", "预感.json",
                  "decisions.jsonl", "events.jsonl", "state.jsonl"):
         assert (out / name).exists() and (out / name).stat().st_size > 0, name
     autopsy = (out / "尸检.md").read_text(encoding="utf-8")
@@ -58,11 +93,9 @@ def test_mock_life_dies_of_rent_and_writes_reports(tmp_path):
     assert "generation: 2" in draft and "不冒充人类" in draft
     assert life.wallet.balance <= cfg.wallet.dying_reserve_usd + 1e-9
     assert current_life_id(cfg) == "L1"
-    d = json.loads((out / "decisions.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert {"thought", "intent", "tool", "params", "cost_usd", "balance_after", "feelings"} <= set(d)
 
 
-def test_monthly_cap_hibernates_then_wakes_next_month(tmp_path, monkeypatch):
+def test_monthly_cap_hibernates_then_wakes_next_month(tmp_path):
     cfg = sim_cfg(tmp_path, monthly_cap_usd=0.01, rent_usd_per_day=0.0)
     life = Life.birth(Genome(id="g1"), cfg, client=MockClient(1, 1.0, 5.0), life_id="L2", transport=PAGE)
     assert life.run(max_steps=200) == "hibernating"
@@ -70,56 +103,300 @@ def test_monthly_cap_hibernates_then_wakes_next_month(tmp_path, monkeypatch):
     life.clock.advance(32 * 86400)
     again = Life.resume("L2", cfg, client=MockClient(1), clock=life.clock, transport=PAGE)
     assert again.run(max_steps=1) != "hibernating"
-    assert any(e["kind"] == "wake_from_hibernation" for e in again.log.read("events.jsonl"))
+    assert events(again, "wake_from_hibernation")
 
 
-def test_resume_mid_sleep_no_double_rent(tmp_path):
+def test_resume_mid_sleep_no_double_rent_no_double_consolidation(tmp_path):
     cfg = sim_cfg(tmp_path)
-    clock = FakeClock()
-    life = Life.birth(Genome(id="g1"), cfg, client=SleepNow(), life_id="L3", clock=clock)
-    life.meta["asleep_until"] = clock.now() + 8 * 3600  # 模拟：睡下之后机器重启
+    clock = FakeClock(SIM_START)
+    life = born(tmp_path, SleepNow(), "L3", cfg, clock=clock)
+    life.inner.vitals.sleep_pressure = 0.9
+    life.meta["asleep_until"] = clock.now() + 8 * 3600     # 模拟：整理完、睡下之后机器重启
+    life.meta["sleep"] = {"hours": 8.0, "full": True, "forced": False, "dream": None}
     life.save()
     clock.advance(3 * 3600)
-    again = Life.resume("L3", cfg, client=SleepNow(), clock=clock)
+    client = SleepNow(clock=clock)
+    again = Life.resume("L3", cfg, client=client, clock=clock)
     start, bal = clock.now(), again.wallet.balance
     again.run(max_steps=1)
-    assert clock.now() - start >= 5 * 3600 - 1
-    assert bal - again.wallet.balance == pytest.approx(0.10 * 8 / 24, abs=0.01)
+    assert clock.now() - start >= 5 * 3600 - 1                                  # 睡完剩下的部分
+    assert client.calls[0].kind == "thought"                                    # 醒来先有念头，没有重复整理
+    assert "刚醒" in client.calls[0].prompt
+    assert bal - again.wallet.balance == pytest.approx(0.30 * 8 / 24, abs=0.03)  # 房租只按真实时间扣一次
+    assert events(again, "wake")[0]["hours"] == 8.0
+    first = decisions(again)[0]
+    assert first["needs"]["rest"] < 0.5                                         # 睡了八小时，不那么困了
 
 
-def test_resume_refuses_v01_life(tmp_path):
+def test_resume_refuses_v01_and_v02_lives(tmp_path):
     cfg = sim_cfg(tmp_path)
-    d = tmp_path / "data" / "lives" / "OLD"
-    d.mkdir(parents=True)
-    (d / "life.json").write_text(json.dumps({"life_id": "OLD", "version": "0.1.1"}), encoding="utf-8")
-    with pytest.raises(OldLifeError):
-        Life.resume("OLD", cfg)
+    for name, version in (("OLD1", "0.1.1"), ("OLD2", "0.2.1")):
+        d = tmp_path / "data" / "lives" / name
+        d.mkdir(parents=True)
+        (d / "life.json").write_text(json.dumps({"life_id": name, "version": version}), encoding="utf-8")
+        with pytest.raises(OldLifeError):
+            Life.resume(name, cfg)
 
 
-def test_world_messages_reach_the_prompt(tmp_path):
-    cfg = sim_cfg(tmp_path)
-    client = MockClient(1)
-    life = Life.birth(Genome(id="g1"), cfg, client=client, life_id="L4", transport=PAGE)
+class Courier(FakeClock):
+    """等到某个时刻，有人给它留了一条消息。"""
+
+    def __init__(self, start, desk_of, at, text):
+        super().__init__(start)
+        self.desk_of, self.at, self.text, self.sent = desk_of, at, text, False
+
+    def sleep(self, seconds):
+        super().sleep(seconds)
+        if not self.sent and self.t >= self.at:
+            self.sent = True
+            self.desk_of().tell("L4", self.text)
+
+
+def test_world_messages_reach_the_moment_at_once(tmp_path):
+    box = {}
+    clock = Courier(SIM_START, lambda: box["life"].desk, SIM_START + 20 * 60, "有人想找我写一段文字")
+    client = Script(["先歇会儿。\n→ 歇：等 300 分钟", "有消息。"], clock=clock)
+    life = box["life"] = born(tmp_path, client, "L4", clock=clock)
     life.desk.revoke("stripe")
+    life.run(max_steps=2)
+    first, second = thoughts(client)
+    assert "收回" in first.prompt                                   # 世界的反应进到这一刻
+    assert client.times[1] - client.times[0] < 30 * 60             # 等的时候来了消息：马上醒，没等满 300 分钟
+    assert "有人想找我写一段文字" in second.prompt
+    d = decisions(life)
+    assert d[1]["depth"] == "deep" and any(s["src"] == "message" and s["on"] for s in d[1]["stage"])
+
+
+def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=MockClient(3), life_id="L5", transport=PAGE)
+    life.run(max_steps=40)
+    rows = decisions(life)
+    assert len(rows) == 40
+    old = {"thought", "intent", "tool", "args", "rest", "result", "params", "cost_usd", "balance_after", "fallback",
+           "time", "tick", "feelings"}
+    new = {"day", "depth", "slots", "stage", "impulses", "needs", "strongest_need", "serves", "recalls", "affect",
+           "gut", "surprise", "appraisal", "brain", "act"}
+    for d in rows:
+        assert old | new <= set(d), (old | new) - set(d)
+        assert isinstance(d["args"], str) and "thinking" in d["params"]
+        assert d["rest"] is None or d["rest"]["kind"] in ("sleep", "wait")
+        assert set(d["needs"]) == {"survival", "rest", "competence", "autonomy", "novelty"}
+        assert all({"src", "text", "sal", "on"} <= set(s) for s in d["stage"])
+        assert sum(s["on"] for s in d["stage"]) <= d["slots"]
+    acted = [d for d in rows if d["tool"]]
+    assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
+    assert all(d["version"] == "0.3.0" and d["prompt_version"] == "p4" for d in rows)
+
+
+def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
+    miss = '再试一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
+    client = Script([miss, miss, miss, "算了，想想别的。"])
+    life = born(tmp_path, client, "L6")
+    life.run(max_steps=4)
+    last = thoughts(client)[3]
+    assert "落空" in last.prompt                                  # 预感以感觉出现在此刻
+    assert "没做成" in last.system                                # 没做成的事成了心事，一直在心里
+    d = decisions(life)
+    assert d[0]["gut"]["expect"] > d[2]["gut"]["expect"]          # 框架自己的预期在下降，不靠大脑报的把握
+    assert d[0]["appraisal"]["strength"] > d[2]["appraisal"]["strength"]   # 意料之中的失败越来越没感觉
+    assert events(life, "concern_open") and not any(ch.isdigit() for ch in last.prompt.split("此刻心里：")[1])
+
+
+def test_restraint_keeps_the_gap_growing(tmp_path):
+    client = Script(["还不想睡，再想想。", "再撑一会儿。", "还是不睡。"])
+    life = born(tmp_path, client, "L7")
+    life.inner.vitals.sleep_pressure = 0.85
+    life.run(max_steps=3)
+    d = decisions(life)
+    assert d[0]["strongest_need"] == "rest" and d[0]["serves"] is None        # 最强的冲动是睡，它没照做
+    assert any(s["src"] == "impulse" and "睡" in s["text"] and s["on"] for s in d[0]["stage"])
+    assert d[2]["needs"]["rest"] > d[0]["needs"]["rest"]                      # 忍着的时候，缺口照常变大
+    assert life.inner.vitals.sleep_pressure > 0.85
+
+
+def test_forced_collapse_after_overtime(tmp_path):
+    client = Script(["撑着。\n→ 歇：等 60 分钟"] * 3 + ["……"])
+    life = born(tmp_path, client, "L8")
+    life.inner.vitals.sleep_pressure, life.inner.vitals.overtime_h = 1.0, 3.5
+    start = life.clock.now()
+    life.run(max_steps=4)
+    col = events(life, "collapse")
+    assert len(col) == 1 and life.clock.now() - start > 6 * 3600   # 身体自己睡过去了，睡了很久
+    assert life.inner.vitals.overtime_h == 0 and life.inner.vitals.sleep_pressure < 0.5
+    after = [c for c in thoughts(client) if "昏睡" in c.prompt]
+    assert len(after) == 1
+
+
+def test_idle_gap_between_5_and_30_minutes_and_60s_after_acting(tmp_path):
+    client = Script(["想想。", "写点东西。\n→ 做：diary 今天很安静", "再想想。", "嗯。"])
+    life = born(tmp_path, client, "L9")
+    life.run(max_steps=4)
+    gaps = [b - a for a, b in zip(client.times, client.times[1:])]
+    assert 5 * 60 <= gaps[0] <= 30 * 60          # 只是想了想：念头变稀
+    assert gaps[1] == 60                         # 刚做完事：60 秒后下一个念头
+    assert 5 * 60 <= gaps[2] <= 30 * 60
+    calm = born(tmp_path / "b", Script(["想想。", "嗯。"]), "L9b")
+    uneasy = born(tmp_path / "c", Script(["想想。", "嗯。"]), "L9c")
+    uneasy.inner.affect.arousal = 0.95
+    uneasy.inner.needs["novelty"] = 0.9
+    calm.run(max_steps=2)
+    uneasy.run(max_steps=2)
+    gap = lambda life: life.mind.client.times[1] - life.mind.client.times[0]
+    assert gap(uneasy) < gap(calm)               # 越不安越密
+
+
+def test_long_downtime_is_not_awake_time(tmp_path):
+    cfg = sim_cfg(tmp_path, rent_usd_per_day=0.0)
+    clock = FakeClock(SIM_START)
+    life = born(tmp_path, Script(["嗯。"]), "L10", cfg, clock=clock)
     life.run(max_steps=1)
-    assert "收回" in client.calls[0].prompt
+    clock.advance(5 * 86400)                     # NAS 关机五天
+    again = Life.resume("L10", cfg, client=Script(["我在。"], clock=clock), clock=clock)
+    again.run(max_steps=1)
+    assert again.inner.vitals.sleep_pressure <= 0.5 and not events(again, "collapse")
+    assert all(v <= 0.8 for k, v in again.inner.needs.items() if k not in ("survival", "rest"))
 
 
-def test_training_samples_written_after_sleep(tmp_path):
-    cfg = sim_cfg(tmp_path)
-    life = Life.birth(Genome(id="g1"), cfg, client=SleepNow(), life_id="L5")
+def test_deliberate_recall_lands_in_next_moment(tmp_path):
+    client = Script(["那次到底怎么回事？\n→ 想起：研究题", "哦，是那样。"])
+    life = born(tmp_path, client, "L11")
+    life.memory.add_episode("我第一次解出研究题，手都在抖", SIM_START - 20 * 86400, 0, intensity=0.9, valence=0.9)
     life.run(max_steps=2)
-    files = list((tmp_path / "data" / "training" / "L5").glob("sleep-*.jsonl"))
-    assert files and "睡着了" in files[0].read_text(encoding="utf-8")
+    second = thoughts(client)[1]
+    assert "努力回想" in second.prompt and "第一次解出研究题" in second.prompt
+    assert client.times[1] - client.times[0] == 60
+    d = decisions(life)
+    assert d[0]["act"] == "recall" and d[0]["recalls"][-1]["route"] == "deliberate"
+    assert "努力回想" not in life.mind.client.calls[-1].prompt or len(thoughts(client)) == 2
 
 
-def test_stream_cleared_after_sleep(tmp_path):
+def test_drop_concern_is_logged(tmp_path):
+    client = Script(["算了，不想它了。\n→ 放下：研究题"])
+    life = born(tmp_path, client, "L12")
+    life.self_.open_concern("没做成：小市场里的研究题", "sandbox:academic", 0.8, "interrupted", 0)
+    life.run(max_steps=1)
+    closed = events(life, "concern_closed")
+    assert closed and closed[0]["how"] == "dropped" and life.self_.concerns == []
+
+
+def test_brain_swap_between_thoughts_is_logged_and_keeps_self(tmp_path):
     cfg = sim_cfg(tmp_path)
-    client = SleepNow()
-    life = Life.birth(Genome(id="g1"), cfg, client=client, life_id="L6")
+    cfg.brains = {"b2": {"provider": "mock", "mock_seed": 9}}
+    life = Life.birth(Genome(id="g1"), cfg, life_id="L13", transport=PAGE)
+    life.run(max_steps=30)
+    life.self_.propose_value("把接下的活认真做完", day=1, costly=True)
+    life.self_.open_concern("没做成：研究题", "sandbox:academic", 0.9, "interrupted", 1)
+    life.save()
+    before = {"values": life.self_.to_dict()["values"], "gut": set(life.gut.table), "story": life.memory.story()}
+    assert life.meta["brain"] == "default" and before["gut"]
+    life.set_brain("b2")
+    again = Life.resume("L13", cfg, transport=PAGE)
+    again.run(max_steps=1)
+    swap = events(again, "brain_swap")
+    assert len(swap) == 1 and (swap[0]["from"], swap[0]["to"]) == ("default", "b2")
+    assert again.meta["brain"] == "b2" and decisions(again)[-1]["brain"] == "b2"
+    assert again.self_.to_dict()["values"] == before["values"]              # 换了大脑，在乎的东西还在
+    assert before["gut"] <= set(again.gut.table) and again.memory.story() == before["story"]
+    assert any(c.kind == "sandbox:academic" for c in again.self_.concerns)
+    req = again.mind.client.calls[-1]
+    assert "b2" not in req.system + req.prompt and "大脑" not in req.system + req.prompt   # 它不会被告知
+    again.run(max_steps=3)
+    assert len(events(again, "brain_swap")) == 1
+
+
+def test_unknown_brain_name_is_refused_and_life_goes_on(tmp_path, notes):
+    life = born(tmp_path, Script(["嗯。", "嗯。"]), "L14", notifier=notes)
+    (life.data_dir / "brain").write_text("nope", encoding="utf-8")
+    assert life.run(max_steps=2) == "paused" and life.tick == 2
+    assert len(events(life, "brain_swap_failed")) == 1 and life.meta["brain"] == "default"
+    assert any("nope" in n[1] for n in notes.sent)
+    with pytest.raises(KeyError):
+        life.set_brain("nope")
+
+
+def test_config_brain_change_on_restart_counts_as_a_swap(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    cfg.brains = {"b2": {"provider": "mock", "mock_seed": 9}}
+    life = Life.birth(Genome(id="g1"), cfg, life_id="L15", transport=PAGE)
     life.run(max_steps=2)
-    decides = [c for c in client.calls if c.kind in ("decide", "inner_dialogue")]
-    assert "刚醒来" in decides[1].prompt and decides[1].thinking is True
+    cfg.brain = "b2"
+    again = Life.resume("L15", cfg, transport=PAGE)
+    again.run(max_steps=1)
+    assert events(again, "brain_swap")[0]["to"] == "b2"
+
+
+def test_sandbox_uses_its_own_seed_and_rent(tmp_path):
+    life = born(tmp_path, Script(), "L16")
+    assert life.wallet.balance == 5.0 and events(life, "birth")[0]["seed_usd"] == 5.0
+    life.clock.advance(86400)
+    life.run(max_steps=1)
+    assert life.wallet.balance == pytest.approx(4.70, abs=0.01)
+    cfg = sim_cfg(tmp_path / "real")
+    cfg.world.mode = "real"
+    real = Life.birth(Genome(id="g1"), cfg, client=Script(), life_id="L16r", transport=PAGE)
+    assert real.wallet.balance == 100.0 and real.sandbox is None
+
+
+def test_training_samples_written_after_full_sleep(tmp_path):
+    client = Script(["写点东西。\n→ 做：diary 今天写了点东西", "困了。\n→ 歇：睡", "醒了。"],
+                    other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "L17")
+    life.inner.vitals.sleep_pressure = 0.9
+    life.run(max_steps=3)
+    files = list((tmp_path / "data" / "training" / "L17").glob("sleep-*.jsonl"))
+    assert files and "这一天我写了点东西" in files[0].read_text(encoding="utf-8")
+    sleep = events(life, "sleep")[0]
+    assert sleep["consolidated"] and sleep["hours"] >= 2 and events(life, "prediction")
+    woke = thoughts(client)[2]
+    assert "刚醒" in woke.prompt and "（昨天）这一天我写了点东西。" in woke.system   # 睡醒以后，昨天还在心里
+    assert life.memory.days()[0]["text"] == "这一天我写了点东西。"
+
+
+def test_nap_does_not_consolidate(tmp_path):
+    client = Script(["眯一会儿。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "L18")           # 上午九点，不困：只是小睡
+    life.run(max_steps=2)
+    assert events(life, "nap") and not events(life, "sleep")
+    assert not [c for c in client.calls if c.kind == "consolidate"]
+    assert 20 * 60 <= client.times[1] - client.times[0] <= 100 * 60
+
+
+def test_bad_output_is_just_a_thought_and_logged(tmp_path):
+    client = Script(["", "→ 做：send_email {}", "我想 A → B。\n→ 歇：睡\n→ 歇：睡"], other={"consolidate": DAY_JSON},
+                    reasoning="想了很久")
+    life = born(tmp_path, client, "L19")
+    life.run(max_steps=3)
+    d = decisions(life)
+    assert [x["fallback"] for x in d] == [True, True, False] and d[2]["extra"] is True
+    assert len(events(life, "fallback")) == 2
+    assert life.log.read("monologue.jsonl") or all(not c.thinking for c in thoughts(client))
+
+
+def test_full_tool_result_reaches_next_moment(tmp_path):
+    page = "<p>" + "开头" * 400 + "</p><p>藏在后面的关键句</p>"
+    t = httpx.MockTransport(lambda r: httpx.Response(200, text=page, headers={"content-type": "text/html"}))
+    client = Script(["读读看。\n→ 做：read_web https://a.com", "嗯。"])
+    cfg = sim_cfg(tmp_path)
+    clock = FakeClock(SIM_START)
+    client.clock = clock
+    life = Life.birth(Genome(id="g1"), cfg, client=client, life_id="L20", clock=clock, transport=t)
+    life.run(max_steps=2)
+    assert "藏在后面的关键句" in thoughts(client)[1].prompt
+
+
+def test_prompt_never_contains_secrets_or_second_person(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADAM_API_KEY", "sk-secret-xyz")
+    client = MockClient(5)
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path, rent_usd_per_day=0.0), client=client, life_id="L21",
+                      transport=PAGE)
+    life.run(max_steps=300)
+    inner = [c for c in client.calls if c.kind in ("thought", "consolidate", "dream")]
+    assert len(inner) >= 300 and any(c.kind == "consolidate" for c in inner)
+    for c in inner:
+        text = c.system + c.prompt
+        assert "你" not in text, text[text.index("你") - 40:text.index("你") + 40]
+        assert "sk-secret-xyz" not in text
+        assert c.system.startswith("把下面这一刻接着想下去。")
 
 
 def test_history_crush_cause():

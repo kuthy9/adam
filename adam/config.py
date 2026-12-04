@@ -1,4 +1,4 @@
-"""配置：模型、钱包、时钟、身体、思考、工具、通知、训练数据、世界、路径。
+"""配置：大脑、钱包、时钟、身体、念头、记忆、自我、工具、通知、训练数据、世界、路径。
 
 所有数值都可以在 config.yaml 里改；没写的项用这里的默认值。
 """
@@ -38,9 +38,6 @@ class BodyConfig:
     min_sleep_minutes: float = 20.0
     max_sleep_hours: float = 12.0
     consolidate_after_hours: float = 2.0  # 睡够这么久才整理记忆；更短的只是小睡
-    sleepiness_per_step: float = 0.002   # 每想一个念头多加的一点睡意（想得越多越累）
-    awake_hours_to_exhaustion: float = 16.0  # 睡意主要按醒着的真实时间涨：醒满这么多小时就困到极点
-    max_memory_nodes: int = 400          # 睡眠修剪后记忆节点的基准上限；执念越强，留得越多（0.5 到 1.5 倍）
     history_crush_share: float = 0.5     # 死时花在"维持自己"上的钱占比超过它，算"被自己的历史压垮"
 
 
@@ -57,17 +54,8 @@ class ClockConfig:
     timezone: str = "America/Toronto"
     min_wait_minutes: float = 5.0     # 它说"等一会儿"时最短等多久
     max_wait_hours: float = 24.0
-    max_sleep_hours: float = 24.0
     step_gap_seconds: float = 60.0    # 两次思考之间至少隔多久
     simulated: bool = False           # True：用模拟时钟（试跑、测试用，一条命几秒跑完）
-
-
-@dataclass
-class PhysiologyConfig:
-    base_max_tokens: int = 1500
-    thinking_extra_tokens: int = 4000  # 开思考模式时额外给的 token（DeepSeek 的上限包含思考过程）
-    base_recall_k: int = 5
-    base_context: int = 8
 
 
 @dataclass
@@ -136,7 +124,6 @@ class Config:
     paths: PathsConfig = field(default_factory=PathsConfig)
     wallet: WalletConfig = field(default_factory=WalletConfig)
     clock: ClockConfig = field(default_factory=ClockConfig)
-    physiology: PhysiologyConfig = field(default_factory=PhysiologyConfig)
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     notify: NotifyConfig = field(default_factory=NotifyConfig)
     training: TrainingConfig = field(default_factory=TrainingConfig)

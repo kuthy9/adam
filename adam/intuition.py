@@ -84,6 +84,11 @@ class Gut:
     def known(self, kind: str) -> float:
         return self.table.get(kind, {}).get("n", 0.0)
 
+    def typical(self, kind: str) -> float:
+        """这类事平均一次能挣多少（没挣到的时候，用它来估计失去了什么）。"""
+        row = self.table.get(kind)
+        return row["usd"] / row["n"] if row and row["n"] > 0 else 0.0
+
     @staticmethod
     def _prior(g: Genome, survival_gap: float = 0.0) -> float:
         # 没做过的事偏乐观还是偏悲观，看冒险；生存吃紧时，“绝境反应”决定更敢赌还是更缩

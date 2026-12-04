@@ -61,6 +61,11 @@ class AccountDesk:
                 self._write("messages.json", msgs)
         return out
 
+    def has_messages(self, life_id: str) -> bool:
+        """有没有留给它的消息（只看，不取）。它在等的时候用来决定要不要马上醒。"""
+        msgs = self._read("messages.json", {})
+        return bool(msgs.get(life_id) or msgs.get(ANY))
+
     def is_revoked(self, service: str) -> bool:
         return service in self._read("revoked.json", [])
 

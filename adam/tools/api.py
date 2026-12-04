@@ -68,7 +68,7 @@ class HttpApiTool(Tool):
             return ToolResult(False, f"我没有 {name or '这个服务'} 的钥匙。", events=["failure"])
         if self.desk.is_revoked(name):
             ctx.log.event(ctx.tick, "credential_revoked", {"service": name})
-            return ToolResult(False, f"{name} 的钥匙被收回了。", events=["failure"])
+            return ToolResult(False, f"{name} 的钥匙被收回了。", events=["failure"], tag="blocked")
         key = self._key(svc)
         if not key:
             ctx.log.event(ctx.tick, "credential_missing", {"service": name})

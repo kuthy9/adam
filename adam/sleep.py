@@ -1,38 +1,32 @@
-"""睡眠：减重、挑着留、写反思、做梦、夜间疗愈。
+"""时间与睡眠。
 
-- 把醒着时的经历压缩成"核心 + 情绪"，由模型判断它们之间的关系（意义连边）。
-- 只有在多次睡眠里反复出现的教训，才写进它的自述（第三层）。
-- 从旁观者角度问自己一个问题（元认知）。
-- 做梦：把两段不相干的记忆随机重组，碰出低可信度的"灵感"。
-- 夜间疗愈：近期记忆的情绪强度下降，焦虑下降。
-- 修剪：记忆节点降回上限，代谢回到可持续水平。
+- 困意由两样东西相加：醒了多久（醒 16 小时攒满，睡 8 小时清空）和昼夜节律（夜里更困）。
+- 什么时候睡由它决定；什么时候醒由身体决定。困意满了还硬撑太久，身体会自己昏睡过去。
+- 睡够了才整理，整理看的是这一整天：小结、认识和教训、在乎的东西、带到明天的心事、
+  “我是谁”的小改动、对明天的预测。然后做梦、夜间疗愈、让久远的细节淡掉。
+- 大脑给不出能用的整理就跳过这一次，命照常继续。
 """
 
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from . import prompts
-from .config import Config
+from .config import BodyConfig, Config
 from .genome import Genome
+from .intuition import kind_name
 from .llm import LLMRequest
-from .memory import MemoryGraph
-from .state import SharedState, clamp
-
-PROMOTE_AFTER = 2  # 一条教训至少在两次睡眠里出现，才写进自述
+from .memory import Memory, when_text
+from .selfhood import Self
+from .state import Inner, Vitals, clamp
 
 
 @dataclass
 class SleepReport:
-    compressed: int = 0
-    lessons_promoted: list = field(default_factory=list)
-    question: str = ""
-    dream: str | None = None
-    pruned: int = 0
-    tokens: int = 0
-    propositions: list = field(default_factory=list)  # [{text, situation, action, result}]，攒训练数据用
-    # v3
     hours: float = 0.0
     consolidated: bool = False
     skipped_reason: str = ""       # nothing（这一天没发生什么）| unparseable（大脑两次都没给出能用的整理）
@@ -47,109 +41,16 @@ class SleepReport:
     story_changed: bool = False
     prediction: dict | None = None                  # {day, most, unsure}
     chapter: str | None = None
+    question: str = ""
+    dream: str | None = None
     faded: int = 0
+    tokens: int = 0
+    propositions: list = field(default_factory=list)   # 攒训练数据用：[{text, situation, action, result}]
+    lessons_promoted: list = field(default_factory=list)
 
 
-def run_sleep(mind, genome: Genome, state: SharedState, memory: MemoryGraph, cfg: Config,
-              tick: int, last_sleep_tick: int) -> SleepReport:
-    report = SleepReport()
-    recent = [n for n in memory.recent(12) if n.tick >= last_sleep_tick]
-    recent.reverse()  # 按时间顺序
-    lesson_nodes = memory._rows("kind='lesson' AND layer=2")
-    lessons = [n.text for n in lesson_nodes]
-    self_texts = [n.text for n in memory.layer3()]
-    system = prompts.system_prompt(genome, self_texts)
-
-    data, res = mind.think(LLMRequest(kind="sleep", system=system,
-                                      prompt=prompts.sleep_prompt([n.text for n in recent], lessons, self_texts),
-                                      max_tokens=900, context={"recent": [n.text for n in recent]},
-                                      thinking=False))
-    report.tokens += res.input_tokens + res.output_tokens
-    data = data if isinstance(data, dict) else {}
-    props = data.get("propositions") if isinstance(data.get("propositions"), list) else []
-    lessons_out = data.get("lessons") if isinstance(data.get("lessons"), list) else []
-
-    for p in props:
-        if not isinstance(p, dict) or not str(p.get("text", "")).strip():
-            continue
-        src = recent[p["link_to_recent"]] if isinstance(p.get("link_to_recent"), int) \
-            and 0 <= p["link_to_recent"] < len(recent) else None
-        nid = memory.add(str(p["text"])[:300], str(p.get("kind", "semantic")), tick,
-                         importance=0.6, valence=src.valence if src else 0.0,
-                         intensity=(src.intensity * 0.7) if src else 0.0, layer=2, source="sleep")
-        if src is not None:
-            memory.link(src.id, nid, str(p.get("relation", "grounding")), 0.8)
-        report.compressed += 1
-        report.propositions.append({"text": str(p["text"])[:300],
-                                    **{k: str(p.get(k) or "")[:300] for k in ("situation", "action", "result")}})
-
-    for item in lessons_out[:2]:
-        same = item.get("same_as") if isinstance(item, dict) else None
-        if isinstance(same, str) and same.strip().isdigit():
-            same = int(same.strip())
-        text = str(item.get("text", "") if isinstance(item, dict) else item).strip()[:200]
-        if isinstance(same, int) and not isinstance(same, bool) and 1 <= same <= len(lesson_nodes):
-            # 和已有的某条教训是同一个意思：给那一条计数，用它原来的说法
-            text = lesson_nodes[same - 1].text
-        if not text:
-            continue
-        nid, count = memory.bump_lesson(text, tick)
-        if count >= PROMOTE_AFTER:
-            node = memory.get(nid)
-            if node and node.layer < 3:
-                memory.promote(nid)
-                report.lessons_promoted.append(text)
-
-    question = data.get("question")
-    question = question.strip()[:300] if isinstance(question, str) else ""
-    if question:
-        memory.add(f"我问自己：{question}", "semantic", tick, importance=0.5, layer=2, source="metacognition")
-        report.question = question
-
-    # 做梦：好奇心越强，越可能做梦
-    rng = random.Random(f"dream-{genome.id}-{tick}")
-    pool = memory._rows("layer < 3")
-    if len(pool) >= 2 and rng.random() < state.emotion.curiosity * 0.5:
-        a, b = rng.sample(pool, 2)
-        ddata, dres = mind.think(LLMRequest(kind="dream", system=system, prompt=prompts.dream_prompt(a.text, b.text),
-                                            max_tokens=200, context={}, thinking=False))
-        report.tokens += dres.input_tokens + dres.output_tokens
-        idea = (ddata or {}).get("idea") if isinstance(ddata, dict) else ""
-        idea = idea.strip()[:300] if isinstance(idea, str) else ""
-        if idea:
-            memory.add(f"梦里冒出的想法：{idea}", "idea", tick, importance=0.2, layer=2, source="dream")
-            report.dream = idea
-
-    # 夜间疗愈
-    heal = genome.gain("sleep_heal")
-    memory.soften(heal * 0.5, since_tick=last_sleep_tick)
-    e = state.emotion
-    e.anxiety -= heal * 0.4 * e.anxiety
-    e.boredom -= 0.1
-    e.clamp()
-
-    # 愿意忘掉多少由性格决定：执念越强，越舍不得遗忘，记忆越重
-    cap = int(cfg.body.max_memory_nodes * (0.5 + genome.t("obsession")))
-    report.pruned = memory.prune(cap)
-    state.body.sleepiness = 0.0
-    state.body.awake_ticks = 0
-    state.body.health = clamp(state.body.health + 0.01)
-    return report
-
-
-# ---------------------------------------------------------------- v3
 # 时间与睡眠：困意按真实时间算（醒了多久 + 昼夜节律）；什么时候睡由它定，什么时候醒由身体定；
 # 睡够了才整理，整理看的是这一整天。
-
-import math
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
-from .config import BodyConfig
-from .intuition import kind_name
-from .memory import Memory, when_text
-from .selfhood import Self
-from .state import Inner, Vitals
 
 DAY_START, DAY_END = 6, 22      # 天亮到天黑：这段时间里才会自己醒
 NAP_FROM, NAP_UNTIL = 7, 20     # 白天躺下、又不太困，只是小睡
