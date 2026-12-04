@@ -105,13 +105,18 @@ def cmd_status(args, cfg) -> int:
     values = "；".join(f"{x.text}（分量 {x.weight:.2f}）" for x in life.self_.values) or "（还没有）"
     gut = "；".join(f"{kind_name(k)} {life.gut.expect(k, life.genome):.2f}" for k in list(life.gut.table)[:6]) or "（还没有）"
     m = life.memory.stats()
+    sleepy = sleep.sleepiness(v.sleep_pressure, life._hour(now))
+    who, how = affect.stance(a)
+    brain_state = (f"脑子：清醒 {affect.clarity(life.inner, life.genome, sleepy):.2f}  "
+                   f"热度 {affect.heat(life.inner, life.genome):.2f}  "
+                   f"此刻的滋味 {f'{who}（{how:.2f}）' if who else '平常'}  投入 {a.absorbed:+.2f}  长期紧张 {a.strain:.2f}")
     print(f"个体：{life.life_id}\n状态：{STATUS_CN.get(life.status, life.status)}\n"
           f"念头：{life.tick} 个（活着的第 {life.memory.day_of(now)} 天）\n大脑：{life.meta.get('brain')}\n"
           f"余额：${w.balance:.2f}（临终预留 ${cfg.wallet.dying_reserve_usd:.2f}）  "
           f"还能撑：{f'{runway:.1f} 天' if runway is not None else '还看不出来'}\n"
           f"本月花费：${w.spent_month:.2f} / 上限 ${cfg.wallet.monthly_cap_usd:.2f}\n"
           f"心情：{affect.mood_text(a)}（好坏 {a.valence:+.2f}  唤起 {a.arousal:.2f}）  "
-          f"健康 {v.health:.2f}  困意 {sleep.sleepiness(v.sleep_pressure, life._hour(now)):.2f}\n"
+          f"健康 {v.health:.2f}  困意 {sleepy:.2f}\n{brain_state}\n"
           f"需要的缺口：{needs}\n挂在心上的事：{concerns}\n在乎的东西：{values}\n预感（各类事成的把握）：{gut}\n"
           f"我是谁：{life.memory.story() or '（它还没写过）'}\n正在做的项目：{projects}\n"
           f"记忆：事件 {m['episodes']}（淡掉 {m['faded']}）  日子 {m['days']}  人生阶段 {m['chapters']}  "

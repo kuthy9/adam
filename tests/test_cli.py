@@ -50,7 +50,8 @@ def test_birth_run_status_in_simulation(tmp_path, capsys):
     assert main(["--config", cfg_path, "status"]) == 0
     out = capsys.readouterr().out
     assert "余额" in out and "$" in out and life_id in out and "能量" not in out
-    for word in ("大脑：default", "活着的第", "需要的缺口", "挂在心上的事", "在乎的东西", "预感", "我是谁"):
+    for word in ("大脑：default", "活着的第", "需要的缺口", "挂在心上的事", "在乎的东西", "预感", "我是谁",
+                 "脑子：清醒", "热度", "投入", "长期紧张"):
         assert word in out, word
 
 
