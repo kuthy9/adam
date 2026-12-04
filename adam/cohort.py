@@ -103,8 +103,9 @@ def members(folder: str | Path) -> list[Path]:
 def prepare(cfg: Config, cap: float = DEFAULT_CAP, name: str = "") -> Config:
     """一批个体用的配置。原来的配置不动。
     - 一定是沙盒、模拟时钟（加速），每条命花的真钱一定有上限；
-    - 够不着外面的世界：不装读网页和通用 HTTP 接口（.env 里的钥匙是给真实世界里的那条命的，时间也对不上）；
-    - 有自己的账号窗口（data/cohorts/<批次名>/accounts/）：申请照样可以递，但不和按真实时间活着的那条命混在一起。"""
+    - 够得着外面的世界【Kris】：读网页、通用 HTTP 接口都照配置来（config.yaml 里 tools.offline: true 可以关掉）；
+    - 有自己的账号窗口（data/cohorts/<批次名>/accounts/）：没有人值守，申请只记下来、不通知；
+      不和按真实时间活着的那条命混在一起。Kris 收回的钥匙在这里也算收回。"""
     cap = float(cap)
     if not (math.isfinite(cap) and cap > 0):
         raise ValueError("每条命的花费上限要大于 0：加速的命想一个念头就花一次真钱，不能没有上限。")
@@ -112,7 +113,6 @@ def prepare(cfg: Config, cap: float = DEFAULT_CAP, name: str = "") -> Config:
     fast.clock.simulated = True
     fast.world.mode = "sandbox"
     fast.wallet.life_cap_usd = cap
-    fast.tools.offline = True
     fast.paths.desk = f"cohorts/{name}" if name else "cohorts"
     return fast
 
@@ -225,13 +225,22 @@ def _json(path: Path) -> dict:
         return {}
 
 
-def _row(cfg: Config, path: Path, error: str = "") -> dict:
+def _json_list(path: Path) -> list:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+
+
+def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     life_id = path.stem
     row = {"id": life_id, "status": "没跑完" if error else "没出生", "cause": "", "error": error, "stopped": "",
            "version": "", "brain": "",
            "traits": {}, "mood": None, "world_seed": None, "days": 0.0, "thoughts": 0, "spent_brain": 0.0,
            "balance": None, "earned": 0.0, "depth": {}, "panics": 0, "truncated": 0.0,
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
+           "account_requests": {},
            "sleep_h_per_day": 0.0,
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
@@ -276,6 +285,9 @@ def _row(cfg: Config, path: Path, error: str = "") -> dict:
         acts = [d["gut"]["kind"] for d in decisions if d.get("act") == "do" and (d.get("gut") or {}).get("kind")]
         row["most_done"] = [{"what": kind_name(k), "share": round(c / len(acts), 2)}
                             for k, c in Counter(acts).most_common(3)]
+    # 它向这一批自己的窗口递过哪些账号申请（这个窗口没人值守、不通知，在这里看）
+    asked = _json_list(Path(cfg.paths.data_dir) / "cohorts" / name / "accounts" / "requests.json") if name else []
+    row["account_requests"] = dict(Counter(str(r.get("service")) for r in asked if r.get("life_id") == life_id))
     gut = Gut(meta.get("gut"))
     for kind in gut.table:
         e = gut.liking(kind)
@@ -287,7 +299,7 @@ def _row(cfg: Config, path: Path, error: str = "") -> dict:
 
 def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = None,
               cap: float = DEFAULT_CAP) -> dict:
-    rows = [_row(cfg, p, (errors or {}).get(p.stem, "")) for p in members(folder)]
+    rows = [_row(cfg, p, (errors or {}).get(p.stem, ""), name) for p in members(folder)]
     # 这一批是哪个版本的框架、哪个大脑活出来的：看它们自己记下的，不看现在的代码和配置
     versions = sorted({r["version"] for r in rows if r["version"]}) or [__version__]
     brains = []
@@ -353,6 +365,9 @@ def text(summary: dict) -> str:
         most = "、".join(f"{m['what']}（{_pct(m['share'])}）" for m in r["most_done"]) or "—"
         parts.append(f"- **{r['id']}**：最常做 {most}；带劲：{'、'.join(r['tastes']['like']) or '—'}；"
                      f"没劲：{'、'.join(r['tastes']['dislike']) or '—'}"
+                     + (f"；递过账号申请 {sum(r['account_requests'].values())} 次（"
+                        + "、".join(f"{k} ×{v}" for k, v in r["account_requests"].items()) + "）"
+                        if r["account_requests"] else "")
                      + (f"；没跑完：{r['error']}" if r["error"] else "")
                      + (f"；停下了，{r['stopped']}（修好以后再跑一次，它接着活）" if r["stopped"] else ""))
     names = [k for k in TRAIT_CN if any(k in r["traits"] for r in rows)]

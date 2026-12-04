@@ -106,8 +106,9 @@ self:
 tools:
   read_web_max_chars: 6000
   http_timeout_s: 20
-  offline: false   # true：够不着外面的世界，不装“读网页”和“通用 HTTP 接口”。adam cohort run 的个体一律是 true
+  offline: false   # true：够不着外面的世界，不装“读网页”和“通用 HTTP 接口”。adam cohort run 的个体也照这个开关来（出生时定下）
   # 通用 HTTP 接口能用的服务。你开好账号、拿到权限最小的密钥后在这里登记，密钥放 .env，然后 adam grant <名字>。
+  # 注意：这里登记过、.env 里有钥匙的服务，adam cohort run 的每个个体也都能用（除非 offline: true）。
   services: {}
   # 例子（取消注释并改成你的）：
   # services:

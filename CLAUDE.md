@@ -42,7 +42,7 @@ adam cohort run c1 --serial --max-steps 50             # 沙盒 + 模拟时钟�
 - `adam/training.py`：每次睡眠后攒训练数据（融合第二层的准备）
 
 一批个体（0.3.1 加的）：
-- `adam/cohort.py`：从底稿生成基因、每个个体一个进程并排跑、读日志出汇总（不调用模型，不动钱包）。一批个体够不着外面的世界（`tools.offline`），有自己的账号窗口（`data/cohorts/<批次名>/accounts/`）
+- `adam/cohort.py`：从底稿生成基因、每个个体一个进程并排跑、读日志出汇总（不调用模型，不动钱包）。一批个体和别的命一样能读网页、用通用 HTTP 接口（Kris 定的；`tools.offline: true` 可以关掉），所以照样受守卫和 `adam revoke` 管；它们有自己的账号窗口（`data/cohorts/<批次名>/accounts/`，挂在主窗口下面：没人值守，申请只记不通知，主窗口收回的钥匙在这里也算收回）
 
 心智层（v3）：
 - `adam/needs.py`：五个需要的缺口（生存、休息、胜任、自主、新奇），缺口大了变成冲动

@@ -143,7 +143,9 @@ class Life:
                                                                "model": self.brain_cfg.model, "why": "配置里没有了"})
         self.wallet_cfg = effective_wallet(cfg)
         self.wallet = Wallet(self.data_dir / "wallet.json", self.wallet_cfg, self.clock)
-        self.desk = AccountDesk(Path(cfg.paths.data_dir) / cfg.paths.desk)
+        self.desk = AccountDesk(Path(cfg.paths.data_dir))
+        if cfg.paths.desk:   # 一批个体自己的窗口，挂在主窗口下面
+            self.desk = AccountDesk(Path(cfg.paths.data_dir) / cfg.paths.desk, parent=self.desk)
         self.notifier = notifier or make_notifier(cfg.notify)
         self.client = client or make_client(self.brain_cfg)
         self.mind = Mind(self.client, self.wallet, cfg)

@@ -15,8 +15,8 @@ from adam.config import load_config
 from adam.genome import Genome, load_genome
 from adam.life import CAP_CAUSE, Life
 from adam.logs import EventLog
-from adam.tools import build_toolbox
-from adam.tools.accounts import AccountDesk
+from adam.tools import ToolContext, build_toolbox
+from adam.tools.accounts import AccountDesk, RequestAccountTool
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN1 = str(ROOT / "genomes" / "gen1.yaml")
@@ -41,6 +41,9 @@ def batch(tmp_path, name, n=2, extra=""):
     folder = tmp_path / "genomes" / name
     cohort.write(cohort.spawn(load_genome(GEN1), name, n), folder)
     return cfg_path, load_config(cfg_path), folder
+
+
+OFFLINE = "tools:\n  offline: true\n"   # 测试里起真的子进程时用：子进程里的个体不能真的去读网页
 
 
 def lives(cfg, life_id):
@@ -90,7 +93,10 @@ def test_prepare_forces_the_fast_sandbox_and_the_cap(tmp_path):
     assert (cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd) == (False, "real", 0.0)
     fast = cohort.prepare(cfg, 5.0, "c1")
     assert (fast.clock.simulated, fast.world.mode, fast.wallet.life_cap_usd) == (True, "sandbox", 5.0)
-    assert fast.tools.offline is True and fast.paths.desk == "cohorts/c1"       # 够不着外面；有自己的账号窗口
+    assert fast.tools.offline is False and fast.paths.desk == "cohorts/c1"      # 够得着外面【Kris】；有自己的账号窗口
+    cfg.tools.offline = True
+    assert cohort.prepare(cfg, 5.0, "c1").tools.offline is True                 # 想关掉：在 config.yaml 里写 tools.offline
+    cfg.tools.offline = False
     assert (cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd) == (False, "real", 0.0)   # 原来的配置不动
     assert cfg.tools.offline is False and cfg.paths.desk == "" and cohort.DEFAULT_CAP == 5.0
     for bad in (0, -1, float("nan")):
@@ -99,7 +105,7 @@ def test_prepare_forces_the_fast_sandbox_and_the_cap(tmp_path):
 
 
 def test_a_cohort_runs_side_by_side_and_reports(tmp_path):
-    cfg_path, cfg, folder = batch(tmp_path, "c1")
+    cfg_path, cfg, folder = batch(tmp_path, "c1", extra=OFFLINE)
     s = cohort.run(cfg, "c1", folder, max_steps=40, config_path=cfg_path)       # 默认的启动方式：python -m adam.cli
     assert [r["id"] for r in s["individuals"]] == ["c1-a", "c1-b"] and s["version"] == adam.__version__
     assert all(r["thoughts"] == 40 and r["status"] == "alive" and not r["error"] for r in s["individuals"])
@@ -115,7 +121,7 @@ def test_a_cohort_runs_side_by_side_and_reports(tmp_path):
     wallet = json.loads((lives(cfg, "c1-a") / "wallet.json").read_text(encoding="utf-8"))
     assert wallet["spent_brain"] == 0.0                                         # 模拟大脑不花真钱
     used = {d.get("tool") for d in EventLog(Path(cfg.paths.logs_dir) / "lives" / "c1-a", "c1-a").read("decisions.jsonl")}
-    assert not used & {"read_web", "http_api"}
+    assert not used & {"read_web", "http_api"}                                  # 配置里关掉了，就真的够不着
 
 
 def test_cli_new_run_status(tmp_path, capsys, monkeypatch):
@@ -171,7 +177,7 @@ def test_the_dead_stay_dead_and_the_summary_tells_how_each_lived(tmp_path, notes
 
 
 def test_one_crashed_individual_does_not_sink_the_cohort(tmp_path):
-    cfg_path, cfg, folder = batch(tmp_path, "c4")
+    cfg_path, cfg, folder = batch(tmp_path, "c4", extra=OFFLINE)
     (folder / "c4-b.yaml").write_text("traits: [这不是一份基因\n", encoding="utf-8")
     s = cohort.run(cfg, "c4", folder, serial=True, max_steps=20)
     rows = {r["id"]: r for r in s["individuals"]}
@@ -286,7 +292,7 @@ def test_cohort_new_says_so_when_the_draft_is_missing(tmp_path, capsys, monkeypa
     assert main(["--config", write_cfg(tmp_path), "cohort", "new", "../c9", "--base", GEN1]) == 1     # 名字不能带路径
 
 
-PRICED = "llm:\n  provider: mock\n  model: priced\n  price_in_per_mtok: 100\n  price_out_per_mtok: 100\n"
+PRICED = "llm:\n  provider: mock\n  model: priced\n  price_in_per_mtok: 100\n  price_out_per_mtok: 100\n" + OFFLINE
 
 
 def test_the_cap_given_on_the_command_line_is_the_cap_each_life_gets(tmp_path, monkeypatch, capsys):
@@ -310,19 +316,36 @@ def test_the_cap_given_on_the_command_line_is_the_cap_each_life_gets(tmp_path, m
         assert "上限" in capsys.readouterr().out
 
 
-def test_a_batch_cannot_reach_the_real_world_or_the_real_time_lifes_desk(tmp_path):
+def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, notes, monkeypatch):
+    monkeypatch.setenv("STRIPE_KEY", "sk_test")
+    monkeypatch.setattr(adam.life, "make_notifier", lambda cfg: notes)
     extra = "tools:\n  services:\n    stripe:\n      base_url: https://api.stripe.example\n      key_env: STRIPE_KEY\n"
     _, cfg, folder = batch(tmp_path, "c10", n=1, extra=extra)
     main_desk = AccountDesk(Path(cfg.paths.data_dir))                  # 按真实时间活着的那条命用的账号窗口
     main_desk.grant("stripe", "给按真实时间活着的那条命")
     cohort.run(cfg, "c10", folder, serial=True, max_steps=60)
     one = Life.resume("c10-a", cfg)                                    # 用平常的配置去看它：它还是出生时的那一套
-    assert sorted(one.toolbox._tools) == ["diary", "project", "request_account", "sandbox"]   # 没有读网页，没有 HTTP 接口
+    assert sorted(one.toolbox._tools) == ["diary", "http_api", "project", "read_web", "request_account", "sandbox"]
+    assert "stripe（能用）" in one.toolbox.get("http_api").spec.does    # 登记了、有钥匙的服务，一批里的个体也能用【Kris】
+    # 账号窗口还是它们自己的：不拿走别人的消息，申请不混进 adam requests
     assert one.desk.dir == Path(cfg.paths.data_dir) / "cohorts" / "c10" / "accounts"
     assert main_desk.take_messages("真实的那条命") == ["我申请的 stripe：开通了。说明：给按真实时间活着的那条命"]
-    assert main_desk.pending() == []                                   # 批次里的申请不混进 adam requests
-    one.desk.request("c10-a", "mail", "想发邮件", "发通知")
-    assert main_desk.pending() == [] and len(one.desk.pending()) >= 1
+    assert main_desk.pending() == []
+    # 这个窗口没有人值守：申请照样记下来，但不去响 Kris 的手机【Kris：太多了】
+    notes.sent.clear()
+    ctx = ToolContext("c10-a", 1, one.data_dir, one.desk, one.log, notes)
+    r = one.toolbox.get("request_account").run({"service": "mail", "why": "想发邮件", "how": "发通知"}, ctx)
+    assert r.ok and "递出去" in r.observation and notes.sent == []
+    assert [x["service"] for x in one.desk.pending()][-1] == "mail" and main_desk.pending() == []
+    # 按真实时间活着的那条命的申请，照旧通知
+    RequestAccountTool(main_desk).run({"service": "mail", "why": "想发邮件", "how": "发通知"},
+                                      ToolContext("真实的那条命", 1, one.data_dir, main_desk, one.log, notes))
+    assert [title for title, _, _ in notes.sent] == ["账号申请"]
+    # Kris 收回一把钥匙，对一批里的个体也算收回
+    assert not one.desk.is_revoked("stripe")
+    main_desk.revoke("stripe")
+    assert one.desk.is_revoked("stripe") and "stripe（钥匙被收回了）" in one.toolbox.get("http_api").spec.does
+    assert not one.desk.has_messages("c10-a")                          # 但“被收回了”那条消息是留给主窗口那条命的
 
 
 def test_the_summary_says_why_a_living_individual_stopped(tmp_path, monkeypatch):
@@ -388,8 +411,13 @@ def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
         {"kind": "something-else", "depth": "deep", "affect": {"strain": 0.99}},                 # 不是念头：不算
     ]
     (logs / "decisions.jsonl").write_text("\n".join(json.dumps(x) for x in rows), encoding="utf-8")
+    desk = AccountDesk(Path(cfg.paths.data_dir) / "cohorts" / "x1", parent=AccountDesk(Path(cfg.paths.data_dir)))
+    for who, service in (("x1-a", "stripe"), ("x1-a", "mail"), ("x1-b", "github"), ("x1-a", "stripe")):
+        desk.request(who, service, "为什么", "怎么用")
+    AccountDesk(Path(cfg.paths.data_dir)).request("x1-a", "别的窗口上的不算", "", "")
     s = cohort.summarize(cfg, "x1", folder)
     r = s["individuals"][0]
+    assert r["account_requests"] == {"stripe": 2, "mail": 1}
     assert (r["status"], r["cause"], r["thoughts"], r["days"]) == ("dead", "饿死", 6, 2.0)
     assert (r["spent_brain"], r["balance"], r["earned"], r["health"]) == (1.2345, 0.25, 0.75, 0.9)
     assert (r["sleeps"], r["sleep_h_per_day"]) == (2, 9.0)
@@ -401,5 +429,5 @@ def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
     assert (r["version"], r["brain"]) == ("0.3.0", "deepseek")
     assert s["version"] == "0.3.0" and "deepseek" in s["brain"]        # 这一批是哪个版本、哪个大脑活出来的，不是现在的代码和配置
     text = cohort.text(s)
-    for must in ("$1.23", "$0.75", "9.0", "饿死", "25%", "50%", "写日记", "0.3.0"):
+    for must in ("$1.23", "$0.75", "9.0", "饿死", "25%", "50%", "写日记", "0.3.0", "递过账号申请 3 次（stripe ×2、mail ×1）"):
         assert must in text, must

@@ -194,10 +194,15 @@ def test_docs_tell_kris_how_to_run_a_cohort():
     assert claude.index("一批个体（0.3.1 加的）") < claude.index("`adam/cohort.py`") < claude.index("心智层（v3）")
     # 审查之后补上的：这些都是 Kris 真的会照着做的话
     for must in ("docker start adam-c1", "docker compose build", "升级到 0.3.1", "出生时定下",
-                 "够不着外面", "data/cohorts/", "正在跑", "config_ignored"):
+                 "data/cohorts/", "正在跑", "config_ignored"):
         assert must in readme + logs, must
     assert "互不相干" not in readme
-    assert "offline" in example
+    # Kris 2026-12-04 定的：一批个体可以读网页、用 HTTP 接口；账号申请不再通知
+    for must in ("tools.offline", "adam revoke", "不再通知"):
+        assert must in readme, must
+    for gone in ("一批里的个体没有“读网页”", "一批个体够不着外面的世界", "一批里的个体够不着外面", "每递一次你的手机会收到"):
+        assert gone not in readme + logs + claude, gone          # 文档不能还说它们够不着、还说每次申请都通知
+    assert "offline" in example and "一律是 true" not in example
 
 
 def test_compose_runs_cohorts_in_a_service_that_never_restarts():

@@ -92,7 +92,7 @@ class ToolsConfig:
     # 通用 HTTP 接口能用的服务：{名字: {base_url, key_env, auth: bearer 或 header:<名字>, note}}
     # 密钥只放 .env，这里只写环境变量名。
     services: dict = field(default_factory=dict)
-    offline: bool = False   # True：够不着外面的世界——不装读网页和通用 HTTP 接口（加速的一批个体用）
+    offline: bool = False   # True：够不着外面的世界——不装读网页和通用 HTTP 接口。一批个体也照这个开关来
 
 
 @dataclass
