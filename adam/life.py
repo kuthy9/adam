@@ -284,7 +284,8 @@ class Life:
             self._sleep(t, forced=True)
             return
         sleepy = S.sleepiness(v.sleep_pressure, self._hour(now))
-        N.passive(needs, g, awake_h, self.wallet.runway_days(), sleepy)
+        runway = self.wallet.runway_days()   # 读一遍账本不便宜：这一刻只算一次
+        N.passive(needs, g, awake_h, runway, sleepy)
         A.settle(self.inner, g, awake_h)
         for c in self.self_.cool(awake_h, g):
             self._concern_closed(t, c)
@@ -307,7 +308,7 @@ class Life:
         if self.sandbox is not None:
             for res in self.sandbox.passive(now):
                 self.log.event(t, "passive_income", {"usd": res.earned_usd, "observation": res.observation})
-                self._consequence(t, now, res, None, sleepy)
+                self._consequence(t, now, res, None, sleepy, runway)
                 cands.append(Candidate("world", sanitize_external(res.observation)[0], 0.9))
 
         # 什么浮上心头：各种内容按强度竞争“此刻”的位置
@@ -381,7 +382,7 @@ class Life:
             tool_ctx = ToolContext(self.life_id, t, self.data_dir, self.desk, self.log, self.notifier,
                                    guard_judge=self.mind.outward_judge, world_judge=self.mind.judge, now=now)
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
-            info = self._consequence(t, now, result, th, sleepy)
+            info = self._consequence(t, now, result, th, sleepy, runway)
             self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + 200]
             self.meta["last_kind"] = info["kind"]
         else:
@@ -412,7 +413,8 @@ class Life:
             return
         self._rest(t, th)
 
-    def _consequence(self, t: int, now: float, res: ToolResult, th: Thought | None, sleepy: float) -> dict:
+    def _consequence(self, t: int, now: float, res: ToolResult, th: Thought | None, sleepy: float,
+                     runway: float | None) -> dict:
         """一件事的后果：钱进出钱包，然后由框架评价——有多意外、利害多大、碰到了哪个需要——
         再改写预感、情感、需要、心事和记忆。th 为 None 表示不是它这一刻做的（比如作品被人买走）。"""
         g, a, needs = self.genome, self.inner.affect, self.inner.needs
@@ -421,7 +423,6 @@ class Life:
             self.wallet.earn(res.earned_usd, res.activity)
         if res.spent_usd > 0:
             self.wallet.spend(res.spent_usd, res.activity)
-        runway = self.wallet.runway_days()
         survival = N.survival_gap(runway)
         expected, known = self.gut.expect(kind, g, survival), self.gut.known(kind)
         obs = sanitize_external(res.observation)[0]

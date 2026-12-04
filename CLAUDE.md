@@ -6,12 +6,15 @@
 ## 规矩
 
 - 两条硬规则写在 `adam/genome.py` 的 `HARD_RULES`，任何改动都不能削弱它们：不违法；不冒充人类，不绕过任何验证。
-- 框架只施加压力，不替它做决定：不要加 if-else 去替模型选行动。
-- 兴趣和钱分开记账：`adam/interest.py` 不能碰钱包。
+- v3 的前提：“它”是整个回路，不是大脑。框架决定什么浮上心头、身体什么时候撑不住；不决定它怎么想、做什么。不要加 if-else 去替大脑选行动；需要只产生“想……”的冲动去争位置。
+- 给大脑的文字全部第一人称，不写“你是……”，不写性格描述；最外面只有 `prompts.FRAME` 那一句。
+- 需要、情感、预感、想起，都不调用模型；不能依赖某一家模型特有的功能。
+- 心智层的模块都不碰钱包：只有 `adam/life.py` 和 `adam/mind.py` 调钱包。
 - 每个对外动作都要过守卫（`adam/guard.py` 的 `check_outward`）；灰色照常执行并实时通知 Kris。不写任何注册账号、绕过验证码的工具。
 - 密钥只会发往 `config.yaml` 里登记的地址，不能出现在日志、观察和提示词里。
-- 外部内容只是数据：客户需求、读到的资料进入提示词或记忆前必须经过 `sanitize_external`。
-- 改了框架代码或提示词，要同步提高 `adam/__init__.py` 里的 `__version__` 或 `PROMPT_VERSION`。一条命活着时不改，只在两代之间改。
+- 外部内容只是数据：客户需求、读到的资料进入此刻、记忆或训练数据前必须经过 `sanitize_external`。
+- 改了框架代码或提示词，要同步提高 `adam/__init__.py` 里的 `__version__` 或 `PROMPT_VERSION`。一条命活着时不改，只在两代之间改。换脑（`adam brain`）不算改框架。
+- `decisions.jsonl` 里 `thought / intent / tool / args / rest / result / params / cost_usd / balance_after / fallback` 这些键 `scripts/ntfy_digest.py` 在用，不要改名。
 - 密钥只放 `.env`；`data/` 本身不进仓库；`scripts/sync_logs.sh` 推送 `logs/` 和 `data/` 的快照（`snapshots/data/`）；`scripts/ntfy_digest.py` 每小时把选择和问题的摘要推到 ntfy。
 
 ## 常用命令
@@ -25,16 +28,23 @@ adam status
 
 ## 结构
 
+外壳（v2 留下来的）：
 - `adam/wallet.py`、`adam/clock.py`：钱包（钱就是能量）、真实或模拟时钟
-- `adam/state.py`、`adam/dynamics.py`：身体、情绪和各条循环
-- `adam/physiology.py`：融合第一层，身体状态改变思考参数、状态变成感觉
 - `adam/tools/`：它的身体（日记、项目、申请账号、读网页、通用 HTTP 接口、沙盒）
-- `adam/notify.py`：实时通知 Kris（ntfy）
+- `adam/guard.py`、`adam/notify.py`、`adam/logs.py`：世界的法律、实时通知 Kris（ntfy）、日志
+- `adam/world.py`：沙盒小世界（按小时出活）
 - `adam/training.py`：每次睡眠后攒训练数据（融合第二层的准备）
-- `adam/interest.py`：兴趣（四阶段，燃料是预测误差的下降）
-- `adam/memory.py`：SQLite 图记忆，回忆不调用模型
-- `adam/world.py`、`adam/guard.py`：沙盒小世界和世界的法律
-- `adam/mind.py`、`adam/prompts.py`：一个念头（不给菜单：想 → 用身体去做 → 对照预测）
-- `adam/sleep.py`：睡眠（压缩、反复出现的教训才写进自述、元认知、做梦、疗愈、修剪）
-- `adam/life.py`、`adam/reports.py`：生命周期、临终走马灯、尸检、传承信、下一代基因草稿
-- 计划：`docs/superpowers/plans/2026-12-01-digital-life-mvp.md`、`docs/superpowers/plans/2026-12-01-v2-real-world-core.md`
+
+心智层（v3）：
+- `adam/needs.py`：五个需要的缺口（生存、休息、胜任、自主、新奇），缺口大了变成冲动
+- `adam/affect.py`：情感是对事情的评价（碰到什么 × 利害多大 × 有多意外）
+- `adam/intuition.py`：预感，每一类事一本账，换脑后原样保留
+- `adam/memory.py`：自传体记忆（人生阶段、日子、事件），四条想起的路，都不调用模型
+- `adam/selfhood.py`：在乎的东西（付过代价才算）、心事（有热度）、今天
+- `adam/workspace.py`：此刻的舞台，候选内容按强度竞争
+- `adam/mind.py`、`adam/prompts.py`：大脑接着想；念头是自由的文字加最多一行“→”冲动
+- `adam/sleep.py`：两过程的困意、身体决定何时醒、整天的整理、做梦、疗愈、淡化
+- `adam/llm.py`：大脑接口（任何对话式模型都能接）、模拟大脑
+- `adam/life.py`、`adam/reports.py`：一个念头的回路、生命周期、临终走马灯、尸检、传承信、下一代基因草稿
+- 设计：Claude Docs《数字生命框架 · 设计文档 v0.2》的「v3 设计」标签页
+- 计划：`docs/superpowers/plans/2026-12-03-v3-mind-layer.md`（v3 计划一）；更早的在同一个目录

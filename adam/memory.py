@@ -13,6 +13,7 @@ import math
 import re
 import sqlite3
 from dataclasses import dataclass
+from functools import lru_cache
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -41,11 +42,12 @@ def sanitize_external(text: str) -> tuple[str, bool]:
     return "\n".join(kept), flagged
 
 
-def _bigrams(text: str) -> set[str]:
+@lru_cache(maxsize=50_000)
+def _bigrams(text: str) -> frozenset:
     s = _PUNCT.sub("", (text or "").lower())
     if len(s) < 2:
-        return {s} if s else set()
-    return {s[i:i + 2] for i in range(len(s) - 1)}
+        return frozenset({s}) if s else frozenset()
+    return frozenset(s[i:i + 2] for i in range(len(s) - 1))
 
 
 def _norm(text: str) -> str:
@@ -93,20 +95,26 @@ def _mood_then(valence: float, intensity: float) -> str:
     return ""
 
 
-def lexical_similarity(query: str, texts: list[str], idf: dict | None = None, default: float = 1.0) -> list[float]:
-    """字面相似度，不依赖任何模型：按二元字切分，少见的字组权重高（idf），余弦式归一。"""
-    def vec(text: str) -> dict:
-        return {g: (idf.get(g, default) if idf is not None else 1.0) for g in _bigrams(text)}
-    q = vec(query)
-    qn = math.sqrt(sum(w * w for w in q.values()))
+def lexical_similarity(query: str, texts: list[str], idf: dict | None = None, default: float = 1.0,
+                       norms: dict | None = None) -> list[float]:
+    """字面相似度，不依赖任何模型：按二元字切分，少见的字组权重高（idf），余弦式归一。
+    norms：同一份 idf 下每段文字的模长可以记下来重复用。"""
+    q = _bigrams(query)
+    if not q:
+        return [0.0] * len(texts)
+    if idf is None:
+        return [len(q & b) / math.sqrt(len(q) * len(b)) if b else 0.0 for b in map(_bigrams, texts)]
+    w2 = {g: idf.get(g, default) ** 2 for g in q}
+    qn = math.sqrt(sum(w2.values()))
     out = []
     for t in texts:
-        v = vec(t)
-        vn = math.sqrt(sum(w * w for w in v.values()))
-        if not qn or not vn:
-            out.append(0.0)
-            continue
-        out.append(sum(q[g] * v[g] for g in q.keys() & v.keys()) / (qn * vn))
+        b = _bigrams(t)
+        vn = norms.get(t) if norms is not None else None
+        if vn is None:
+            vn = math.sqrt(sum(idf.get(g, default) ** 2 for g in b))
+            if norms is not None:
+                norms[t] = vn
+        out.append(sum(w2[g] for g in q & b) / (qn * vn) if qn and vn else 0.0)
     return out
 
 
@@ -129,7 +137,7 @@ class Memory:
         self.tz = tz
         self.born_ts = float(born_ts)
         self._similarity = similarity  # 可替换：(query, texts) -> [0…1]；默认用字面算法
-        self._idf_cache: tuple[int, dict, float] | None = None
+        self._idf_cache: tuple | None = None
         self.conn = sqlite3.connect(str(db_path))
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript("""
@@ -242,27 +250,29 @@ class Memory:
                 "known": one("SELECT COUNT(*) FROM knowledge WHERE count>=2")}
 
     # --- 相似度 ---
-    def _idf(self) -> tuple[dict, float]:
+    def _idf(self) -> tuple[dict, float, dict]:
+        """每个字组有多少见。语料每多出一成（至少十条）才重算一次：少见程度不会因为一两条新经历就变。"""
         n = int(self.conn.execute("SELECT (SELECT COUNT(*) FROM episodes WHERE faded=0) + "
                                   "(SELECT COUNT(*) FROM days)").fetchone()[0])
-        if self._idf_cache and self._idf_cache[0] == n:
-            return self._idf_cache[1], self._idf_cache[2]
+        if self._idf_cache is not None:
+            n0 = self._idf_cache[0]
+            if n0 <= n < n0 + max(10, n0 // 10):
+                return self._idf_cache[1:]
         df: dict[str, int] = {}
         for r in self.conn.execute("SELECT text FROM episodes WHERE faded=0 UNION ALL SELECT text FROM days"):
             for g in _bigrams(r[0]):
                 df[g] = df.get(g, 0) + 1
         idf = {g: math.log(1.0 + n / (1.0 + c)) for g, c in df.items()}
         default = math.log(1.0 + n) if n else 1.0
-        self._idf_cache = (n, idf, default)
-        return idf, default
+        self._idf_cache = (n, idf, default, {})
+        return idf, default, self._idf_cache[3]
 
     def _sim(self, query: str, texts: list[str]) -> list[float]:
         if not texts:
             return []
         if self._similarity is not None:
             return [float(x) for x in self._similarity(query, texts)]
-        idf, default = self._idf()
-        return lexical_similarity(query, texts, idf, default)
+        return lexical_similarity(query, texts, *self._idf())
 
     def novelty(self, text: str) -> float:
         """这件事和记忆有多不像：1 = 从没见过。"""
@@ -271,8 +281,7 @@ class Memory:
             "UNION ALL SELECT text FROM days")]
         if not rows:
             return 1.0
-        idf, default = self._idf()
-        return max(0.0, 1.0 - max(lexical_similarity(text, rows, idf, default)))
+        return max(0.0, 1.0 - max(lexical_similarity(text, rows, *self._idf())))
 
     def _format(self, raw: str, ts: float, now_ts: float, valence: float, intensity: float) -> str:
         mood = _mood_then(valence, intensity)

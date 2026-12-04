@@ -285,7 +285,7 @@ class MockClient:
         return {"letter": "给下一代：累的时候先睡，别硬撑。想做的事，早一点开始。"}
 
     def _k_autopsy(self, ctx):
-        return {"narrative": "钱在最后一段时间持续减少，焦虑上升，决策越来越保守。"}
+        return {"narrative": "钱在最后一段时间持续减少，心情越来越低，做的事越来越少。"}
 
     def _k_judge_outward(self, ctx):
         return {"status": ctx.get("status", "ok"), "reason": "模拟判定"}
