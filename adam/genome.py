@@ -52,12 +52,14 @@ class Genome:
     instincts: list = field(default_factory=list)  # 历代死亡教训提炼成的短句
     red_lines: list = field(default_factory=lambda: list(HARD_RULES))
     notes: str = ""
+    gut: dict = field(default_factory=dict)  # 从上一代继承来的预感（哪类事成不成），默认不继承
 
     def __post_init__(self) -> None:
         self.traits = {**DEFAULT_TRAITS, **(self.traits or {})}
         self.interest_axes = {**DEFAULT_AXES, **(self.interest_axes or {})}
         self.emotion_baseline = {**DEFAULT_BASELINE, **(self.emotion_baseline or {})}
         self.loop_gains = {**DEFAULT_GAINS, **(self.loop_gains or {})}
+        self.gut = dict(self.gut or {})
         lines = [r for r in (self.red_lines or []) if r not in HARD_RULES]
         self.red_lines = list(HARD_RULES) + lines
 

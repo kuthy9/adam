@@ -45,3 +45,47 @@ class SharedState:
     def from_dict(cls, d: dict) -> "SharedState":
         body = {k: v for k, v in d["body"].items() if k in Body.__dataclass_fields__}
         return cls(Body(**body), Emotion(**d["emotion"]))
+
+
+# ---------------------------------------------------------------- v3
+NEEDS = ("survival", "rest", "competence", "autonomy", "novelty")
+
+
+@dataclass
+class Vitals:
+    health: float = 1.0
+    age: int = 0                 # 活过的念头数
+    sleep_pressure: float = 0.0  # 醒着攒下的困：醒 16 小时攒满，睡 8 小时清空
+    overtime_h: float = 0.0      # 困意满了以后又硬撑了多少小时
+
+
+@dataclass
+class Affect:
+    valence: float = 0.1   # 心情好坏：-1 很糟 … 1 很好
+    arousal: float = 0.3   # 唤起高低：0 昏沉 … 1 绷紧
+    strain: float = 0.0    # 长期紧张攒下的损耗
+    word: str = ""         # 最近一次评价给出的感觉词
+
+
+@dataclass
+class Inner:
+    """框架里的“它”的身体部分：生命体征、情感底色、五个需要的缺口。"""
+    vitals: Vitals
+    affect: Affect
+    needs: dict
+
+    @classmethod
+    def fresh(cls, genome) -> "Inner":
+        base = genome.emotion_baseline
+        valence = clamp(float(base.get("joy", 0.5)) - float(base.get("anxiety", 0.3)), -1.0, 1.0)
+        return cls(Vitals(), Affect(valence=valence), {n: 0.0 for n in NEEDS})
+
+    def to_dict(self) -> dict:
+        return {"vitals": asdict(self.vitals), "affect": asdict(self.affect), "needs": dict(self.needs)}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Inner":
+        v = {k: x for k, x in (d.get("vitals") or {}).items() if k in Vitals.__dataclass_fields__}
+        a = {k: x for k, x in (d.get("affect") or {}).items() if k in Affect.__dataclass_fields__}
+        needs = {n: clamp(float((d.get("needs") or {}).get(n, 0.0))) for n in NEEDS}
+        return cls(Vitals(**v), Affect(**a), needs)

@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -26,10 +26,18 @@ class LLMConfig:
     # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息）。
     # 例如 DeepSeek 默认开思考模式，思考 token 会挤占输出上限，关掉：{"thinking": {"type": "disabled"}}
     extra_body: dict = field(default_factory=dict)
+    # 思考模式怎么开：auto（按地址判断）| none（这个大脑没有，或不想用）| deepseek | anthropic
+    thinking_style: str = "auto"
 
 
 @dataclass
 class BodyConfig:
+    awake_hours_to_full: float = 16.0     # 醒满这么多小时，困意攒满
+    sleep_hours_to_clear: float = 8.0     # 睡满这么多小时，困意清空
+    collapse_after_hours: float = 4.0     # 困意满了还硬撑这么久，身体自己昏睡过去
+    min_sleep_minutes: float = 20.0
+    max_sleep_hours: float = 12.0
+    consolidate_after_hours: float = 2.0  # 睡够这么久才整理记忆；更短的只是小睡
     sleepiness_per_step: float = 0.002   # 每想一个念头多加的一点睡意（想得越多越累）
     awake_hours_to_exhaustion: float = 16.0  # 睡意主要按醒着的真实时间涨：醒满这么多小时就困到极点
     max_memory_nodes: int = 400          # 睡眠修剪后记忆节点的基准上限；执念越强，留得越多（0.5 到 1.5 倍）
@@ -63,6 +71,30 @@ class PhysiologyConfig:
 
 
 @dataclass
+class MindConfig:
+    slots: int = 7                     # “此刻”默认装得下几样东西；唤起高时变少，平静时变多
+    flash_tokens: int = 200            # 一闪而过的念头能写多长
+    normal_tokens: int = 600
+    deep_tokens: int = 1500            # 认真想的时候
+    thinking_extra_tokens: int = 4000  # 大脑支持深度思考时，认真想额外给的 token
+    idle_min_minutes: float = 5.0      # 没事时两个念头最少隔多久（越不安越接近这个数）
+    idle_max_minutes: float = 30.0     # 没事、心里平静时最多隔多久
+
+
+@dataclass
+class MemoryConfig:
+    fade_after_days: float = 3.0   # 这么多天以前、感觉不强烈的事件，细节会淡掉，只留在“这一天”里
+    max_day_events: int = 25       # 一次睡眠最多整理这一天里的多少件事
+    chapter_every_days: int = 7    # 大约多少天写一条“人生阶段”
+
+
+@dataclass
+class SelfConfig:
+    max_values: int = 5     # 在乎的东西最多同时几条
+    top_concerns: int = 3   # 一直在心里的心事取最热的几件
+
+
+@dataclass
 class ToolsConfig:
     read_web_max_chars: int = 6000
     http_timeout_s: float = 20.0
@@ -86,6 +118,8 @@ class WorldConfig:
     seed: int = 1
     mode: str = "real"          # real：真实世界；sandbox：小世界当沙盒，用来试跑
     crisis_every: int = 60      # 沙盒里多久来一次危机（按念头计）
+    sandbox_seed_usd: float = 5.0            # 沙盒试跑单独的一组数，让生存真的吃紧
+    sandbox_rent_usd_per_day: float = 0.30
 
 
 @dataclass
@@ -106,14 +140,23 @@ class Config:
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     notify: NotifyConfig = field(default_factory=NotifyConfig)
     training: TrainingConfig = field(default_factory=TrainingConfig)
+    mind: MindConfig = field(default_factory=MindConfig)
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
+    self_: SelfConfig = field(default_factory=SelfConfig)   # config.yaml 里写 self:
+    brain: str = ""                               # 现在用哪个大脑；空 = llm 那一段
+    brains: dict = field(default_factory=dict)    # 另外登记的大脑：{名字: 和 llm 一样的那些项}
+
+
+_YAML_KEYS = {"self_": "self"}
 
 
 def _apply(obj, data: dict) -> None:
     for f in fields(obj):
-        if f.name not in data:
+        key = _YAML_KEYS.get(f.name, f.name)
+        if key not in data:
             continue
         current = getattr(obj, f.name)
-        value = data[f.name]
+        value = data[key]
         if value is None:  # 写了键却没填值：保持默认值
             continue
         if is_dataclass(current) and isinstance(value, dict):
@@ -128,3 +171,27 @@ def load_config(path: str | Path | None) -> Config:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         _apply(cfg, data)
     return cfg
+
+
+def effective_wallet(cfg: Config) -> WalletConfig:
+    """这条命实际用的钱包参数：沙盒试跑有自己的种子钱和房租，其余照 wallet 那一段。"""
+    if cfg.world.mode != "sandbox":
+        return cfg.wallet
+    return replace(cfg.wallet, seed_usd=cfg.world.sandbox_seed_usd,
+                   rent_usd_per_day=cfg.world.sandbox_rent_usd_per_day)
+
+
+def brain_names(cfg: Config) -> list[str]:
+    return ["default"] + [str(k) for k in cfg.brains]
+
+
+def brain_config(cfg: Config, name: str | None = None) -> LLMConfig:
+    """按名字取一个大脑的配置。空名或 default = llm 那一段；没登记过的名字抛 KeyError。"""
+    name = cfg.brain if name is None else name
+    if name in ("", "default"):
+        return cfg.llm
+    if name not in cfg.brains or not isinstance(cfg.brains[name], dict):
+        raise KeyError(name)
+    out = LLMConfig()
+    _apply(out, cfg.brains[name])
+    return out
