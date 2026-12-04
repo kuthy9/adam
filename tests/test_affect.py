@@ -77,3 +77,27 @@ def test_mood_text_has_no_digits():
         t = A.mood_text(Affect(valence=v, arousal=a))
         assert t and not any(ch.isdigit() for ch in t)
     assert A.mood_text(Affect(valence=-0.6, arousal=0.8)) != A.mood_text(Affect(valence=0.6, arousal=0.7))
+
+
+def test_many_tiny_events_do_not_wind_it_up():
+    # 一连串不痛不痒的小事不该把它越绷越紧（否则它会一直处在“认真想”的最贵一档）
+    a = Affect(valence=0.1, arousal=0.3)
+    for _ in range(60):
+        A.apply(a, A.Appraisal(0.04, 1, ""))
+    assert a.arousal == 0.3 and a.valence < 1.0
+    A.apply(a, A.Appraisal(0.5, -1, "失望"))
+    assert a.arousal > 0.55
+
+
+def test_arousal_settles_faster_than_mood():
+    inner = Inner.fresh(G)
+    base = inner.affect.valence
+    inner.affect.valence, inner.affect.arousal = base - 0.6, 0.9
+    A.settle(inner, G, 0.5)
+    assert (0.9 - inner.affect.arousal) / 0.6 > 2 * (inner.affect.valence - (base - 0.6)) / 0.6
+
+
+def test_novelty_matters_more_when_bored():
+    bored = ap(ok=True, novelty=0.9, touched_gap=0.9, expected=0.9)
+    sated = ap(ok=True, novelty=0.9, touched_gap=0.0, expected=0.9)
+    assert bored.word == "新鲜" and bored.strength >= 0.12 > sated.strength

@@ -15,6 +15,7 @@ from .genome import Genome
 from .state import Affect, Inner, clamp
 
 BASELINE_AROUSAL = 0.3
+FELT = 0.12   # 评价强到这个程度才“有感觉”：留下感觉词，让它绷紧一点
 MAX_HOURS = 24.0
 
 
@@ -50,11 +51,11 @@ def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_g
     sign = 1 if ok else -1
     if blocked:
         return Appraisal(max(strength, clamp(0.35 * sens * relevance)), -1, "憋屈")
-    if ok and novelty > 0.6:
-        fresh = clamp(0.25 * novelty * sens)
+    if ok and novelty > 0.6:   # 没见过的东西：越闷的时候越觉得新鲜
+        fresh = clamp(0.25 * novelty * sens * relevance)
         if fresh > strength:
-            return Appraisal(fresh, 1, "新鲜")
-    if strength < 0.12:
+            return Appraisal(fresh, 1, "新鲜" if fresh >= FELT else "")
+    if strength < FELT:
         return Appraisal(strength, sign, "")
     if ok:
         word = "松了口气" if survival_gap > 0.6 else ("得意" if expected < 0.5 or strength > 0.5 else "踏实")
@@ -69,10 +70,13 @@ def unease(g: Genome, sleepiness: float) -> Appraisal:
 
 
 def apply(a: Affect, ap: Appraisal) -> None:
-    a.valence = clamp(a.valence + ap.sign * ap.strength * 0.7, -1.0, 1.0)
-    a.arousal = clamp(a.arousal + ap.strength * 0.6)
-    if ap.strength >= 0.12 and ap.word:
-        a.word = ap.word
+    """心情每次都动一点；够强的评价才让它绷紧、才留下感觉词。一连串不痛不痒的小事不会把它越绷越紧。"""
+    room = min(1.0, 1.0 - a.valence * ap.sign)   # 已经很好（很糟）的时候，再好（再糟）一点动得少
+    a.valence = clamp(a.valence + ap.sign * ap.strength * 0.7 * room, -1.0, 1.0)
+    if ap.strength >= FELT:
+        a.arousal = clamp(a.arousal + ap.strength * 0.6)
+        if ap.word:
+            a.word = ap.word
 
 
 def settle(inner: Inner, g: Genome, hours: float) -> None:
@@ -85,9 +89,11 @@ def settle(inner: Inner, g: Genome, hours: float) -> None:
         v.health = clamp(v.health - g.gain("stress_health") * 0.01 * hours * a.strain)
     elif a.valence > 0 and a.strain < 0.1:
         v.health = clamp(v.health + 0.002 * hours)
-    rate = 1.0 - math.exp(-hours * 0.35 * (0.5 + g.gain("baseline_return")) * (0.5 + 0.5 * v.health))
+    k = 0.35 * (0.5 + g.gain("baseline_return")) * (0.5 + 0.5 * v.health)
+    rate = 1.0 - math.exp(-hours * k)
     a.valence = clamp(a.valence + (baseline_valence(g) - a.valence) * rate, -1.0, 1.0)
-    a.arousal = clamp(a.arousal + (BASELINE_AROUSAL - a.arousal) * rate)
+    # 绷紧的劲儿退得比心情快得多：半小时左右退掉一半
+    a.arousal = clamp(a.arousal + (BASELINE_AROUSAL - a.arousal) * (1.0 - math.exp(-hours * k * 4.0)))
     if rate > 0.5:
         a.word = ""
 
