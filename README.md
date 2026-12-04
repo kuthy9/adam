@@ -110,9 +110,16 @@ docker compose logs -f               # 看它的运行输出
 
 - 没有任何个体时，容器会用 `genomes/gen1.yaml` 自动诞生第一代。
 - 状态、记忆、钱包和账号申请存在 `data/`，NAS 或容器重启后会从同一处接着活；睡着时重启，会睡完剩下的时间。
-- v3 的代码不接着跑 v0.1、v0.2 的命。从 v2 升上来：先 `docker compose stop`，用 `adam end --reason "升级到 v3"` 让旧的那条命走完临终，
-  `git pull` 之后 `docker compose up -d --build`，容器会用 `genomes/gen1.yaml` 诞生 v3 的第一条命（或者你自己 `adam birth`）。
-  `config.yaml` 里旧的 `physiology:` 和 `body:` 下的旧项会被忽略，可以照 `config.example.yaml` 换成新的。
+- v3 的代码不接着跑 v0.1、v0.2 的命。从 v2 升上来，按这个顺序：
+  1. `docker compose stop`
+  2. 趁旧镜像还在，让旧的那条命走完临终：`docker compose run --rm adam adam end --reason "升级到 v3"`
+  3. `git pull`
+  4. `docker compose up -d --build`：容器发现旧的那条命已经结束，会用 `genomes/gen1.yaml` 诞生 v3 的第一条命
+
+  如果先拉了新代码才想起来：旧的那条命还“活着”，容器会停下来提示你；这时可以直接 `docker compose run --rm adam adam birth --genome genomes/gen1.yaml`
+  开始 v3 的第一条命（旧的那条就不再有走马灯和尸检了）。
+  `config.yaml` 里旧的 `physiology:` 和 `body:` 下的旧项会被忽略，可以照 `config.example.yaml` 换成新的；
+  沙盒试跑现在有自己的种子钱和房租（`world.sandbox_seed_usd`、`world.sandbox_rent_usd_per_day`）。
 - 看状态：`docker compose exec adam adam status`
 
 ## 第四步：定期把日志和数据推回 GitHub，每小时在手机上看摘要

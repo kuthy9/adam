@@ -84,6 +84,22 @@ def test_run_refuses_v01_life(tmp_path, capsys):
     assert "v0.1" in capsys.readouterr().out
 
 
+def test_run_auto_births_v3_after_the_old_life_has_died(tmp_path, capsys):
+    # 升级的路：旧的那条命用旧代码走完临终以后，v3 的容器一启动就自己诞生第一条 v3 的命
+    cfg_path = write_cfg(tmp_path, SIM)
+    d = tmp_path / "data" / "lives" / "OLD"
+    d.mkdir(parents=True)
+    (d / "life.json").write_text('{"life_id": "OLD", "version": "0.2.1", "status": "dead"}', encoding="utf-8")
+    (tmp_path / "data" / "current").write_text("OLD", encoding="utf-8")
+    assert main(["--config", cfg_path, "run", "--max-steps", "2", "--auto-birth", GEN1]) == 0
+    new_id = current_life_id(load_config(cfg_path))
+    assert new_id != "OLD" and new_id.startswith("gen1-a") and current_life(cfg_path).tick == 2
+    (d / "life.json").write_text('{"life_id": "OLD2", "version": "0.2.1", "status": "alive"}', encoding="utf-8")
+    (tmp_path / "data" / "current").write_text("OLD", encoding="utf-8")
+    assert main(["--config", cfg_path, "run", "--max-steps", "2", "--auto-birth", GEN1]) == 1   # 还活着的旧命不动它
+    assert current_life_id(load_config(cfg_path)) == "OLD"
+
+
 def test_give_adds_money_and_message(tmp_path):
     cfg_path = born(tmp_path)
     assert main(["--config", cfg_path, "give", "20", "--note", "撑住"]) == 0

@@ -19,6 +19,7 @@ Kris 用的：
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -35,7 +36,8 @@ from .tools.inner import open_projects
 
 STATUS_CN = {"alive": "活着", "dead": "已经死亡", "hibernating": "本月花费到上限，正在休眠",
              "paused": "暂停（模型暂时不可用，或到达步数上限）", "dying": "临终"}
-OLD_LIFE = "这条命是旧版本（v0.1 或 v0.2）的，v3 不能接着跑：请用旧代码让它走完，或者用 adam birth 开始 v3 的第一条命。"
+OLD_LIFE = ("这条命是旧版本（v0.1 或 v0.2）的，v3 不能接着跑。先用旧代码让它走完（升级之前：adam end --reason \"升级到 v3\"），"
+            "或者直接用 adam birth --genome <基因> 开始 v3 的第一条命。")
 NEED_CN = {"survival": "生存", "rest": "休息", "competence": "胜任", "autonomy": "自主", "novelty": "新奇"}
 
 
@@ -68,6 +70,14 @@ def _life(args, cfg) -> Life | None:
     except ValueError as exc:
         print(exc)
         return None
+
+
+def _old_life_is_dead(cfg, life_id: str) -> bool:
+    try:
+        meta = json.loads((Path(cfg.paths.data_dir) / "lives" / life_id / "life.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(meta, dict) and meta.get("status") == "dead"
 
 
 def cmd_birth(args, cfg) -> int:
@@ -125,6 +135,11 @@ def cmd_run(args, cfg) -> int:
                 life_id = life.life_id
             life = Life.resume(life_id, cfg)
         except OldLifeError:
+            # 升级的路：旧版本的那条命已经走完了，就用 --auto-birth 的基因开始 v3 的第一条命；还活着的旧命不动它
+            if args.auto_birth and not args.life and _old_life_is_dead(cfg, life_id):
+                life = Life.birth(load_genome(args.auto_birth), cfg)
+                _say(f"旧版本的 {life_id} 已经结束。诞生了 v3 的第一条命：{life.life_id}")
+                continue
             print(OLD_LIFE)
             return 1
         except ValueError as exc:
