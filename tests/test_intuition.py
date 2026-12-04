@@ -1,5 +1,7 @@
 from adam.genome import Genome
-from adam.intuition import Gut, kind_name, kind_of
+import pytest
+
+from adam.intuition import Gut, felt_value, kind_name, kind_of
 
 G = Genome(id="g")
 K = "sandbox:business"
@@ -75,3 +77,45 @@ def test_kind_name_is_plain_words():
     for k in ("sandbox:business", "sandbox:academic", "sandbox:patient", "read_web:example.com",
               "http_api:stripe:POST", "project", "diary", "something:else"):
         assert kind_name(k) and "sandbox" not in kind_name(k)
+
+
+# --- 带不带劲：每类事的喜欢是活出来的 ---
+
+def lived(kind, feelings, ok=True):
+    gut = Gut()
+    for i, f in enumerate(feelings):
+        gut.observe(kind, ok, 0.0, f, G, i)
+    return gut
+
+
+def test_liking_grows_out_of_how_things_felt():
+    assert lived("project", [0.4, 0.4, 0.4]).taste("project") == "这类事我做着带劲"
+    assert lived("sandbox:business", [-0.3, -0.3, -0.3], ok=False).taste("sandbox:business") == "这类事做着没劲"
+    assert lived("diary", [0.4]).taste("diary") is None                    # 只做过一次：还说不上
+    assert Gut().taste("never") is None and Gut().liking("never") == 0.0 and Gut().engagement("never", 0.9) == 0.0
+    mild = lived("project", [0.1, 0.1, 0.1])
+    assert mild.liking("project") == pytest.approx(0.1) and mild.taste("project") is None
+    assert mild.taste("project", stake=0.6) == "这类事我做着带劲"            # 和在乎的东西有关，再加一些
+    assert mild.engagement("project", 0.6) == pytest.approx(0.28)
+
+
+def test_routine_work_in_a_bad_mood_is_not_dull():
+    v = felt_value(1, 0.05, -0.4)          # 平平常常做成了，只是当时心情很差
+    gut = lived("sandbox:business", [v] * 8)
+    assert gut.taste("sandbox:business") is None and gut.engagement("sandbox:business") > -0.15
+
+
+def test_felt_value_is_mostly_the_thing_itself():
+    assert felt_value(1, 0.5, 0.0) == pytest.approx(0.35) and felt_value(-1, 0.5, 0.2) == pytest.approx(-0.29)
+
+
+def test_mood_tints_the_feeling_but_not_the_ledger():
+    sure = lived("sandbox:academic", [0.0] * 4)                 # 四次都成了
+    assert sure.feeling("sandbox:academic", G) == "这类事我心里有数"
+    assert sure.feeling("sandbox:academic", G, tilt=-0.15) is None          # 怕的时候没那么有数了
+    even = Gut({"x": {"n": 4.0, "ok": 2.0, "usd": 0.0, "mood": 0.0, "tick": 1}})   # 一半成一半不成
+    before = even.expect("x", G)
+    assert before == pytest.approx(0.5) and even.feeling("x", G) is None
+    assert even.feeling("x", G, tilt=-0.15) == "这类事最近不太顺"            # 怕的时候往坏处想
+    assert even.feeling("x", G, tilt=0.15) is None
+    assert even.expect("x", G) == before                                   # 账本没动

@@ -1,3 +1,5 @@
+import pytest
+
 from adam import needs as N
 from adam.genome import Genome
 from adam.state import NEEDS
@@ -94,3 +96,16 @@ def test_serves():
     assert N.serves("sandbox:leisure") == "novelty" and N.serves("read_web:example.com") == "novelty"
     assert N.serves("project") == "autonomy" and N.serves("sandbox:creative") == "autonomy"
     assert N.serves("sleep") == "rest" and N.serves("whatever") is None
+
+
+def test_absorbed_feels_less_tired_and_anger_wants_its_own_way():
+    needs = {"survival": 0.0, "rest": 0.6, "competence": 0.0, "autonomy": 0.5, "novelty": 0.0}
+    g = Genome(id="g")
+    plain = {i.need: i.strength for i in N.impulses(needs, g)}
+    deep_in = {i.need: i.strength for i in N.impulses(needs, g, absorbed=1.0)}
+    assert plain["rest"] == 0.6 and "rest" not in deep_in                  # 0.3：不到变成冲动的程度
+    worn = {i.need: i for i in N.impulses(needs, g, absorbed=-1.0)}
+    assert worn["rest"].strength == pytest.approx(0.9) and "睁不开眼" in worn["rest"].text
+    angry = {i.need: i.strength for i in N.impulses(needs, g, anger=1.0)}
+    assert angry["autonomy"] == pytest.approx(0.65) and angry["rest"] == 0.6
+    assert needs["rest"] == 0.6 and needs["autonomy"] == 0.5               # 缺口本身没动：身体的困照常在

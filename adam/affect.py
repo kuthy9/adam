@@ -15,6 +15,7 @@ import math
 from dataclasses import dataclass
 
 from .genome import Genome
+from .intuition import DISLIKE, LIKE
 from .needs import IMPULSE_AT
 from .state import Affect, Inner, clamp
 
@@ -154,6 +155,24 @@ def tempo(inner: Inner, g: Genome) -> float:
         return 1.0 - 0.5 * clamp((a.arousal - 0.5) / 0.4) * min(1.0, 0.5 + clamp(g.t("impulsive")))
     who, how = stance(a)
     return 1.0 + 0.5 * how if who == "蔫" else 1.0
+
+
+def engage(inner: Inner, g: Genome, e: float, pushed: bool) -> str:
+    """刚做的这件事有多带劲（e，-1…1），pushed：做的时候最响的冲动是不是钱。
+
+    带劲的事：投入进去，长期紧张消退一点。没劲、又是被钱逼着做的事：磨——“自主”的缺口变大、长期紧张上升一点，
+    哪怕这件事做成了、挣到了钱。没人逼着做的没劲的事不算磨。返回 "absorbed" | "grind" | ""。"""
+    a = inner.affect
+    if e >= LIKE:
+        a.absorbed = clamp(max(a.absorbed, e), -1.0, 1.0)
+        a.strain = clamp(a.strain - g.gain("undo") * 0.1 * e)
+        return "absorbed"
+    if e <= DISLIKE and pushed:
+        a.absorbed = clamp(min(a.absorbed, e), -1.0, 1.0)
+        a.strain = clamp(a.strain + 0.04 * abs(e))
+        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0) + 0.1 * abs(e))
+        return "grind"
+    return ""
 
 
 # 每个需要缺着的滋味不一样。DRAG：把心情往下拉多少；WIND：让它绷紧多少。

@@ -90,16 +90,23 @@ def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: fl
     needs["competence"], needs["autonomy"], needs["novelty"] = clamp(c), clamp(a), clamp(n)
 
 
-def impulses(needs: dict, g: Genome) -> list[Impulse]:
-    """够大的缺口变成冲动，按强度从大到小。文字是感觉，不带数字。"""
+def impulses(needs: dict, g: Genome, absorbed: float = 0.0, anger: float = 0.0) -> list[Impulse]:
+    """够大的缺口变成冲动，按强度从大到小。文字是感觉，不带数字。
+
+    缺口是身体的事，冲动是它感觉到的：投入的时候（absorbed > 0）感觉不到那么累，“想歇”最多减半；
+    被磨着的时候（absorbed < 0）更容易觉得累。憋着一口气的时候（anger），“想按自己的意思来”更响。"""
     out = []
     for name in NEEDS:
-        gap = clamp(float(needs.get(name, 0.0)))
-        if gap < IMPULSE_AT:
+        gap = felt = clamp(float(needs.get(name, 0.0)))
+        if name == "rest":
+            felt = clamp(gap * clamp(1.0 - 0.5 * absorbed, 0.5, 1.5))
+        elif name == "autonomy":
+            felt = clamp(gap * (1.0 + 0.3 * clamp(anger)))
+        if felt < IMPULSE_AT:
             continue
-        strength = gap
+        strength = felt
         if name == "survival" and gap >= 0.6 and g.t("desperation") < -0.3:
             strength = clamp(gap * 1.25)  # 被逼急了只盯着眼前的那种：这个声音更响
         mild, strong = _TEXT[name]
-        out.append(Impulse(name, strength, strong if gap >= 0.7 else mild))
+        out.append(Impulse(name, strength, strong if felt >= 0.7 else mild))
     return sorted(out, key=lambda i: i.strength, reverse=True)

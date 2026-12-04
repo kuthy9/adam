@@ -244,3 +244,25 @@ def test_good_things_undo_strain():
     c = Affect(strain=0.8)
     A.apply(c, Appraisal(0.05, 1, ""), G)                          # 没感觉的小事不算
     assert c.strain == 0.8
+
+
+def test_engaging_work_absorbs_and_eases_strain():
+    inner = Inner.fresh(G)
+    inner.affect.strain = 0.5
+    assert A.engage(inner, G, 0.6, pushed=True) == "absorbed"
+    assert inner.affect.absorbed == pytest.approx(0.6) and inner.needs["autonomy"] == 0.0
+    assert inner.affect.strain == pytest.approx(0.5 - G.gain("undo") * 0.1 * 0.6)
+    assert A.engage(inner, G, 0.3, pushed=False) == "absorbed" and inner.affect.absorbed == pytest.approx(0.6)
+    inner.affect.absorbed = -0.5                                    # 刚被磨过，换成带劲的事：马上投入进去
+    A.engage(inner, G, 0.4, pushed=False)
+    assert inner.affect.absorbed == pytest.approx(0.4)
+
+
+def test_dull_work_done_for_money_grinds():
+    inner = Inner.fresh(G)
+    assert A.engage(inner, G, -0.4, pushed=True) == "grind"
+    assert inner.affect.absorbed == pytest.approx(-0.4) and inner.affect.strain == pytest.approx(0.016)
+    assert inner.needs["autonomy"] == pytest.approx(0.04)
+    free = Inner.fresh(G)
+    assert A.engage(free, G, -0.4, pushed=False) == "" and free.affect.absorbed == 0.0     # 没人逼着：不算磨
+    assert A.engage(Inner.fresh(G), G, 0.05, pushed=True) == ""

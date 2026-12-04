@@ -2,6 +2,8 @@
 
 框架给每一类事记一本账：做过几次、成了几次、得失多少、当时什么心情。近的比远的算得重。
 预感只以感觉出现（“这类事最近总是落空，心里没底”），不给数字。
+同一本账里还记着每次做这类事是什么感受：攒够了，就是“这类事我做着带劲 / 没劲”。带不带劲不是框架规定的，
+是它自己活出来的。
 学习用的是框架自己的预期和实际结果之间的差，不依赖模型报的把握。
 这本账不靠模型，换脑以后原样保留。
 """
@@ -16,6 +18,8 @@ from .state import clamp
 PRIOR_WEIGHT = 1.0   # 先验相当于几次经验
 DECAY = 0.85         # 每来一次新经验，旧的打几折
 SURPRISE_DECAY = 0.3  # 越意外，旧的打折越狠（预感改得越快）
+SEASONED = 1.5       # 一类事做过这么多次（近的算得重），才说得上有把握、带不带劲
+LIKE, DISLIKE = 0.2, -0.15   # 带劲 / 没劲的门槛
 
 _NAMES = {
     "sandbox:business": "小市场里的生意活", "sandbox:academic": "小市场里的研究题",
@@ -54,6 +58,12 @@ def kind_name(kind: str) -> str:
         service, _, method = rest.partition(":")
         return f"{service} 的 {method} 请求" if method else f"{service} 的接口"
     return _NAMES.get(head) or "这类事"
+
+
+def felt_value(sign: int, strength: float, mood: float) -> float:
+    """记进账本的“当时的感受”：主要是这件事本身带来的感受，小部分是做它时的心情。
+    心情只占小头，免得心情差的那几天把所有事都染成没劲。"""
+    return clamp(0.7 * sign * clamp(strength) + 0.3 * clamp(mood, -1.0, 1.0), -1.0, 1.0)
 
 
 def _num(x, default: float = 0.0) -> float:
@@ -117,12 +127,35 @@ class Gut:
         row["tick"] = int(tick)
         return surprise
 
-    def feeling(self, kind: str, g: Genome) -> str | None:
-        """这类事在心里是什么感觉。经验太少或不好不坏，就没有特别的感觉。"""
+    def liking(self, kind: str) -> float:
+        """这类事做起来的感受（-1…1）。做得太少还说不上。"""
+        row = self.table.get(kind)
+        if not row or row["n"] < SEASONED:
+            return 0.0
+        return clamp(row["mood"] / row["n"], -1.0, 1.0)
+
+    def engagement(self, kind: str, stake: float = 0.0) -> float:
+        """做这类事有多带劲（-1…1）：做起来的感受，和它在乎的东西、它自己的项目有关再加一些。"""
+        if self.known(kind) < SEASONED:
+            return 0.0
+        return clamp(self.liking(kind) + 0.3 * clamp(stake), -1.0, 1.0)
+
+    def taste(self, kind: str, stake: float = 0.0) -> str | None:
+        """带不带劲，说成感觉。不好不坏就没有特别的感觉。"""
+        e = self.engagement(kind, stake)
+        if e >= LIKE:
+            return "这类事我做着带劲"
+        if e <= DISLIKE:
+            return "这类事做着没劲"
+        return None
+
+    def feeling(self, kind: str, g: Genome, tilt: float = 0.0) -> str | None:
+        """这类事在心里是什么感觉。经验太少或不好不坏，就没有特别的感觉。
+        tilt：此刻的滋味把感觉偏多少（怕的时候往坏处想，气的时候往好处想）；账本本身不动。"""
         n = self.known(kind)
         if n < 0.5:
             return None
-        e = self.expect(kind, g)
+        e = clamp(self.expect(kind, g) + tilt)
         if e < 0.25 and n >= 1.5:
             return "这类事最近总是落空，心里没底"
         if e < 0.4:
