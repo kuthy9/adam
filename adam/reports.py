@@ -69,26 +69,20 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
         n = len(states)
         for i in range(10):
             chunk = states[i * n // 10:(i + 1) * n // 10] or states[-1:]
-            curve.append({
-                "tick": chunk[0]["tick"],
-                "balance": round(sum(s["balance"] for s in chunk) / len(chunk), 2),
-                "anxiety": round(sum(s["anxiety"] for s in chunk) / len(chunk), 2),
-                "joy": round(sum(s["joy"] for s in chunk) / len(chunk), 2),
-                "health": round(sum(s["health"] for s in chunk) / len(chunk), 2),
-                "sleepiness": round(sum(s["sleepiness"] for s in chunk) / len(chunk), 2),
-            })
+            mean = lambda key: round(sum(float(s.get(key) or 0.0) for s in chunk) / len(chunk), 2)
+            curve.append({"tick": chunk[0]["tick"], "balance": mean("balance"), "valence": mean("valence"),
+                          "arousal": mean("arousal"), "health": mean("health"), "sleepiness": mean("sleepiness")})
     loop = "没有明显的恶性循环"
     tail = states[-5:]
     if tail:
-        anx = sum(s["anxiety"] for s in tail) / len(tail)
-        sleepy = sum(s["sleepiness"] for s in tail) / len(tail)
-        health_falling = tail[-1]["health"] < tail[0]["health"]
-        if sleepy > 0.8:
+        avg = lambda key: sum(float(s.get(key) or 0.0) for s in tail) / len(tail)
+        health_falling = float(tail[-1].get("health") or 0.0) < float(tail[0].get("health") or 0.0)
+        if avg("sleepiness") > 0.8:
             loop = "缺觉 → 情绪失控"
-        elif anx > 0.7 and health_falling:
-            loop = "长期焦虑 → 健康损耗"
-        elif anx > 0.7:
-            loop = "心情 → 回忆 → 心情（焦虑持续不退）"
+        elif avg("valence") < -0.4 and health_falling:
+            loop = "长期紧张 → 健康损耗"
+        elif avg("valence") < -0.4:
+            loop = "心情 → 回忆 → 心情（低落持续不退）"
     return {
         "cause": cause, "ticks": last_tick, "decisions": len(decisions), "successes": successes,
         "income": round(income, 2), "tools": dict(tools), "sales": len(sales),
@@ -109,7 +103,7 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
 def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
     tools = "，".join(f"{TOOL_NAMES.get(k, k)} {v} 次" for k, v in stats["tools"].items()) or "（无）"
     rows = "\n".join(
-        f"| {c['tick']} | ${c['balance']} | {c['anxiety']} | {c['joy']} | {c['health']} | {c['sleepiness']} |"
+        f"| {c['tick']} | ${c['balance']} | {c['valence']} | {c['arousal']} | {c['health']} | {c['sleepiness']} |"
         for c in stats["curve"]) or "| - | - | - | - | - | - |"
     last = "\n".join(f"| {d['tick']} | {str(d['action'])[:40]} | {str(d['result'])[:60]} | {str(d['reason'])[:60]} |"
                      for d in stats["last_decisions"]) or "| - | - | - | - |"
@@ -128,7 +122,7 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 
 ## 一生的曲线（每 10% 的平均值）
 
-| 念头 | 余额 | 焦虑 | 愉悦 | 健康 | 睡意 |
+| 念头 | 余额 | 心情（-1…1） | 唤起（0…1） | 健康 | 困意 |
 | --- | --- | --- | --- | --- | --- |
 {rows}
 
@@ -145,10 +139,12 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 
 
 def next_genome_draft(genome: Genome, lessons: list[str], letter: str, regrets: dict) -> Genome:
-    """下一代基因草稿：本能里加上候选教训；性格只在 notes 里提建议，不直接改。"""
+    """下一代基因草稿：直觉里加上它活着时反复确认过的认识；性格只在 notes 里提建议，不直接改。
+    预感默认不继承（gut 留空）：上一代的预感另存在 预感.json，要不要抄进去由 Kris 复盘时决定。"""
     g = copy.deepcopy(genome)
     g.generation = genome.generation + 1
     g.id = f"gen{g.generation}-draft"
+    g.gut = {}
     for lesson in lessons:
         if lesson not in g.instincts:
             g.instincts.append(lesson)
@@ -162,7 +158,8 @@ def next_genome_draft(genome: Genome, lessons: list[str], letter: str, regrets: 
     else:
         advice = "两类后悔差不多，性格可以先不动。"
     g.notes = (f"由框架根据 {genome.id} 的死亡自动生成的草稿，请 Kris 复盘后修改。\n"
-               f"建议：{advice}\n上一代的信：{letter[:300]}")
+               f"建议：{advice}\n上一代的预感存在同一个文件夹的 预感.json；想让下一代继承一部分，就把里面的内容抄进 gut。\n"
+               f"上一代的信：{letter[:300]}")
     return g
 
 

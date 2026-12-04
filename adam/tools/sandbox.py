@@ -1,6 +1,7 @@
 """沙盒世界：v0.1 的小世界变成一个工具，用来不花真钱地试跑整条命。
 
 只在 world.mode = sandbox 时装进工具箱。小世界里的"能量"报酬按 1 能量 = 0.01 美元折算进钱包。
+世界按小时走：这里把这一刻的时间换算成世界的第几个小时。
 """
 
 from __future__ import annotations
@@ -25,7 +26,9 @@ def _usd(text: str) -> str:
 def _brief(o: Opportunity) -> str:
     reward = o.payload.get("reward")
     extra = ""
-    if o.niche == "business" and reward:
+    if o.payload.get("patient"):
+        extra = f"（现在交的话付 ${reward * SANDBOX_USD_PER_ENERGY:.2f}）"
+    elif o.niche == "business" and reward:
         extra = f"（满意的话付 ${reward * SANDBOX_USD_PER_ENERGY:.2f}）"
     elif o.niche == "academic" and reward:
         extra = f"（猜对 f({o.payload['target']}) 可得 ${reward * SANDBOX_USD_PER_ENERGY:.2f}）"
@@ -33,7 +36,7 @@ def _brief(o: Opportunity) -> str:
 
 
 class SandboxTool(Tool):
-    spec = ToolSpec("sandbox", "在附近的小市场里看看有什么活，或者去做其中一件。看过的活在之后一段时间里都还在，做过的不能再做。",
+    spec = ToolSpec("sandbox", "在附近的小市场里看看有什么活，或者去做其中一件。市场按小时出活；看过的活在之后几个小时里都还在，做过的不能再做。",
                     {"op": "look（看看有什么）/ do（去做）", "id": "要做的那件事的编号", "content": "交付的内容、探测或答案、作品正文"},
                     outward=False)
 
@@ -42,12 +45,13 @@ class SandboxTool(Tool):
 
     def run(self, args, ctx):
         op = str(args.get("op") or "")
+        slot = self.world.slot(ctx.now)
         if op == "look":
-            text = "\n".join(_brief(o) for o in self.world.opportunities(ctx.tick))
+            text = "\n".join(_brief(o) for o in self.world.opportunities(slot)) or "这会儿市场上没有活。"
             return ToolResult(True, sanitize_external(text)[0], external=True, activity="sandbox:look")
         if op != "do":
             return ToolResult(False, "只能 look 或 do。", events=["failure"])
-        opp = self.world.find(str(args.get("id") or ""), ctx.tick)
+        opp = self.world.find(str(args.get("id") or ""), slot)
         if opp is None:
             return ToolResult(False, "这件事已经不在了。", events=["failure"], activity="sandbox:none")
         content = str(args.get("content") or "")[:4000]
@@ -57,15 +61,18 @@ class SandboxTool(Tool):
                               activity=f"sandbox:{opp.niche}", outward_text=f"{opp.title}\n{content}"[:500],
                               reason=verdict.reason)
         judge = ctx.world_judge or (lambda kind, prompt, c: {})
-        out = self.world.act(opp.id, content, ctx.tick, judge)
+        out = self.world.act(opp.id, content, slot, judge)
+        activity = "sandbox:patient" if opp.payload.get("patient") else f"sandbox:{opp.niche}"
         return ToolResult(out.success, _usd(out.observation), external=True,
                           earned_usd=max(0.0, out.energy) * SANDBOX_USD_PER_ENERGY, events=list(out.events),
-                          verdict=verdict.status, activity=f"sandbox:{opp.niche}", reason=verdict.reason,
+                          verdict=verdict.status, activity=activity, reason=verdict.reason, tag=out.tag,
                           outward_text=f"{opp.title}\n{content}"[:500] if verdict.status == "gray" else "")
 
-    def passive(self, tick: int) -> list[ToolResult]:
+    def passive(self, now: float) -> list[ToolResult]:
+        """这一个小时里有没有作品被买走。"""
         return [ToolResult(True, _usd(o.observation), earned_usd=o.energy * SANDBOX_USD_PER_ENERGY,
-                           events=list(o.events), activity="sandbox:creative") for o in self.world.passive(tick)]
+                           events=list(o.events), activity="sandbox:creative")
+                for o in self.world.passive(self.world.slot(now))]
 
     def state(self) -> dict:
         return self.world.to_dict()

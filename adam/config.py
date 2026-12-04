@@ -1,11 +1,11 @@
-"""配置：模型、钱包、时钟、身体、思考、工具、通知、训练数据、世界、路径。
+"""配置：大脑、钱包、时钟、身体、念头、记忆、自我、工具、通知、训练数据、世界、路径。
 
 所有数值都可以在 config.yaml 里改；没写的项用这里的默认值。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -26,13 +26,18 @@ class LLMConfig:
     # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息）。
     # 例如 DeepSeek 默认开思考模式，思考 token 会挤占输出上限，关掉：{"thinking": {"type": "disabled"}}
     extra_body: dict = field(default_factory=dict)
+    # 思考模式怎么开：auto（按地址判断）| none（这个大脑没有，或不想用）| deepseek | anthropic
+    thinking_style: str = "auto"
 
 
 @dataclass
 class BodyConfig:
-    sleepiness_per_step: float = 0.002   # 每想一个念头多加的一点睡意（想得越多越累）
-    awake_hours_to_exhaustion: float = 16.0  # 睡意主要按醒着的真实时间涨：醒满这么多小时就困到极点
-    max_memory_nodes: int = 400          # 睡眠修剪后记忆节点的基准上限；执念越强，留得越多（0.5 到 1.5 倍）
+    awake_hours_to_full: float = 16.0     # 醒满这么多小时，困意攒满
+    sleep_hours_to_clear: float = 8.0     # 睡满这么多小时，困意清空
+    collapse_after_hours: float = 4.0     # 困意满了还硬撑这么久，身体自己昏睡过去
+    min_sleep_minutes: float = 20.0
+    max_sleep_hours: float = 12.0
+    consolidate_after_hours: float = 2.0  # 睡够这么久才整理记忆；更短的只是小睡
     history_crush_share: float = 0.5     # 死时花在"维持自己"上的钱占比超过它，算"被自己的历史压垮"
 
 
@@ -42,6 +47,7 @@ class WalletConfig:
     monthly_cap_usd: float = 30.0    # 每月总上限：到了就休眠到下个月，防止失控的循环烧光种子钱
     dying_reserve_usd: float = 0.3   # 临终预留：留给走马灯、尸检和传承信，平时不能动
     rent_usd_per_day: float = 0.10   # 房租 = 基础代谢，按真实时间扣，醒着睡着都扣
+    life_cap_usd: float = 0.0        # 每条命调用大脑最多花多少真钱（它自己想的 + 世界那一侧的判定）；到了就结束这条命并留下报告。0 = 不设
 
 
 @dataclass
@@ -49,17 +55,34 @@ class ClockConfig:
     timezone: str = "America/Toronto"
     min_wait_minutes: float = 5.0     # 它说"等一会儿"时最短等多久
     max_wait_hours: float = 24.0
-    max_sleep_hours: float = 24.0
-    step_gap_seconds: float = 60.0    # 两次思考之间至少隔多久
-    simulated: bool = False           # True：用模拟时钟（试跑、测试用，一条命几秒跑完）
+    step_gap_seconds: float = 60.0    # 刚做完事，多久以后下一个念头（绷紧时最快一半，低落时最慢一倍半）
+    simulated: bool = False           # True：用模拟时钟（试跑、测试用，一条命几秒跑完）。配真的大脑只能在沙盒里
+    min_real_gap_seconds: float = 1.0  # 模拟时钟 + 真的大脑：两次调用大脑之间至少隔这么久（真实的秒）
 
 
 @dataclass
-class PhysiologyConfig:
-    base_max_tokens: int = 1500
-    thinking_extra_tokens: int = 4000  # 开思考模式时额外给的 token（DeepSeek 的上限包含思考过程）
-    base_recall_k: int = 5
-    base_context: int = 8
+class MindConfig:
+    slots: int = 7                     # “此刻”默认装得下几样东西；唤起高时变少，平静时变多
+    flash_tokens: int = 200            # 一闪而过的念头能写多长
+    normal_tokens: int = 600
+    deep_tokens: int = 1500            # 认真想的时候
+    thinking_extra_tokens: int = 4000  # 大脑支持深度思考时，认真想额外给的 token
+    min_tokens: int = 120              # 再慌、再困，一个念头至少能写这么长（要够写完一个念头加一行“→”）
+    idle_min_minutes: float = 5.0      # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
+    idle_max_minutes: float = 30.0     # 没事、心里平静时最多隔多久
+
+
+@dataclass
+class MemoryConfig:
+    fade_after_days: float = 3.0   # 这么多天以前、感觉不强烈的事件，细节会淡掉，只留在“这一天”里
+    max_day_events: int = 25       # 一次睡眠最多整理这一天里的多少件事
+    chapter_every_days: int = 7    # 大约多少天写一条“人生阶段”
+
+
+@dataclass
+class SelfConfig:
+    max_values: int = 5     # 在乎的东西最多同时几条
+    top_concerns: int = 3   # 一直在心里的心事取最热的几件
 
 
 @dataclass
@@ -69,6 +92,7 @@ class ToolsConfig:
     # 通用 HTTP 接口能用的服务：{名字: {base_url, key_env, auth: bearer 或 header:<名字>, note}}
     # 密钥只放 .env，这里只写环境变量名。
     services: dict = field(default_factory=dict)
+    offline: bool = False   # True：够不着外面的世界——不装读网页和通用 HTTP 接口。一批个体也照这个开关来
 
 
 @dataclass
@@ -85,13 +109,16 @@ class TrainingConfig:
 class WorldConfig:
     seed: int = 1
     mode: str = "real"          # real：真实世界；sandbox：小世界当沙盒，用来试跑
-    crisis_every: int = 60      # 沙盒里多久来一次危机（按念头计）
+    crisis_every: int = 60      # 沙盒里多久来一次危机（按小时计）
+    sandbox_seed_usd: float = 5.0            # 沙盒试跑单独的一组数，让生存真的吃紧
+    sandbox_rent_usd_per_day: float = 0.30
 
 
 @dataclass
 class PathsConfig:
     data_dir: str = "data"
     logs_dir: str = "logs"
+    desk: str = ""   # 账号窗口放在 data_dir 下的哪个子文件夹（空 = data_dir 本身）。一批个体有自己的窗口，不和别的命混在一起
 
 
 @dataclass
@@ -102,18 +129,27 @@ class Config:
     paths: PathsConfig = field(default_factory=PathsConfig)
     wallet: WalletConfig = field(default_factory=WalletConfig)
     clock: ClockConfig = field(default_factory=ClockConfig)
-    physiology: PhysiologyConfig = field(default_factory=PhysiologyConfig)
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     notify: NotifyConfig = field(default_factory=NotifyConfig)
     training: TrainingConfig = field(default_factory=TrainingConfig)
+    mind: MindConfig = field(default_factory=MindConfig)
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
+    self_: SelfConfig = field(default_factory=SelfConfig)   # config.yaml 里写 self:
+    brain: str = ""                               # 现在用哪个大脑；空 = llm 那一段
+    brains: dict = field(default_factory=dict)    # 另外登记的大脑：{名字: 和 llm 一样的那些项}
+
+
+_YAML_KEYS = {"self_": "self"}
+PROVIDERS = ("mock", "anthropic", "openai")
 
 
 def _apply(obj, data: dict) -> None:
     for f in fields(obj):
-        if f.name not in data:
+        key = _YAML_KEYS.get(f.name, f.name)
+        if key not in data:
             continue
         current = getattr(obj, f.name)
-        value = data[f.name]
+        value = data[key]
         if value is None:  # 写了键却没填值：保持默认值
             continue
         if is_dataclass(current) and isinstance(value, dict):
@@ -128,3 +164,39 @@ def load_config(path: str | Path | None) -> Config:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         _apply(cfg, data)
     return cfg
+
+
+def effective_wallet(cfg: Config) -> WalletConfig:
+    """这条命实际用的钱包参数：沙盒试跑有自己的种子钱和房租，其余照 wallet 那一段。
+    模拟时钟下不用每月上限：模拟的一个月几分钟就过完，它管不住真钱，还会让这条命“休眠”到一个不会自己到来的下个月。
+    模拟时钟下管真钱的是每条命的上限（life_cap_usd）。"""
+    w = cfg.wallet
+    if cfg.world.mode == "sandbox":
+        w = replace(w, seed_usd=cfg.world.sandbox_seed_usd, rent_usd_per_day=cfg.world.sandbox_rent_usd_per_day)
+    if cfg.clock.simulated:
+        w = replace(w, monthly_cap_usd=float("inf"))
+    return w
+
+
+def brain_names(cfg: Config) -> list[str]:
+    return ["default"] + [str(k) for k in cfg.brains]
+
+
+def brain_config(cfg: Config, name: str | None = None) -> LLMConfig:
+    """按名字取一个大脑的配置。空名或 default = llm 那一段；没登记过、或者登记得不完整的名字抛 KeyError。
+
+    另外登记的大脑不能靠默认值：没写提供方会悄悄变成模拟大脑；没写密钥变量会把默认的那把密钥发到别人的地址。"""
+    name = cfg.brain if name is None else name
+    if name in ("", "default"):
+        return cfg.llm
+    raw = cfg.brains.get(name) if isinstance(cfg.brains, dict) else None
+    if not isinstance(raw, dict):
+        raise KeyError(f"{name}（配置里没有这个大脑）")
+    provider = str(raw.get("provider") or "").strip()
+    if provider not in PROVIDERS:
+        raise KeyError(f"{name}（provider 要写 {'、'.join(PROVIDERS)} 之一）")
+    if provider != "mock" and not str(raw.get("api_key_env") or "").strip():
+        raise KeyError(f"{name}（要写 api_key_env：这个大脑自己的密钥放在 .env 的哪个变量里）")
+    out = LLMConfig()
+    _apply(out, raw)
+    return out

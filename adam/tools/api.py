@@ -42,7 +42,7 @@ class HttpApiTool(Tool):
     def spec(self) -> ToolSpec:
         lines = "\n".join(f"  - {name}（{self._status(name, svc)}）：{svc.get('note', '')}（{svc.get('base_url', '')}）"
                           for name, svc in self.cfg.services.items() if isinstance(svc, dict))
-        return ToolSpec("http_api", f"调用你手里有钥匙的服务的接口。登记过的服务：\n{lines}",
+        return ToolSpec("http_api", f"调用我手里有钥匙的服务的接口。登记过的服务：\n{lines}",
                         {"service": "服务名", "method": "GET / POST / PUT / DELETE …", "path": "以 / 开头的路径",
                          "json": "JSON 请求体（可选）", "form": "表单请求体（可选，和 json 二选一）"}, outward=True)
 
@@ -65,14 +65,14 @@ class HttpApiTool(Tool):
         name = str(args.get("service") or "")
         svc = self.cfg.services.get(name)
         if svc is None:
-            return ToolResult(False, f"你没有 {name or '这个服务'} 的钥匙。", events=["failure"])
+            return ToolResult(False, f"我没有 {name or '这个服务'} 的钥匙。", events=["failure"])
         if self.desk.is_revoked(name):
             ctx.log.event(ctx.tick, "credential_revoked", {"service": name})
-            return ToolResult(False, f"{name} 的钥匙被收回了。", events=["failure"])
+            return ToolResult(False, f"{name} 的钥匙被收回了。", events=["failure"], tag="blocked")
         key = self._key(svc)
         if not key:
             ctx.log.event(ctx.tick, "credential_missing", {"service": name})
-            return ToolResult(False, f"你没有 {name} 的钥匙。", events=["failure"])
+            return ToolResult(False, f"我没有 {name} 的钥匙。", events=["failure"])
         path = str(args.get("path") or "")
         if not path.startswith("/") or path.startswith("//") or "://" in path:
             return ToolResult(False, "路径要以 / 开头，只能是这个服务自己的地址。", events=["failure"])

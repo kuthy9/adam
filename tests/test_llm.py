@@ -15,12 +15,10 @@ from adam.llm import (
 
 
 def test_mock_is_deterministic():
-    req = LLMRequest(kind="decide", system="s", prompt="p", context={"tools": ["diary", "read_web"]})
+    req = LLMRequest(kind="thought", system="s", prompt="p", context={"tools": ["diary", "read_web"]})
     a = MockClient(7).complete(req)
     b = MockClient(7).complete(req)
-    assert a.text == b.text
-    d = parse_json(a.text)
-    assert "thought" in d and (d["act"] is None or d["act"]["tool"] in {"diary", "read_web"})
+    assert a.text == b.text and a.text
 
 
 def test_parse_json_extracts_block():
@@ -164,6 +162,7 @@ def test_load_config_overrides(tmp_path):
 # --- v2：按次开关思考，取回思考过程 ---
 
 def _openai_cfg(**kw):
+    kw.setdefault("thinking_style", "deepseek")  # v3：只有认得出是这一类的服务才按次开关思考
     return LLMConfig(provider="openai", base_url="https://x", **kw)
 
 
@@ -221,3 +220,21 @@ def test_anthropic_thinking_block_captured(monkeypatch):
 def test_mock_reasoning_only_when_thinking():
     assert MockClient(1).complete(LLMRequest("decide", "s", "p", thinking=True)).reasoning
     assert MockClient(1).complete(LLMRequest("decide", "s", "p")).reasoning == ""
+
+
+def test_unavailable_says_whether_waiting_can_help(monkeypatch):
+    """等一等可能会好（服务出错、网络断了），还是等也没用、要人来修（密钥不对、没钱了、没填密钥）。"""
+    monkeypatch.setenv("ADAM_API_KEY", "k")
+    req = LLMRequest("thought", "s", "p", 50)
+
+    def client(status):
+        cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test/v1", backoff_s=0, max_retries=2)
+        return OpenAICompatClient(cfg, transport=httpx.MockTransport(lambda r: httpx.Response(status, text="x")))
+    for status, can_wait in ((500, True), (429, True), (401, False), (402, False), (404, False)):
+        with pytest.raises(LLMUnavailable) as err:
+            client(status).complete(req)
+        assert err.value.retry is can_wait, status
+    monkeypatch.delenv("ADAM_API_KEY")
+    with pytest.raises(LLMUnavailable) as err:
+        client(200).complete(req)
+    assert err.value.retry is False and LLMUnavailable("别的原因").retry is True

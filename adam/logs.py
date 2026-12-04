@@ -45,7 +45,8 @@ class EventLog:
         if not path.exists():
             return []
         out = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        # 别的进程可能正写到一半（甚至断在一个字中间）：读不成的那一行跳过，不让整个文件读不出来
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 out.append(json.loads(line))
             except json.JSONDecodeError:

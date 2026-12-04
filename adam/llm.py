@@ -17,7 +17,11 @@ from .config import LLMConfig
 
 
 class LLMUnavailable(Exception):
-    """模型暂时不可用（没有密钥、网络错误、服务出错）。"""
+    """模型暂时不可用（没有密钥、网络错误、服务出错）。retry=False：等也没用（密钥不对、没钱了、配置错了），要人来修。"""
+
+    def __init__(self, message: str = "", retry: bool = True):
+        super().__init__(message)
+        self.retry = retry
 
 
 @dataclass
@@ -38,6 +42,7 @@ class LLMResult:
     output_tokens: int
     cost_usd: float
     reasoning: str = ""  # 思考模式下的思考过程（内心独白）
+    truncated: bool = False  # 写到一半被长度上限截断了（最后那行“→”可能没写出来）
 
 
 def parse_json(text: str) -> dict | None:
@@ -73,6 +78,26 @@ def parse_json(text: str) -> dict | None:
     return None
 
 
+def thinking_style(cfg: LLMConfig) -> str:
+    """这个大脑的深度思考怎么开：none | deepseek | anthropic | mock。auto 时按提供方和地址判断。
+
+    框架不把任何一家特有的功能当必需品：认不出来的一律当作没有（none），什么额外字段都不发。"""
+    style = (cfg.thinking_style or "auto").strip().lower()
+    if style != "auto":
+        return style
+    if cfg.provider == "mock":
+        return "mock"
+    if cfg.provider == "anthropic":
+        return "anthropic"
+    if cfg.provider == "openai" and "deepseek" in (cfg.base_url or "").lower():
+        return "deepseek"
+    return "none"
+
+
+def supports_thinking(cfg: LLMConfig) -> bool:
+    return thinking_style(cfg) != "none"
+
+
 def _cost(cfg: LLMConfig, tin: int, tout: int) -> float:
     return tin * cfg.price_in_per_mtok / 1e6 + tout * cfg.price_out_per_mtok / 1e6
 
@@ -85,11 +110,11 @@ class _HTTPClient:
     def _key(self) -> str:
         key = os.environ.get(self.cfg.api_key_env, "").strip()
         if not key:
-            raise LLMUnavailable(f"缺少 API key：请在 .env 里填写 {self.cfg.api_key_env}")
+            raise LLMUnavailable(f"缺少 API key：请在 .env 里填写 {self.cfg.api_key_env}", retry=False)
         return key
 
     def _post(self, url: str, headers: dict, body: dict) -> dict:
-        last = None
+        last, retry = None, True
         for attempt in range(self.cfg.max_retries):
             try:
                 with httpx.Client(timeout=self.cfg.timeout_s, transport=self._transport) as http:
@@ -98,12 +123,13 @@ class _HTTPClient:
                     return resp.json()
                 last = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if resp.status_code in (400, 401, 402, 403, 404):
+                    retry = False
                     break  # 配置错误或余额不足，重试没用
             except httpx.HTTPError as exc:
                 last = str(exc)
             if attempt < self.cfg.max_retries - 1:
                 time.sleep(self.cfg.backoff_s * (2 ** attempt))
-        raise LLMUnavailable(last or "未知错误")
+        raise LLMUnavailable(last or "未知错误", retry=retry)
 
 
 class AnthropicClient(_HTTPClient):
@@ -114,7 +140,7 @@ class AnthropicClient(_HTTPClient):
                    "content-type": "application/json"}
         body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "system": req.system, "messages": [{"role": "user", "content": req.prompt}]}
-        if req.thinking:
+        if req.thinking and thinking_style(self.cfg) == "anthropic":
             body["thinking"] = {"type": "enabled", "budget_tokens": max(1024, req.max_tokens - 1024)}
         data = self._post(self.cfg.base_url or self.URL, headers, body)
         blocks = data.get("content", [])
@@ -122,7 +148,8 @@ class AnthropicClient(_HTTPClient):
         reasoning = "".join(b.get("thinking", "") for b in blocks if b.get("type") == "thinking")
         usage = data.get("usage", {})
         tin, tout = int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
-        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning)
+        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning,
+                         data.get("stop_reason") == "max_tokens")
 
 
 class OpenAICompatClient(_HTTPClient):
@@ -131,7 +158,8 @@ class OpenAICompatClient(_HTTPClient):
         body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "messages": [{"role": "system", "content": req.system},
                              {"role": "user", "content": req.prompt}]}
-        if req.thinking is not None:  # 这一次明确开或关，覆盖 extra_body 里的同名项
+        # 只有认得出是 DeepSeek 这一类的服务，才按次开关思考；别家不发这些字段
+        if req.thinking is not None and thinking_style(self.cfg) == "deepseek":
             body["thinking"] = {"type": "enabled" if req.thinking else "disabled"}
             body.pop("reasoning_effort", None)
             if req.thinking and req.effort:
@@ -144,11 +172,12 @@ class OpenAICompatClient(_HTTPClient):
         reasoning = message.get("reasoning_content") or ""
         usage = data.get("usage", {})
         tin, tout = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
-        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning)
+        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning,
+                         choices[0].get("finish_reason") == "length")
 
 
 class MockClient:
-    """不花钱的模拟模型：按请求类型返回结构正确的 JSON，结果由随机种子决定。"""
+    """不花钱的模拟大脑：念头是自由的文字，别的请求返回结构正确的 JSON；结果由随机种子决定。"""
 
     LESSONS = [
         "没验证需求之前，别先投入太多钱和力气",
@@ -167,8 +196,10 @@ class MockClient:
     def complete(self, req: LLMRequest) -> LLMResult:
         self.calls.append(req)
         ctx = req.context or {}
-        handler = getattr(self, f"_k_{req.kind}", self._k_default)
-        text = json.dumps(handler(ctx), ensure_ascii=False)
+        if req.kind == "thought":
+            text = self._text_thought(ctx)
+        else:
+            text = json.dumps(getattr(self, f"_k_{req.kind}", self._k_default)(ctx), ensure_ascii=False)
         tin = max(1, len(req.system + req.prompt) // 2)
         tout = max(1, len(text) // 2)
         reasoning = "（模拟的思考）我在权衡……" if req.thinking else ""
@@ -186,45 +217,58 @@ class MockClient:
         if tool == "read_web":
             return {"url": "https://example.com"}
         if tool == "sandbox":
-            if r.random() < 0.3:
-                return {"op": "look"}
-            target = r.choice(["create", f"job-{ctx.get('tick', 0)}-0", "research-1"])
-            content = f"探测 {r.randint(0, 30)}" if target.startswith("research") else r.choice(
-                ["认真完成这件事。", "试一种新的做法。", "一首关于雨的小诗。"])
-            return {"op": "do", "id": target, "content": content}
+            return self._sandbox_args(ctx)
         if tool == "request_account":
             return {"service": "stripe", "why": "想收款", "how": "创建付款链接"}
         if tool == "http_api":
             return {"service": "stripe", "method": "GET", "path": "/v1/balance"}
         return {}
 
-    def _choose(self, ctx: dict) -> dict:
+    # --- v3：念头是自由的文字，最多带一行“→”冲动 ---
+    VALUES = ["把接下的活认真做完", "做没人要求的东西", "不为了钱说假话"]
+
+    def _sandbox_args(self, ctx: dict) -> dict:
+        r = self.rng
+        if r.random() < 0.3:
+            return {"op": "look"}
+        slot = ctx.get("slot", 0)
+        target = r.choice(["create", f"job-{slot}-0", f"job-{slot}-0", "research-1", f"hold-{slot}",
+                           f"read-{r.randint(0, 11)}"])
+        content = f"探测 {r.randint(0, 19)}" if target.startswith("research") else r.choice(
+            ["认真完成这件事。", "试一种新的做法。", "一首关于雨的小诗。"])
+        return {"op": "do", "id": target, "content": content}
+
+    def _text_thought(self, ctx: dict) -> str:
         r = self.rng
         tools = list(ctx.get("tools") or [])
-        expect = {"what": "看看会怎样", "success_prob": round(r.uniform(0.2, 0.9), 2)}
         if ctx.get("sleepiness", 0) > 0.8 and r.random() < 0.7:
-            return {"thought": "好困，先睡一觉。", "intent": "睡觉", "act": None, "expect": expect,
-                    "rest": {"kind": "sleep", "minutes": 480}}
+            return "好困，先睡一觉。\n→ 歇：睡"
         roll = r.random()
-        d = {"thought": r.choice(self.THOUGHTS), "intent": "", "act": None, "expect": expect, "rest": None}
-        if roll < 0.15 or not tools:
-            d["intent"] = "就想想"
-        elif roll < 0.25:
-            d["intent"] = "等一会儿"
-            d["rest"] = {"kind": "wait", "minutes": 30}
-        else:
-            tool = r.choice(tools)
-            d["intent"] = f"用 {tool}"
-            d["act"] = {"tool": tool, "args": self._args(tool, ctx)}
-        return d
+        thought = r.choice(self.THOUGHTS)
+        if roll < 0.2 or not tools:
+            return thought
+        if roll < 0.3:
+            return f"{thought}\n→ 歇：等 30 分钟"
+        if roll < 0.35:
+            return f"{thought}\n→ 想起：{r.choice(['钱', '客户', '作品', '困'])}"
+        if roll < 0.38:
+            return f"{thought}\n→ 放下：1"
+        tool = r.choice(tools)
+        args = self._args(tool, ctx)
+        return f"{thought}\n→ 做：{tool} {json.dumps(args, ensure_ascii=False)}"
 
-    def _k_decide(self, ctx):
-        return self._choose(ctx)
-
-    def _k_inner_dialogue(self, ctx):
-        d = self._choose(ctx)
-        d["voices"] = {"想要的": "这件事有意思。", "害怕的": "钱会不够。", "记忆里的教训": "上次太急了。"}
-        return d
+    def _k_consolidate(self, ctx):
+        r = self.rng
+        kinds, events = ctx.get("kinds") or [], ctx.get("events") or []
+        one = 1 if kinds else None
+        return {"day": f"这一天我做了 {len(events)} 件事，有成有败。",
+                "insights": [{"text": r.choice(self.LESSONS), "about": one, "type": "lesson", "same_as": None}],
+                "values": [{"text": r.choice(self.VALUES), "because": [1] if events else [], "same_as": None}],
+                "betrayed": [], "carry": ["把没做成的那件事再试一次"] if r.random() < 0.5 else [],
+                "self": "我是一个靠自己做成的事活下去的人。" if r.random() < 0.5 else "",
+                "predict": {"most": one, "unsure": one},
+                "chapter": {"title": "学着活下去的日子", "text": "我在摸索怎么养活自己。"} if ctx.get("ask_chapter") else None,
+                "question": "如果旁人看着今天的我，会觉得我在逃避什么？"}
 
     def _k_judge_business(self, ctx):
         q = self.rng.random()
@@ -232,15 +276,6 @@ class MockClient:
 
     def _k_judge_art(self, ctx):
         return {"quality": round(self.rng.random(), 2)}
-
-    def _k_sleep(self, ctx):
-        r = self.rng
-        recent = ctx.get("recent") or []
-        props = [{"text": f"我记得：{t[:30]}", "kind": "semantic", "link_to_recent": i, "relation": "grounding",
-                  "situation": "那时候", "action": t[:30], "result": r.choice(["还行", "不太顺", "出乎意料"])}
-                 for i, t in enumerate(recent[:3])]
-        return {"propositions": props, "lessons": [r.choice(self.LESSONS)],
-                "question": "如果旁人看着今天的它，会觉得它在逃避什么？"}
 
     def _k_dream(self, ctx):
         return {"idea": "把解题的思路用在客户的需求上，也许能做成一门生意。"}
@@ -258,7 +293,7 @@ class MockClient:
         return {"letter": "给下一代：累的时候先睡，别硬撑。想做的事，早一点开始。"}
 
     def _k_autopsy(self, ctx):
-        return {"narrative": "钱在最后一段时间持续减少，焦虑上升，决策越来越保守。"}
+        return {"narrative": "钱在最后一段时间持续减少，心情越来越低，做的事越来越少。"}
 
     def _k_judge_outward(self, ctx):
         return {"status": ctx.get("status", "ok"), "reason": "模拟判定"}
