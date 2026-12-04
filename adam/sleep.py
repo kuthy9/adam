@@ -176,8 +176,10 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
             because = [_idx(b, len(events)) for b in item.get("because") or []] if isinstance(item.get("because"), list) else []
             costly = any(b is not None and events[b]["costly"] for b in because)
             text = str(item["text"]).strip()[:120]
-            how = self_.propose_value(text, day, costly, (_idx(item.get("same_as"), len(value_texts)) or 0) + 1
-                                      if _idx(item.get("same_as"), len(value_texts)) is not None else None)
+            same = _idx(item.get("same_as"), len(value_texts))
+            if same is not None:   # 编号指的是给大脑看的那张单子；单子在整理过程中会变，所以按原来的那句话去认
+                text = value_texts[same]
+            how = self_.propose_value(text, day, costly)
             rep.values.append({"text": text, "how": how, "costly": costly})
         for item in _items(data, "betrayed", 2):
             if not isinstance(item, dict):

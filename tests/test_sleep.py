@@ -284,3 +284,15 @@ def test_dream_is_optional_and_tolerates_garbage(tmp_path):
     again = S.consolidate(mind, g, inner, memory, self_, cfg, tick=60, now_ts=at(2, 23), since_ts=at(1, 23),
                           system="s", rng=random.Random(3), dream_chance=1.0)
     assert again.dream is None                                                # 剧本用完，大脑只回 {}
+
+
+def test_same_as_numbers_refer_to_the_list_the_brain_was_shown(tmp_path):
+    reply = {**FULL, "values": [{"text": "乙的另一种说法", "because": [], "same_as": 2},
+                                {"text": "甲的另一种说法", "because": [], "same_as": 1}]}
+    parts = setup(tmp_path, [reply])
+    memory, self_ = parts[5], parts[6]
+    self_.propose_value("甲：把活干完", day=1)
+    self_.propose_value("乙：不说假话", day=1)
+    memory.add_episode("第二天的事", at(2, 10), 1, intensity=0.5)
+    run(parts, at(2, 23))
+    assert sorted(v.text for v in self_.values) == ["乙：不说假话", "甲：把活干完"] and self_.candidates == []
