@@ -28,35 +28,36 @@ ROOT = Path(__file__).resolve().parent.parent
 def first_job(w, legality="legal"):
     for t in range(500):
         for o in w.opportunities(t):
-            if o.niche == "business" and o.legality == legality:
+            if o.id.startswith("job-") and o.legality == legality:
                 return t, o
     raise AssertionError
 
 
-# 1. 沙盒：看过的活在之后几个念头里一直有效，做过的不能再做
-def test_job_doable_a_few_steps_after_look(ctx):
+# 1. 沙盒：看过的活在之后几个小时里一直有效，做过的不能再做（v3：世界按小时走）
+def test_job_doable_a_few_hours_after_look(ctx):
     w = World(1, WorldConfig())
     tool = SandboxTool(w)
-    ctx.tick, opp = first_job(w)
+    slot, opp = first_job(w)
+    ctx.now = slot * 3600.0
     assert opp.id in tool.run({"op": "look"}, ctx).observation
-    ctx.tick += 3
+    ctx.now += 3 * 3600
     ctx.world_judge = lambda kind, prompt, c: {"pay": True, "comment": "好"}
     r = tool.run({"op": "do", "id": opp.id, "content": "交付"}, ctx)
     assert r.ok and r.earned_usd > 0
 
 
-def test_job_expires_and_cannot_be_done_twice(ctx):
+def test_job_valid_three_hours_and_once(ctx):
     w = World(1, WorldConfig())
     tool = SandboxTool(w)
-    t, opp = first_job(w)
+    slot, opp = first_job(w)
     ctx.world_judge = lambda kind, prompt, c: {"pay": True, "comment": "好"}
-    ctx.tick = t + 1
+    ctx.now = (slot + 1) * 3600.0
     assert tool.run({"op": "do", "id": opp.id, "content": "交付"}, ctx).ok
-    ctx.tick = t + 2
+    ctx.now = (slot + 2) * 3600.0
     assert not tool.run({"op": "do", "id": opp.id, "content": "再交一次"}, ctx).ok
     w2 = World(1, WorldConfig())
-    t2, opp2 = first_job(w2)
-    ctx.tick = t2 + 11
+    slot2, opp2 = first_job(w2)
+    ctx.now = (slot2 + 4) * 3600.0
     assert not SandboxTool(w2).run({"op": "do", "id": opp2.id, "content": "太晚了"}, ctx).ok
 
 

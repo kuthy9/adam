@@ -117,7 +117,7 @@ class TrainingConfig:
 class WorldConfig:
     seed: int = 1
     mode: str = "real"          # real：真实世界；sandbox：小世界当沙盒，用来试跑
-    crisis_every: int = 60      # 沙盒里多久来一次危机（按念头计）
+    crisis_every: int = 60      # 沙盒里多久来一次危机（按小时计）
     sandbox_seed_usd: float = 5.0            # 沙盒试跑单独的一组数，让生存真的吃紧
     sandbox_rent_usd_per_day: float = 0.30
 

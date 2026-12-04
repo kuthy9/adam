@@ -210,17 +210,18 @@ class Life:
             self.memory.add(f"第{t}步，收到消息：{m}", "episode", t, importance=0.7, intensity=0.5)
             self._remember("happenings", m)
         if self.world is not None:
-            crisis = self.world.crisis(t)
+            crisis = self.world.crisis(self.world.slot(self.clock.now()))
             if crisis:
                 self._remember("happenings", crisis)
                 self.log.event(t, "crisis", {"message": crisis})
         if self.sandbox is not None:
-            for res in self.sandbox.passive(t):
+            for res in self.sandbox.passive(self.clock.now()):
                 self.log.event(t, "passive_income", {"usd": res.earned_usd, "observation": res.observation})
                 self._apply(t, res, None, None)
 
         tool_ctx = ToolContext(self.life_id, t, self.data_dir, self.desk, self.log, self.notifier,
-                               guard_judge=self.mind.outward_judge, world_judge=self.mind.judge)
+                               guard_judge=self.mind.outward_judge, world_judge=self.mind.judge,
+                               now=self.clock.now())
         ctx = WakeContext(self.genome, self.state, self.memory, self.interests, self.toolbox, tool_ctx, self.wallet,
                           t, describe_time(self.clock.now(), self.cfg.clock.timezone),
                           list(self.meta["stream"]), list(self.meta["happenings"]), messages,
