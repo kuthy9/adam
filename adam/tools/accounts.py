@@ -77,7 +77,7 @@ class AccountDesk:
                     r["status"] = "granted"
             self._write("requests.json", reqs)
             extra = f"说明：{note}" if note else ""
-            self._tell(ANY, f"你申请的 {service}：开通了。{extra}".rstrip())
+            self._tell(ANY, f"我申请的 {service}：开通了。{extra}".rstrip())
 
     def deny(self, request_id: str, reason: str) -> None:
         with locked(self.lock):
@@ -86,7 +86,7 @@ class AccountDesk:
                 if r["id"] == request_id and r["status"] == "pending":
                     r["status"] = "denied"
                     r["reason"] = reason
-                    self._tell(ANY, f"你申请的 {r['service']} 没有开通：{reason}")
+                    self._tell(ANY, f"我申请的 {r['service']} 没有开通：{reason}")
             self._write("requests.json", reqs)
 
     def revoke(self, service: str) -> None:
@@ -100,7 +100,7 @@ class AccountDesk:
 
 class RequestAccountTool(Tool):
     spec = ToolSpec("request_account",
-                    "向照看你的人申请一个账号或一把钥匙（例如收款、发邮件、放网站的服务）。账号要由人来开，"
+                    "向照看我的人申请一个账号或一把钥匙（例如收款、发邮件、放网站的服务）。账号要由人来开，"
                     "说清楚要什么、为什么、打算怎么用。",
                     {"service": "服务名", "why": "为什么需要", "how": "打算怎么用"}, outward=True)
 
@@ -110,7 +110,7 @@ class RequestAccountTool(Tool):
     def run(self, args, ctx):
         service = str(args.get("service") or "").strip()[:60]
         if not service:
-            return ToolResult(False, "你没说要哪个服务。")
+            return ToolResult(False, "我没说要哪个服务。")
         why = str(args.get("why") or "")[:500]
         how = str(args.get("how") or "")[:500]
         rid = self.desk.request(ctx.life_id, service, why, how)

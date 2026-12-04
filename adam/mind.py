@@ -152,3 +152,100 @@ class Mind:
                 d.rest = {"kind": rest["kind"], "minutes": 0.0}
         d.voices = data.get("voices") if isinstance(data.get("voices"), dict) else None
         return d
+
+
+# ---------------------------------------------------------------- v3
+# 念头的形式：一段自由的文字；想动的时候，最后加一行“→”开头的冲动，一刻最多一个。
+# 没有“→”就只是一个念头；格式不对的按念头处理，记一笔（fallback）。
+
+import re
+
+from .config import MindConfig
+
+_IMPULSE = re.compile(r"^\s*(?:[-*•]\s*)?\**\s*(?:→|->|➜|=>|⇒)\s*(做|想起|放下|歇)\s*[:：]\s*(.*?)\**\s*$")
+_TOOL = re.compile(r"^([A-Za-z_]\w*)\s*(.*)$", re.S)
+_WAIT = re.compile(r"(\d+(?:\.\d+)?)\s*(分钟|分|小时|个小时|h|min)?")
+
+
+@dataclass
+class Thought:
+    text: str = ""
+    act: str | None = None       # None（只是想想）| do | recall | drop | wait | sleep
+    tool: str | None = None
+    args: dict = field(default_factory=dict)
+    cue: str = ""
+    minutes: float = 0.0
+    raw: str = ""
+    fallback: bool = False       # 格式不对，或者想用一个它没有的能力：这一刻只是想了想
+    extra: bool = False          # 写了不止一行冲动：只认第一行
+
+
+def parse_thought(raw: str, specs: list) -> Thought:
+    raw = (raw or "").strip()
+    if not raw:
+        return Thought(raw=raw, fallback=True)
+    lines = raw.splitlines()
+    hits = [(i, m) for i, m in ((i, _IMPULSE.match(line)) for i, line in enumerate(lines)) if m]
+    if not hits:
+        return Thought(text=raw[:4000], raw=raw)
+    first, m = hits[0]
+    skip = {i for i, _ in hits}
+    before = [line for i, line in enumerate(lines) if i < first]
+    after = [line for i, line in enumerate(lines) if i > first and i not in skip]
+    verb, rest = m.group(1), m.group(2).strip()
+    t = Thought(raw=raw, extra=len(hits) > 1)
+    wrapped = False
+    if verb == "做":
+        tm = _TOOL.match(rest)
+        spec = next((s for s in specs if tm and s.name == tm.group(1)), None)
+        if spec is None:
+            t.fallback = True
+        else:
+            arg_text = tm.group(2).strip()
+            args = None
+            if "{" in arg_text:
+                args = parse_json(arg_text)
+                if args is None and after:   # JSON 写到了下一行
+                    args = parse_json("\n".join([arg_text] + after))
+                    wrapped = args is not None
+            elif not arg_text:
+                args = {}
+            elif len(spec.args) == 1:        # 只有一个参数的能力，可以直接写内容
+                args = {next(iter(spec.args)): arg_text}
+            if isinstance(args, dict):
+                t.act, t.tool, t.args = "do", spec.name, args
+            else:
+                t.fallback = True
+    elif verb in ("想起", "放下"):
+        if rest:
+            t.act, t.cue = ("recall" if verb == "想起" else "drop"), rest[:200]
+        else:
+            t.fallback = True
+    else:  # 歇
+        if rest.startswith("睡"):
+            t.act = "sleep"
+        else:
+            w = _WAIT.search(rest) if rest.startswith("等") else None
+            if w:
+                unit = w.group(2) or "分钟"
+                t.act, t.minutes = "wait", float(w.group(1)) * (60.0 if unit in ("小时", "个小时", "h") else 1.0)
+            else:
+                t.fallback = True
+    t.text = "\n".join(before + ([] if wrapped else after)).strip()[:4000]
+    return t
+
+
+def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamiliar: bool, quiet: bool) -> str:
+    """想多深：一闪、平常、认真。由唤起、利害和陌生程度决定。"""
+    if has_message or arousal >= 0.7 or survival_gap >= 0.7 or unfamiliar:
+        return "deep"
+    if quiet and arousal < 0.4:
+        return "flash"
+    return "normal"
+
+
+def tokens_for(depth: str, cfg: MindConfig, sleepiness: float, health: float) -> int:
+    """这一刻能写多长：困了、身体差，想得短。"""
+    base = {"flash": cfg.flash_tokens, "deep": cfg.deep_tokens}.get(depth, cfg.normal_tokens)
+    fatigue = clamp((sleepiness - 0.5) / 0.5)
+    return max(80, round(base * (1 - 0.5 * fatigue) * (0.6 + 0.4 * clamp(health))))

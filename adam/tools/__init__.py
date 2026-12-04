@@ -81,7 +81,7 @@ class Toolbox:
     def run(self, name: str, args: dict, ctx: ToolContext) -> ToolResult:
         tool = self._tools.get(name)
         if tool is None or not tool.available():
-            return ToolResult(False, f"你的身体做不到这件事：没有叫「{name}」的能力。", events=["failure"],
+            return ToolResult(False, f"我的身体做不到这件事：没有叫「{name}」的能力。", events=["failure"],
                               activity=str(name))
         args = args if isinstance(args, dict) else {}
         verdict = Verdict("ok")
