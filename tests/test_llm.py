@@ -164,6 +164,7 @@ def test_load_config_overrides(tmp_path):
 # --- v2：按次开关思考，取回思考过程 ---
 
 def _openai_cfg(**kw):
+    kw.setdefault("thinking_style", "deepseek")  # v3：只有认得出是这一类的服务才按次开关思考
     return LLMConfig(provider="openai", base_url="https://x", **kw)
 
 

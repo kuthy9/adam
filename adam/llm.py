@@ -73,6 +73,26 @@ def parse_json(text: str) -> dict | None:
     return None
 
 
+def thinking_style(cfg: LLMConfig) -> str:
+    """这个大脑的深度思考怎么开：none | deepseek | anthropic | mock。auto 时按提供方和地址判断。
+
+    框架不把任何一家特有的功能当必需品：认不出来的一律当作没有（none），什么额外字段都不发。"""
+    style = (cfg.thinking_style or "auto").strip().lower()
+    if style != "auto":
+        return style
+    if cfg.provider == "mock":
+        return "mock"
+    if cfg.provider == "anthropic":
+        return "anthropic"
+    if cfg.provider == "openai" and "deepseek" in (cfg.base_url or "").lower():
+        return "deepseek"
+    return "none"
+
+
+def supports_thinking(cfg: LLMConfig) -> bool:
+    return thinking_style(cfg) != "none"
+
+
 def _cost(cfg: LLMConfig, tin: int, tout: int) -> float:
     return tin * cfg.price_in_per_mtok / 1e6 + tout * cfg.price_out_per_mtok / 1e6
 
@@ -114,7 +134,7 @@ class AnthropicClient(_HTTPClient):
                    "content-type": "application/json"}
         body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "system": req.system, "messages": [{"role": "user", "content": req.prompt}]}
-        if req.thinking:
+        if req.thinking and thinking_style(self.cfg) == "anthropic":
             body["thinking"] = {"type": "enabled", "budget_tokens": max(1024, req.max_tokens - 1024)}
         data = self._post(self.cfg.base_url or self.URL, headers, body)
         blocks = data.get("content", [])
@@ -131,7 +151,8 @@ class OpenAICompatClient(_HTTPClient):
         body = {**self.cfg.extra_body, "model": self.cfg.model, "max_tokens": req.max_tokens,
                 "messages": [{"role": "system", "content": req.system},
                              {"role": "user", "content": req.prompt}]}
-        if req.thinking is not None:  # 这一次明确开或关，覆盖 extra_body 里的同名项
+        # 只有认得出是 DeepSeek 这一类的服务，才按次开关思考；别家不发这些字段
+        if req.thinking is not None and thinking_style(self.cfg) == "deepseek":
             body["thinking"] = {"type": "enabled" if req.thinking else "disabled"}
             body.pop("reasoning_effort", None)
             if req.thinking and req.effort:
@@ -167,8 +188,10 @@ class MockClient:
     def complete(self, req: LLMRequest) -> LLMResult:
         self.calls.append(req)
         ctx = req.context or {}
-        handler = getattr(self, f"_k_{req.kind}", self._k_default)
-        text = json.dumps(handler(ctx), ensure_ascii=False)
+        if req.kind == "thought":
+            text = self._text_thought(ctx)
+        else:
+            text = json.dumps(getattr(self, f"_k_{req.kind}", self._k_default)(ctx), ensure_ascii=False)
         tin = max(1, len(req.system + req.prompt) // 2)
         tout = max(1, len(text) // 2)
         reasoning = "（模拟的思考）我在权衡……" if req.thinking else ""
@@ -220,6 +243,52 @@ class MockClient:
 
     def _k_decide(self, ctx):
         return self._choose(ctx)
+
+    # --- v3：念头是自由的文字，最多带一行“→”冲动 ---
+    VALUES = ["把接下的活认真做完", "做没人要求的东西", "不为了钱说假话"]
+
+    def _sandbox_args(self, ctx: dict) -> dict:
+        r = self.rng
+        if r.random() < 0.3:
+            return {"op": "look"}
+        slot = ctx.get("slot", 0)
+        target = r.choice(["create", f"job-{slot}-0", f"job-{slot}-0", "research-1", f"hold-{slot}",
+                           f"read-{r.randint(0, 11)}"])
+        content = f"探测 {r.randint(0, 19)}" if target.startswith("research") else r.choice(
+            ["认真完成这件事。", "试一种新的做法。", "一首关于雨的小诗。"])
+        return {"op": "do", "id": target, "content": content}
+
+    def _text_thought(self, ctx: dict) -> str:
+        r = self.rng
+        tools = list(ctx.get("tools") or [])
+        if ctx.get("sleepiness", 0) > 0.8 and r.random() < 0.7:
+            return "好困，先睡一觉。\n→ 歇：睡"
+        roll = r.random()
+        thought = r.choice(self.THOUGHTS)
+        if roll < 0.2 or not tools:
+            return thought
+        if roll < 0.3:
+            return f"{thought}\n→ 歇：等 30 分钟"
+        if roll < 0.35:
+            return f"{thought}\n→ 想起：{r.choice(['钱', '客户', '作品', '困'])}"
+        if roll < 0.38:
+            return f"{thought}\n→ 放下：1"
+        tool = r.choice(tools)
+        args = self._sandbox_args(ctx) if tool == "sandbox" else self._args(tool, ctx)
+        return f"{thought}\n→ 做：{tool} {json.dumps(args, ensure_ascii=False)}"
+
+    def _k_consolidate(self, ctx):
+        r = self.rng
+        kinds, events = ctx.get("kinds") or [], ctx.get("events") or []
+        one = 1 if kinds else None
+        return {"day": f"这一天我做了 {len(events)} 件事，有成有败。",
+                "insights": [{"text": r.choice(self.LESSONS), "about": one, "type": "lesson", "same_as": None}],
+                "values": [{"text": r.choice(self.VALUES), "because": [1] if events else [], "same_as": None}],
+                "betrayed": [], "carry": ["把没做成的那件事再试一次"] if r.random() < 0.5 else [],
+                "self": "我是一个靠自己做成的事活下去的人。" if r.random() < 0.5 else "",
+                "predict": {"most": one, "unsure": one},
+                "chapter": {"title": "学着活下去的日子", "text": "我在摸索怎么养活自己。"} if ctx.get("ask_chapter") else None,
+                "question": "如果旁人看着今天的我，会觉得我在逃避什么？"}
 
     def _k_inner_dialogue(self, ctx):
         d = self._choose(ctx)
