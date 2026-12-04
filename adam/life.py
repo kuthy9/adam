@@ -87,6 +87,7 @@ class Life:
                  transport=None):
         self.cfg = cfg
         self.genome = genome
+        self.body = S.body_of(genome, cfg.body)   # 这个个体自己的身体：精力决定一天有多长
         self.meta = meta
         self.life_id = meta["life_id"]
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
@@ -139,7 +140,8 @@ class Life:
         except KeyError as exc:
             raise ValueError(f"配置里的 brain: 用不了：{exc.args[0]}。brain: 要写 brains: 里登记完整的名字。") from None
         born = clock.now()
-        sandbox = World(cfg.world.seed, cfg.world, t0=born).to_dict() if cfg.world.mode == "sandbox" else None
+        seed = genome.world_seed if genome.world_seed is not None else cfg.world.seed
+        sandbox = World(seed, cfg.world, t0=born).to_dict() if cfg.world.mode == "sandbox" else None
         meta = {"life_id": life_id, "genome": asdict(genome), "tick": 0, "status": "alive",
                 "inner": Inner.fresh(genome).to_dict(), "gut": Gut.inherit(genome.gut).to_dict() if genome.gut else {},
                 "self": {}, "sandbox": sandbox, "brain": brain, "config_brain": brain, "inbox": [],
@@ -306,8 +308,8 @@ class Life:
             end = min(now, until + IDLE_SLACK_S) if until is not None else now
             awake_h = min(MAX_AWAKE_GAP_H, max(0.0, end - last) / 3600)
         self.meta["last_step_at"] = self.meta["idle_until"] = now
-        S.awake(v, awake_h, self.cfg.body)
-        if S.must_collapse(v, self.cfg.body):   # 身体的极限：撑不住了
+        S.awake(v, awake_h, self.body)
+        if S.must_collapse(v, self.body):   # 身体的极限：撑不住了
             self._sleep(t, forced=True)
             return
         sleepy = S.sleepiness(v.sleep_pressure, self._hour(now))
@@ -476,7 +478,7 @@ class Life:
             self.wallet.earn(res.earned_usd, res.activity)
         if res.spent_usd > 0:
             self.wallet.spend(res.spent_usd, res.activity)
-        survival = N.survival_gap(runway)
+        survival = N.survival_gap(runway, g)
         expected, known = self.gut.expect(kind, g, survival), self.gut.known(kind)
         obs = sanitize_external(res.observation)[0]
         novelty = self.memory.novelty(obs) if obs else 0.0
@@ -499,7 +501,8 @@ class Life:
             u = A.unease(g, sleepy)
             A.apply(a, u)
             uneasy = u.strength
-        surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed), g, t)
+        surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed,
+                                                                 N.weight(g, "independence")), g, t)
         N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty, repeated=recent.count(kind),
                      self_initiated=th is not None and served == "autonomy", blocked=blocked)
         engage = None
@@ -578,7 +581,7 @@ class Life:
 
     def _sleep(self, t: int, forced: bool = False) -> None:
         """什么时候睡由它决定（或者身体撑不住了）；睡多久由身体决定。睡够了才整理这一天。"""
-        now, v, body = self.clock.now(), self.inner.vitals, self.cfg.body
+        now, v, body = self.clock.now(), self.inner.vitals, self.body
         hours = S.plan_sleep(v.sleep_pressure, now, self.tz, body)
         full = hours >= body.consolidate_after_hours
         if forced:
@@ -647,7 +650,7 @@ class Life:
     def _wake(self) -> None:
         info = self.meta.get("sleep") or {}
         hours = float(info.get("hours") or 0.0)
-        S.rested(self.inner.vitals, hours, self.cfg.body)
+        S.rested(self.inner.vitals, hours, self.body)
         now = self.clock.now()
         self.meta["asleep_until"], self.meta["sleep"] = None, None
         self.meta["last_step_at"] = self.meta["idle_until"] = now   # 睡着的时间不算醒着

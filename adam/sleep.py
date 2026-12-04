@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -63,6 +63,13 @@ def circadian(hour: float) -> float:
 
 def sleepiness(pressure: float, hour: float) -> float:
     return clamp(pressure + circadian(hour))
+
+
+def body_of(g: Genome, body: BodyConfig) -> BodyConfig:
+    """这个个体的身体：精力足的醒得久、睡得少（居中时就是配置里的数）。"""
+    s = clamp(g.t("stamina"))
+    return replace(body, awake_hours_to_full=body.awake_hours_to_full * (0.75 + 0.5 * s),
+                   sleep_hours_to_clear=body.sleep_hours_to_clear * (1.25 - 0.5 * s))
 
 
 def awake(v: Vitals, hours: float, cfg: BodyConfig) -> None:

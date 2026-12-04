@@ -92,3 +92,16 @@ def test_old_saves_and_genomes_still_load():
     gen1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
     assert load_genome(gen1).t("impulsive") == 0.5 and "impulsive: 0.5" in gen1.read_text(encoding="utf-8")
     assert MindConfig().min_tokens == 120
+
+
+GEN1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
+
+
+def test_old_genomes_get_middle_values():
+    g = Genome(id="old", traits={"curiosity": 0.9})
+    for name in ("security", "ambition", "independence", "resilience", "stamina"):
+        assert g.t(name) == 0.5
+    assert g.world_seed is None and load_genome(GEN1).world_seed is None
+    text = GEN1.read_text(encoding="utf-8")
+    for name in ("security", "ambition", "independence", "resilience", "stamina"):
+        assert load_genome(GEN1).t(name) == 0.5 and f"{name}: 0.5" in text

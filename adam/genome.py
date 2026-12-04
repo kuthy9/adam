@@ -22,6 +22,12 @@ DEFAULT_TRAITS = {
     "patience": 0.5,      # 耐心：能忍多久没有回报
     "sensitivity": 0.5,   # 情绪敏感度
     "impulsive": 0.5,     # 冲动 ↔ 沉得住气：情绪上来时还想不想得清、顾不顾得上长远
+    # 下面五个取 0.5 时就是框架原来的数；每个个体可以不一样
+    "security": 0.5,      # 求稳：钱还能撑多少天就开始慌（7 … 14 … 21 天）
+    "ambition": 0.5,      # 好胜：“想做成事”的缺口涨多快、失败让它张开多少（0.5 … 1 … 1.5 倍）
+    "independence": 0.5,  # 要自由：“想按自己的意思来”涨多快；被拦下、被钱逼着做事有多难受（0.5 … 1 … 1.5 倍）
+    "resilience": 0.5,    # 韧性：心情回到底色的快慢（0.5 … 1.5 倍）；长期紧张伤身体的程度（1.5 … 0.5 倍）
+    "stamina": 0.5,       # 精力：醒多久攒满困意（12 … 16 … 20 小时）、睡多久清空（10 … 8 … 6 小时）
 }
 
 DEFAULT_AXES = {
@@ -61,6 +67,7 @@ class Genome:
     red_lines: list = field(default_factory=lambda: list(HARD_RULES))
     notes: str = ""
     gut: dict = field(default_factory=dict)  # 从上一代继承来的预感（哪类事成不成），默认不继承
+    world_seed: int | None = None            # 这个个体的沙盒世界（它会遇到什么活、什么运气）；不写就用配置里的
 
     def __post_init__(self) -> None:
         self.traits = {**DEFAULT_TRAITS, **(self.traits or {})}

@@ -227,18 +227,20 @@ def _settle(inner: Inner, g: Genome, hours: float) -> None:
     lived = (1.0 - fade) * HALF_LIFE_H / math.log(2.0)   # 投入（或被磨）在这一段里一边退一边起作用：合起来相当于多少小时
     drag, wind = need_pressure(inner.needs)
     tense = tension(a)
+    tough = clamp(g.t("resilience"))   # 韧性：缓过来的快慢、长期紧张伤身体的程度
     wear = hours * (0.1 * tense - 0.05 * (1.0 - tense))   # 越紧张攒得越快；不紧张时慢慢消退
     if a.absorbed > 0:      # 投入在带劲的事里：紧张消退得更快
         wear -= g.gain("undo") * 0.1 * a.absorbed * lived
     elif a.absorbed < 0:    # 被没劲又不得不做的事磨着：紧张上升，“自主”的缺口变大
         wear += 0.15 * -a.absorbed * lived
-        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0) + 0.15 * -a.absorbed * lived)
+        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0)
+                                        + 0.15 * -a.absorbed * lived * (0.5 + clamp(g.t("independence"))))
     a.strain = clamp(a.strain + wear)
     if a.strain > 0.3:
-        v.health = clamp(v.health - g.gain("stress_health") * 0.01 * hours * a.strain)
+        v.health = clamp(v.health - g.gain("stress_health") * 0.01 * hours * a.strain * (1.5 - tough))
     elif a.valence > 0 and a.strain < 0.1:
         v.health = clamp(v.health + 0.002 * hours)
-    k = 0.35 * (0.5 + g.gain("baseline_return")) * (0.5 + 0.5 * v.health)
+    k = 0.35 * (0.5 + g.gain("baseline_return")) * (0.5 + 0.5 * v.health) * (0.5 + tough)
     rate = 1.0 - math.exp(-hours * k)
     a.valence = clamp(a.valence + (baseline_valence(g) - 0.7 * drag - a.valence) * rate, -1.0, 1.0)
     # 绷紧的劲儿退得比心情快得多：半小时左右退掉一半

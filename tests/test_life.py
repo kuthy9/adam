@@ -932,3 +932,49 @@ def test_the_feeling_shown_and_the_wear_on_the_body_agree(tmp_path):
     d = decisions(life)[0]
     assert d["engage"]["how"] == "grind" and d["engage"]["engagement"] == d["engage"]["liking"]
     assert "这类事做着没劲" in thoughts(client)[1].prompt
+
+
+# --- 个体特征 ---
+
+def test_individual_traits_change_how_a_life_goes(tmp_path):
+    def live(name, **traits):
+        life = Life.birth(Genome(id=name, traits=traits, world_seed=7), sim_cfg(tmp_path / name),
+                          client=Script(["等一等。\n→ 歇：等 600 分钟", "嗯。"]), life_id=name, transport=PAGE)
+        life.wallet.runway_days = lambda: 10.0
+        life.run(max_steps=2)
+        return decisions(life)[1], life
+    tired, _ = live("weak", stamina=0.0)
+    lively, _ = live("strong", stamina=1.0)
+    assert tired["needs"]["rest"] > lively["needs"]["rest"] + 0.2            # 同样醒了十小时
+    calm, _ = live("calm", security=0.0)
+    worried, life = live("worried", security=1.0)
+    assert calm["needs"]["survival"] == 0.0 < worried["needs"]["survival"]   # 同样还能撑十天
+    assert life.world.seed == 7                                              # 这个个体自己的世界
+    again = Life.resume("worried", sim_cfg(tmp_path / "worried"), client=Script(["嗯。"]))
+    assert again.world.seed == 7 and again.genome.world_seed == 7
+
+
+def test_the_freedom_loving_suffer_more_from_working_for_money(tmp_path):
+    day = ["干活。\n→ 做：gig {}", "歇一下。\n→ 歇：等 60 分钟"] * 10
+
+    def pushed(name, independence):
+        life, _ = with_gig(tmp_path, name, day, broke=True, genome=Genome(id=name, traits={"independence": independence}))
+        life.run(max_steps=20)
+        acts = [d for d in decisions(life) if d["act"] == "do"]
+        return acts[-1]["engage"]["liking"], life.inner.needs["autonomy"]
+    easy_liking, easy_gap = pushed("L60", 0.0)
+    hard_liking, hard_gap = pushed("L61", 1.0)
+    assert hard_liking < easy_liking - 0.05        # 同样的活、同样挣到了钱：更看重自由的那个更觉得没劲
+    assert hard_gap > easy_gap + 0.05              # “想按自己的意思来”也憋得更厉害
+
+
+def test_money_means_more_to_the_one_who_worries_sooner(tmp_path):
+    def paid(name, security):
+        life, _ = with_gig(tmp_path, name, ["干活。\n→ 做：gig {}", "嗯。"], usd=1.0,
+                           genome=Genome(id=name, traits={"security": security}))
+        life.wallet.runway_days = lambda: 8.0                  # 两个个体都还能撑八天
+        life.run(max_steps=1)
+        return decisions(life)[0]["appraisal"]
+    worried, calm = paid("L62", 1.0), paid("L63", 0.0)
+    assert worried["strength"] > calm["strength"] + 0.02       # 同一笔钱，对已经开始慌的那个分量更重
+    assert worried["word"] == "松了口气" != calm["word"]        # 一个是缓了一口气，另一个只是挣到了钱
