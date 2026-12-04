@@ -1,0 +1,75 @@
+from adam.genome import Genome
+from adam.intuition import Gut, kind_name, kind_of
+
+G = Genome(id="g")
+K = "sandbox:business"
+
+
+def feed(gut, outcomes, g=G):
+    for i, ok in enumerate(outcomes):
+        gut.observe(K, ok, 0.04 if ok else 0.0, 0.2 if ok else -0.2, g, i)
+    return gut
+
+
+def test_three_failures_drop_expectation_and_feeling():
+    gut = Gut()
+    assert gut.feeling(K, G) is None and 0.4 < gut.expect(K, G) < 0.6
+    feed(gut, [False, False, False])
+    assert gut.expect(K, G) < 0.2 and "落空" in gut.feeling(K, G)
+    assert not any(ch.isdigit() for ch in gut.feeling(K, G))
+
+
+def test_successes_feel_sure():
+    gut = feed(Gut(), [True, True, True, True])
+    assert gut.expect(K, G) > 0.8 and gut.feeling(K, G) and "落空" not in gut.feeling(K, G)
+
+
+def test_recent_weighs_more():
+    a = feed(Gut(), [True] * 5 + [False] * 2)
+    b = feed(Gut(), [False] * 2 + [True] * 5)
+    assert a.expect(K, G) < b.expect(K, G)
+
+
+def test_surprise_speeds_learning():
+    sure = feed(Gut(), [True] * 6)
+    mixed = feed(Gut(), [True, False, True, False, True, False])
+    e1, e2 = sure.expect(K, G), mixed.expect(K, G)
+    s1 = sure.observe(K, False, 0.0, -0.3, G, 9)
+    s2 = mixed.observe(K, False, 0.0, -0.3, G, 9)
+    assert s1 > s2
+    assert (e1 - sure.expect(K, G)) > (e2 - mixed.expect(K, G))
+
+
+def test_unknown_kind_prior_follows_risk():
+    bold, careful = Genome(id="a", traits={"risk": 0.9}), Genome(id="b", traits={"risk": 0.1})
+    assert Gut().expect("new", bold) > Gut().expect("new", careful)
+
+
+def test_desperation_shifts_prior_under_pressure():
+    gambler, shrinker = Genome(id="a", traits={"desperation": 0.8}), Genome(id="b", traits={"desperation": -0.8})
+    assert Gut().expect("new", gambler, 0.9) > Gut().expect("new", shrinker, 0.9)
+    assert Gut().expect("new", gambler, 0.0) == Gut().expect("new", shrinker, 0.0)
+
+
+def test_roundtrip_and_inherit():
+    gut = feed(Gut(), [False, False, False])
+    again = Gut(gut.to_dict())
+    assert again.expect(K, G) == gut.expect(K, G) and again.known(K) == gut.known(K)
+    child = Gut.inherit(gut.to_dict(), share=0.5)
+    assert gut.expect(K, G) < child.expect(K, G) < Gut().expect(K, G)
+    assert Gut.inherit({"x": "garbage", K: {"n": "bad"}}).expect(K, G) == Gut().expect(K, G)
+
+
+def test_kind_of():
+    assert kind_of("sandbox", {"op": "do", "id": "job-3-0"}, "sandbox:business") == "sandbox:business"
+    assert kind_of("read_web", {"url": "https://Example.com/a?b=1"}) == "read_web:example.com"
+    assert kind_of("read_web", {"url": "not a url"}) == "read_web"
+    assert kind_of("http_api", {"service": "stripe", "method": "post"}) == "http_api:stripe:POST"
+    assert kind_of("diary", {}) == "diary"
+    assert kind_of("project", {"op": "start"}, "project:小店") == "project"
+
+
+def test_kind_name_is_plain_words():
+    for k in ("sandbox:business", "sandbox:academic", "sandbox:patient", "read_web:example.com",
+              "http_api:stripe:POST", "project", "diary", "something:else"):
+        assert kind_name(k) and "sandbox" not in kind_name(k)

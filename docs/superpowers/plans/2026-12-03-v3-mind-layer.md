@@ -61,7 +61,7 @@
 - `affect.Appraisal(strength, sign, word)`；`affect.appraise(*, g, ok, usd, burn_per_day, survival_gap, touched_gap, value_stake, expected, novelty, blocked, sleepiness) -> Appraisal`；`affect.unease(g, sleepiness) -> Appraisal`（做了擦边的事）；`affect.apply(a: Affect, ap: Appraisal) -> None`；`affect.settle(inner, g, hours) -> None`；`affect.mood_text(a) -> str`；`affect.BASELINE_AROUSAL = 0.3`。
 - `intuition.Gut(table=None)`：`.expect(kind, g, survival_gap=0.0) -> float`、`.known(kind) -> float`、`.observe(kind, ok, usd, valence, g, tick) -> float`（返回意外程度）、`.feeling(kind, g) -> str | None`、`.to_dict()`、`Gut.inherit(table, share=0.5)`；`intuition.kind_of(tool, args, activity="") -> str`；`intuition.kind_name(kind) -> str`。
 
-强度公式（设计：三样相乘）：`strength = sens × relevance × stakes × (0.15 + 0.85 × surprise) × 2.2`，封顶 1；`sens = (0.5 + 敏感) × 缺觉放大`；`relevance = 0.4 + 0.6 × 被碰到的缺口`；`stakes = max(0.08, min(1, 钱/每天开销/2) × (0.5 + 生存缺口), value_stake)`；`surprise = |预期 − 实际|`。预感：近的算得重（每次新观察把旧的乘 0.85，越意外乘得越小）；没做过的事用先验 `0.35 + 0.3 × 冒险`。
+强度公式（设计：三样相乘）：`strength = sens × relevance × stakes × (0.1 + 0.9 × surprise) × 2.2`，封顶 1；`sens = (0.5 + 敏感) × 缺觉放大`；`relevance = 0.4 + 0.6 × 被碰到的缺口`；`stakes = max(0.08, min(1, 钱/每天开销/2) × (0.5 + 生存缺口), value_stake)`；`surprise = |预期 − 实际|`。预感：近的算得重（每次新观察把旧的乘 0.85，越意外乘得越小）；没做过的事用先验 `0.35 + 0.3 × 冒险`。
 
 - [ ] Step 1: 写失败的测试：
   - needs：`test_survival_gap_follows_runway`（runway 14 → 0，7 → 0.5，0 → 1）、`test_rest_gap_is_sleepiness`、`test_failures_open_competence_and_uncertain_success_closes_it`、`test_blocked_opens_autonomy_self_initiated_closes_it`、`test_repetition_opens_novelty_new_things_close_it`、`test_curiosity_and_patience_change_rates`、`test_impulses_only_above_threshold_sorted`、`test_huge_time_gap_is_capped`（hours=500 后每个缺口 ≤ 1）。
