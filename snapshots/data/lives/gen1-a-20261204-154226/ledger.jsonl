@@ -15,3 +15,43 @@
 {"time": 1796401926.0115857, "kind": "spend", "usd": 0.00047, "what": "thought", "balance_after": 4.978905, "self_usd": 7.226e-05}
 {"time": 1796403157.3314478, "kind": "rent", "usd": 0.004282, "what": "房租", "balance_after": 4.974624}
 {"time": 1796403159.14747, "kind": "spend", "usd": 0.00054, "what": "thought", "balance_after": 4.974083, "self_usd": 6.527e-05}
+{"time": 1796404401.1815112, "kind": "rent", "usd": 0.004319, "what": "房租", "balance_after": 4.969764}
+{"time": 1796404402.895286, "kind": "spend", "usd": 0.000665, "what": "thought", "balance_after": 4.9691, "self_usd": 5.778e-05}
+{"time": 1796405655.5305161, "kind": "rent", "usd": 0.004355, "what": "房租", "balance_after": 4.964744}
+{"time": 1796405657.5008318, "kind": "spend", "usd": 0.000698, "what": "thought", "balance_after": 4.964047, "self_usd": 5.555e-05}
+{"time": 1796406920.6209564, "kind": "rent", "usd": 0.004393, "what": "房租", "balance_after": 4.959654}
+{"time": 1796406922.9164832, "kind": "spend", "usd": 0.000695, "what": "thought", "balance_after": 4.95896, "self_usd": 5.613e-05}
+{"time": 1796406982.9332092, "kind": "rent", "usd": 0.000216, "what": "房租", "balance_after": 4.958743}
+{"time": 1796406983.8357322, "kind": "spend", "usd": 0.000525, "what": "thought", "balance_after": 4.958218, "self_usd": 5.578e-05}
+{"time": 1796408257.8353212, "kind": "rent", "usd": 0.004427, "what": "房租", "balance_after": 4.953791}
+{"time": 1796408258.5904286, "kind": "spend", "usd": 0.000271, "what": "thought", "balance_after": 4.95352, "self_usd": 5.13e-05}
+{"time": 1796409542.8267205, "kind": "rent", "usd": 0.004462, "what": "房租", "balance_after": 4.949058}
+{"time": 1796409543.7612147, "kind": "spend", "usd": 0.000262, "what": "thought", "balance_after": 4.948797, "self_usd": 5.128e-05}
+{"time": 1796410838.1156201, "kind": "rent", "usd": 0.004498, "what": "房租", "balance_after": 4.944299}
+{"time": 1796410838.840149, "kind": "spend", "usd": 0.000262, "what": "thought", "balance_after": 4.944038, "self_usd": 5.128e-05}
+{"time": 1796412143.1980195, "kind": "rent", "usd": 0.004532, "what": "房租", "balance_after": 4.939506}
+{"time": 1796412143.8188224, "kind": "spend", "usd": 0.000262, "what": "thought", "balance_after": 4.939245, "self_usd": 5.128e-05}
+{"time": 1796413458.0519235, "kind": "rent", "usd": 0.004565, "what": "房租", "balance_after": 4.934679}
+{"time": 1796413458.7622051, "kind": "spend", "usd": 0.000262, "what": "thought", "balance_after": 4.934418, "self_usd": 5.128e-05}
+{"time": 1796414782.7446773, "kind": "rent", "usd": 0.0046, "what": "房租", "balance_after": 4.929818}
+{"time": 1796414783.5104182, "kind": "spend", "usd": 0.000262, "what": "thought", "balance_after": 4.929556, "self_usd": 5.128e-05}
+{"time": 1796416117.1200185, "kind": "rent", "usd": 0.004633, "what": "房租", "balance_after": 4.924923}
+{"time": 1796416118.300652, "kind": "spend", "usd": 0.000354, "what": "thought", "balance_after": 4.924569, "self_usd": 6.939e-05}
+{"time": 1796417461.4106152, "kind": "rent", "usd": 0.004668, "what": "房租", "balance_after": 4.919901}
+{"time": 1796417462.6836033, "kind": "spend", "usd": 0.000371, "what": "thought", "balance_after": 4.91953, "self_usd": 6.478e-05}
+{"time": 1796417522.695867, "kind": "rent", "usd": 0.000213, "what": "房租", "balance_after": 4.919317}
+{"time": 1796417524.2483041, "kind": "spend", "usd": 0.000682, "what": "thought", "balance_after": 4.918636, "self_usd": 7.328e-05}
+{"time": 1796418874.272966, "kind": "rent", "usd": 0.004693, "what": "房租", "balance_after": 4.913943}
+{"time": 1796418876.0035203, "kind": "spend", "usd": 0.000609, "what": "thought", "balance_after": 4.913334, "self_usd": 8.045e-05}
+{"time": 1796420226.0240064, "kind": "rent", "usd": 0.004694, "what": "房租", "balance_after": 4.908641}
+{"time": 1796420226.7412686, "kind": "spend", "usd": 0.00036, "what": "thought", "balance_after": 4.908281, "self_usd": 5.261e-05}
+{"time": 1796420286.7536042, "kind": "rent", "usd": 0.000211, "what": "房租", "balance_after": 4.90807}
+{"time": 1796420288.109832, "kind": "spend", "usd": 0.000498, "what": "thought", "balance_after": 4.907572, "self_usd": 8.474e-05}
+{"time": 1796421638.1300457, "kind": "rent", "usd": 0.004692, "what": "房租", "balance_after": 4.90288}
+{"time": 1796421639.7925315, "kind": "spend", "usd": 0.000707, "what": "thought", "balance_after": 4.902173, "self_usd": 6.749e-05}
+{"time": 1796422989.8099983, "kind": "rent", "usd": 0.004693, "what": "房租", "balance_after": 4.89748}
+{"time": 1796422991.3917468, "kind": "spend", "usd": 0.000704, "what": "thought", "balance_after": 4.896775, "self_usd": 6.752e-05}
+{"time": 1796424341.4136996, "kind": "rent", "usd": 0.004693, "what": "房租", "balance_after": 4.892082}
+{"time": 1796424342.5364223, "kind": "spend", "usd": 0.000586, "what": "thought", "balance_after": 4.891497, "self_usd": 5.596e-05}
+{"time": 1796424402.551901, "kind": "rent", "usd": 0.000212, "what": "房租", "balance_after": 4.891284}
+{"time": 1796424404.2581913, "kind": "spend", "usd": 0.000568, "what": "thought", "balance_after": 4.890716, "self_usd": 0.00010274}
