@@ -325,6 +325,19 @@ def test_config_brain_change_on_restart_counts_as_a_swap(tmp_path):
     assert events(again, "brain_swap")[0]["to"] == "b2"
 
 
+def test_brain_removed_from_config_falls_back_and_is_logged(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    cfg.brains = {"b2": {"provider": "mock", "mock_seed": 9}}
+    cfg.brain = "b2"
+    life = Life.birth(Genome(id="g1"), cfg, life_id="L15b", transport=PAGE)
+    life.run(max_steps=1)
+    cfg.brains, cfg.brain = {}, ""
+    again = Life.resume("L15b", cfg, transport=PAGE)
+    assert again.run(max_steps=1) == "paused" and again.meta["brain"] == "default"
+    swap = events(again, "brain_swap")
+    assert len(swap) == 1 and (swap[0]["from"], swap[0]["to"]) == ("b2", "default")
+
+
 def test_sandbox_uses_its_own_seed_and_rent(tmp_path):
     life = born(tmp_path, Script(), "L16")
     assert life.wallet.balance == 5.0 and events(life, "birth")[0]["seed_usd"] == 5.0

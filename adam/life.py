@@ -90,11 +90,11 @@ class Life:
         self.life_id = meta["life_id"]
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
         self.log_dir = Path(cfg.paths.logs_dir) / "lives" / self.life_id
+        lost_brain = None
         try:
             self.brain_cfg = brain_config(cfg, meta.get("brain") or "")
-        except KeyError:  # 配置里把它正在用的大脑删了：先用默认的，下一个念头会记下这次换脑
-            self.brain_cfg = cfg.llm
-            meta["brain"] = "default"
+        except KeyError:  # 配置里把它正在用的大脑删了：只能先用默认的，并且记下来
+            lost_brain, self.brain_cfg, meta["brain"] = meta.get("brain"), cfg.llm, "default"
         if cfg.clock.simulated and client is None and self.brain_cfg.provider != "mock":
             raise ValueError("模拟时钟只能配模拟大脑（provider: mock）：模拟时钟下，每月上限和念头的间隔都会失效。")
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -105,6 +105,9 @@ class Life:
         self.self_ = Self(meta.get("self"), cfg.self_)
         self.memory = Memory(self.data_dir / "memory.db", self.tz, meta["born_ts"])
         self.log = EventLog(self.log_dir, self.life_id)
+        if lost_brain:
+            self.log.event(meta.get("tick", 0), "brain_swap", {"from": lost_brain, "to": "default",
+                                                               "model": cfg.llm.model, "why": "配置里没有了"})
         self.wallet_cfg = effective_wallet(cfg)
         self.wallet = Wallet(self.data_dir / "wallet.json", self.wallet_cfg, self.clock)
         self.desk = AccountDesk(Path(cfg.paths.data_dir))
