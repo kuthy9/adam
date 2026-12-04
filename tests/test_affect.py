@@ -237,7 +237,7 @@ def test_strain_blunts_joy():
 def test_good_things_undo_strain():
     a = Affect(valence=-0.4, arousal=0.6, strain=0.8)
     A.apply(a, Appraisal(0.5, 1, "得意"), G)
-    assert a.strain == pytest.approx(0.8 - G.gain("undo") * 0.2 * 0.5)
+    assert a.strain == pytest.approx(0.8 - G.gain("undo") * 0.1 * 0.5)
     b = Affect(strain=0.8)
     A.apply(b, Appraisal(0.5, -1, "失望"), G)
     assert b.strain == 0.8
@@ -250,8 +250,14 @@ def test_engaging_work_absorbs_and_eases_strain():
     inner = Inner.fresh(G)
     inner.affect.strain = 0.5
     assert A.engage(inner, G, 0.6, pushed=True) == "absorbed"
-    assert inner.affect.absorbed == pytest.approx(0.6) and inner.needs["autonomy"] == 0.0
-    assert inner.affect.strain == pytest.approx(0.5 - G.gain("undo") * 0.1 * 0.6)
+    assert inner.affect.absorbed == pytest.approx(0.6) and inner.affect.strain == 0.5   # 见效在时间里，不在这一下
+    plain = Inner.fresh(G)
+    plain.affect.strain = 0.5
+    A.settle(inner, G, 1.0)
+    A.settle(plain, G, 1.0)
+    assert inner.affect.strain == pytest.approx(plain.affect.strain - G.gain("undo") * 0.1 * 0.6)
+    assert inner.needs["autonomy"] == 0.0
+    inner.affect.absorbed = 0.6
     assert A.engage(inner, G, 0.3, pushed=False) == "absorbed" and inner.affect.absorbed == pytest.approx(0.6)
     inner.affect.absorbed = -0.5                                    # 刚被磨过，换成带劲的事：马上投入进去
     A.engage(inner, G, 0.4, pushed=False)
@@ -260,9 +266,40 @@ def test_engaging_work_absorbs_and_eases_strain():
 
 def test_dull_work_done_for_money_grinds():
     inner = Inner.fresh(G)
-    assert A.engage(inner, G, -0.4, pushed=True) == "grind"
-    assert inner.affect.absorbed == pytest.approx(-0.4) and inner.affect.strain == pytest.approx(0.016)
-    assert inner.needs["autonomy"] == pytest.approx(0.04)
+    assert A.engage(inner, G, -0.8, pushed=True) == "grind"
+    assert inner.affect.absorbed == pytest.approx(-0.8) and inner.affect.strain == 0.0
+    A.settle(inner, G, 1.0)                                         # 磨是按时间算的，不是按做了几件事算的
+    assert inner.affect.strain == pytest.approx(0.15 * 0.8 - 0.05)
+    assert inner.needs["autonomy"] == pytest.approx(0.15 * 0.8)
     free = Inner.fresh(G)
-    assert A.engage(free, G, -0.4, pushed=False) == "" and free.affect.absorbed == 0.0     # 没人逼着：不算磨
+    assert A.engage(free, G, -0.8, pushed=False) == "" and free.affect.absorbed == 0.0     # 没人逼着：不算磨
+    A.settle(free, G, 1.0)
+    assert free.affect.strain == 0.0 and free.needs["autonomy"] == 0.0
     assert A.engage(Inner.fresh(G), G, 0.05, pushed=True) == ""
+
+
+def test_strain_builds_with_how_tense_it_is_not_at_a_cliff():
+    def after(valence, arousal, hours=10):
+        inner = Inner.fresh(G)
+        for _ in range(hours):
+            inner.affect.valence, inner.affect.arousal = valence, arousal      # 一直处在这个状态
+            A.settle(inner, G, 1.0)
+        return inner.affect.strain
+    assert after(0.2, 0.3) == 0.0 and after(-0.2, 0.3) == 0.0          # 平静，或者只是闷：不攒
+    assert after(-0.3, 0.6) == pytest.approx(0.4)                      # 紧张：攒
+    assert after(-0.5, 0.7) == pytest.approx(1.0)                      # 很紧张：攒得快
+    assert after(-0.2, 0.55) < 0.05                                    # 有点紧：差不多持平
+    assert A.tension(Affect(valence=-0.4, arousal=0.65)) == 1.0 and A.tension(Affect(valence=0.3, arousal=0.9)) == 0.0
+
+
+def test_how_a_thing_tastes_does_not_depend_on_surprise():
+    # 意料之中的事几乎不起波澜，但它本身好受不好受还在：不然做熟了的事就再也谈不上带劲
+    kw = dict(ok=True, usd=0.0, touched_gap=0.3, value_stake=0.6)
+    sure, unsure = ap(expected=0.95, **kw), ap(expected=0.2, **kw)
+    assert sure.strength < unsure.strength / 3 and sure.taste == unsure.taste > 0.3
+    assert ap(ok=True, usd=0.04, expected=0.9).taste < 0.1                   # 无关紧要的小事：谈不上
+    hungry = ap(ok=False, usd=0.2, survival_gap=0.9, touched_gap=0.9, expected=0.1)
+    assert hungry.strength < 0.2 and hungry.taste > 0.3                      # 钱紧时落空：早料到了，照样难受
+    assert ap(blocked=True).taste >= 0.15
+    assert A.appraise(**dict(g=G, burn_per_day=0.3, survival_gap=0.0, expected=0.5, novelty=0.0, blocked=False,
+                             sleepiness=0.2, strain=1.0, **kw)).taste == pytest.approx(0.6 * sure.taste)

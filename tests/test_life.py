@@ -661,3 +661,120 @@ def test_swap_to_a_brain_whose_key_is_missing_is_refused(tmp_path, monkeypatch):
     failed = events(life, "brain_swap_failed")
     assert len(failed) == 1 and "KEY_R2" in failed[0]["why"] and life.meta["brain"] == "real1"
     assert life.mind.client is client
+
+
+# --- 情绪、性格与热爱 ---
+
+def test_panic_leaves_only_a_flash_even_for_a_message(tmp_path):
+    life = born(tmp_path, Script(["嗯。", "嗯。"]), "L40")
+    life.desk.tell("L40", "有件急事")
+    life.inner.affect.arousal, life.inner.affect.valence = 0.95, -0.6
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["depth"] == "flash" and d["params"]["max_tokens"] == 120 and d["params"]["thinking"] is False
+    assert d["mind"]["clarity"] < 0.35 and d["mind"]["stance"] == "怕" and d["slots"] == 4
+    assert d["mind"]["heat"] == 1.0 and d["mind"]["tilt"] < 0 and d["mind"]["tempo"] == 0.5
+
+
+def test_same_fright_different_temperaments(tmp_path):
+    def run(name, impulsive):
+        life = Life.birth(Genome(id=name, traits={"impulsive": impulsive}), sim_cfg(tmp_path / name),
+                          client=Script(["嗯。"]), life_id=name, transport=PAGE)
+        life.desk.tell(name, "有件急事")
+        life.inner.affect.arousal = 0.78
+        life.run(max_steps=1)
+        return decisions(life)[0]
+    steady, rash = run("steady", 0.0), run("rash", 1.0)
+    assert steady["depth"] == "deep" and rash["depth"] == "flash"
+    assert steady["mind"]["clarity"] == 1.0 > rash["mind"]["clarity"] and rash["mind"]["heat"] > steady["mind"]["heat"]
+
+
+def test_when_hot_lessons_and_concerns_leave_the_stage(tmp_path):
+    def stage(arousal):
+        life = born(tmp_path / str(arousal), Script(["嗯。"]), f"L41{int(arousal * 100)}")
+        life.inner.needs.update(novelty=0.9, competence=0.8, autonomy=0.7)
+        life.inner.vitals.sleep_pressure = 0.7
+        life.self_.open_concern("答应过自己要写完的那篇东西", "diary", 0.95, "carried", 0)   # 比哪个冲动都强
+        life.inner.affect.arousal = arousal
+        life.run(max_steps=1)
+        return [c["src"] for c in decisions(life)[0]["stage"] if c["on"]]
+    calm, hot = stage(0.3), stage(0.95)
+    assert calm[0] == "concern"                                  # 平静时它排在最前面
+    assert "concern" not in hot and hot == ["impulse"] * 4       # 心里一热，台上只剩最响的几个冲动
+
+
+def test_thoughts_come_faster_when_wound_up(tmp_path):
+    def gap(arousal):
+        clock = FakeClock(SIM_START)
+        client = Script(["写点东西。\n→ 做：diary 记一笔", "嗯。"], clock=clock)
+        life = born(tmp_path / str(arousal), client, f"L42{int(arousal * 100)}", clock=clock)
+        life.inner.affect.arousal = arousal
+        life.run(max_steps=2)
+        return client.times[1] - client.times[0]
+    assert gap(0.3) == 60 and gap(0.95) == 30
+
+
+def test_what_it_enjoys_shows_up_as_a_feeling_and_keeps_it_going(tmp_path):
+    client = Script(["写点东西。\n→ 做：diary 记一笔"] * 3 + ["嗯。"])
+    life = born(tmp_path, client, "L43")
+    for i in range(3):
+        life.gut.observe("diary", True, 0.0, 1.0, life.genome, i)
+    life.inner.vitals.sleep_pressure = 0.85
+    life.run(max_steps=2)
+    d = decisions(life)
+    assert d[0]["engage"]["how"] == "absorbed" and d[0]["engage"]["liking"] > 0.2 and d[0]["engage"]["absorbed"] > 0.5
+    assert "写日记：这类事我做着带劲" in thoughts(client)[1].prompt
+    rest = [i["strength"] for i in d[1]["impulses"] if i["need"] == "rest"]
+    assert d[0]["impulses"][0] == {"need": "rest", "strength": 0.85} and rest and rest[0] < 0.6   # 感觉不到那么累
+    assert d[1]["needs"]["rest"] >= 0.85                                                         # 身体的困照常在
+
+
+def test_absorbed_or_not_the_body_still_gives_out(tmp_path):
+    client = Script(["再写一点。\n→ 做：diary 记一笔"] * 400)
+    life = born(tmp_path, client, "L46", sim_cfg(tmp_path, rent_usd_per_day=0.0))
+    for i in range(3):
+        life.gut.observe("diary", True, 0.0, 1.0, life.genome, i)
+    life.inner.vitals.sleep_pressure = 0.97
+    life.run(max_steps=400)
+    assert events(life, "collapse") and decisions(life)[5]["engage"]["absorbed"] > 0.3   # 为带劲的事熬到昏睡过去
+
+
+def test_a_job_done_only_for_money_wears_it_down_even_when_it_pays(tmp_path):
+    def hour_of(name, broke):
+        thoughts_ = ['干活。\n→ 做：sandbox {"op": "look"}', "歇一下。\n→ 歇：等 60 分钟", "嗯。"]
+        life = born(tmp_path / name, Script(thoughts_), name, sim_cfg(tmp_path / name, rent_usd_per_day=0.0))
+        if broke:
+            life.wallet.runway_days = lambda: 2.0                  # 钱只够撑两天
+        for i in range(4):
+            life.gut.observe("sandbox:look", True, 0.0, -1.0, life.genome, i)   # 这类事它做着很没劲
+        life.run(max_steps=3)
+        return decisions(life), life
+    d, life = hour_of("L44", True)
+    assert d[0]["strongest_need"] == "survival" and d[0]["result"]["ok"] and d[0]["engage"]["how"] == "grind"
+    assert d[0]["engage"]["absorbed"] < -0.5 and life.inner.affect.strain > 0.03
+    e, easy = hour_of("L44b", False)
+    assert e[0]["engage"]["how"] == "" and easy.inner.affect.strain == 0     # 没人逼着：不算磨
+    assert d[2]["needs"]["autonomy"] > e[2]["needs"]["autonomy"] + 0.05      # 做成了，“自主”的缺口照样变大
+
+
+def test_fear_makes_a_sure_thing_feel_less_sure(tmp_path):
+    def feeling(valence, arousal):
+        client = Script(["嗯。"])
+        life = born(tmp_path / f"{valence}", client, f"L47{int(valence * 10)}")
+        for i in range(4):
+            life.gut.observe("diary", True, 0.0, 0.0, life.genome, i)
+        life.meta["last_kind"], life.meta["last_result"] = "diary", "我写下了。"
+        life.inner.affect.valence, life.inner.affect.arousal = valence, arousal
+        life.run(max_steps=1)
+        return thoughts(client)[0].prompt
+    assert "写日记：这类事我心里有数" in feeling(0.2, 0.3)
+    assert "心里有数" not in feeling(-0.9, 0.7)
+
+
+def test_sleep_clears_the_passing_feeling(tmp_path):
+    client = Script(["困了。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "L45")
+    life.inner.vitals.sleep_pressure = 0.9
+    life.inner.affect.word, life.inner.affect.felt, life.inner.affect.absorbed = "憋屈", 0.6, 0.7
+    life.run(max_steps=2)
+    assert life.inner.affect.word == "" and life.inner.affect.felt == 0.0 and life.inner.affect.absorbed == 0.0

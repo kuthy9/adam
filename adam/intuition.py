@@ -61,8 +61,8 @@ def kind_name(kind: str) -> str:
 
 
 def felt_value(sign: int, strength: float, mood: float) -> float:
-    """记进账本的“当时的感受”：主要是这件事本身带来的感受，小部分是做它时的心情。
-    心情只占小头，免得心情差的那几天把所有事都染成没劲。"""
+    """记进账本的“当时的感受”：主要是这件事本身有多好受或难受（strength 用评价里的 taste，不看意外不意外——
+    做熟了的事照样有滋味），小部分是做它时的心情。心情只占小头，免得心情差的那几天把所有事都染成没劲。"""
     return clamp(0.7 * sign * clamp(strength) + 0.3 * clamp(mood, -1.0, 1.0), -1.0, 1.0)
 
 

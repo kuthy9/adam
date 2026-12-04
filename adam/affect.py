@@ -35,6 +35,7 @@ class Appraisal:
     strength: float   # 0…1
     sign: int         # +1 好事，-1 坏事
     word: str         # 感觉词；太弱时为空
+    taste: float = 0.0  # 这件事本身有多好受 / 难受（0…1，方向看 sign）。不看意外不意外：做熟了的事照样有滋味
 
 
 def _sens(g: Genome, sleepiness: float) -> float:
@@ -59,6 +60,7 @@ def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_g
                    blocked=blocked, sleepiness=sleepiness)
     if ap.sign > 0 and strain > 0:
         ap.strength *= 1.0 - 0.4 * clamp(strain)
+        ap.taste *= 1.0 - 0.4 * clamp(strain)
         if ap.strength < FELT:
             ap.word = ""
     return ap
@@ -71,21 +73,23 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
     stakes = max(0.08, min(1.0, days / 2.0) * (0.5 + clamp(survival_gap)), clamp(value_stake))
     relevance = 0.4 + 0.6 * clamp(touched_gap)
     surprise = abs(clamp(expected) - (1.0 if ok else 0.0))
-    strength = clamp(sens * relevance * stakes * (0.1 + 0.9 * surprise) * 2.2)
+    taste = clamp(sens * relevance * stakes)   # 这件事本身的分量；情感的强度还要再乘上“有多意外”
+    strength = clamp(taste * (0.1 + 0.9 * surprise) * 2.2)
     sign = 1 if ok else -1
     if blocked:
-        return Appraisal(max(strength, clamp(0.35 * sens * relevance)), -1, "憋屈")
+        sting = clamp(0.35 * sens * relevance)
+        return Appraisal(max(strength, sting), -1, "憋屈", max(taste, sting))
     if ok and novelty > 0.6:   # 没见过的东西：越闷的时候越觉得新鲜
         fresh = clamp(0.25 * novelty * sens * relevance)
         if fresh > strength:
-            return Appraisal(fresh, 1, "新鲜" if fresh >= FELT else "")
+            return Appraisal(fresh, 1, "新鲜" if fresh >= FELT else "", max(taste, fresh))
     if strength < FELT:
-        return Appraisal(strength, sign, "")
+        return Appraisal(strength, sign, "", taste)
     if ok:
         word = "松了口气" if survival_gap > 0.6 else ("得意" if expected < 0.5 or strength > 0.5 else "踏实")
     else:
         word = "发慌" if survival_gap > 0.6 and strength > 0.3 else ("失望" if surprise > 0.6 else "泄气")
-    return Appraisal(strength, sign, word)
+    return Appraisal(strength, sign, word, taste)
 
 
 def unease(g: Genome, sleepiness: float) -> Appraisal:
@@ -105,7 +109,7 @@ def apply(a: Affect, ap: Appraisal, g: Genome | None = None) -> None:
     if ap.word:
         a.word, a.felt = ap.word, max(ap.strength, a.felt if a.word == ap.word else 0.0)
     if g is not None and ap.sign > 0:
-        a.strain = clamp(a.strain - g.gain("undo") * 0.2 * ap.strength)
+        a.strain = clamp(a.strain - g.gain("undo") * 0.1 * ap.strength)
 
 
 # --- 情绪怎么改变脑子怎么转 ---
@@ -160,17 +164,15 @@ def tempo(inner: Inner, g: Genome) -> float:
 def engage(inner: Inner, g: Genome, e: float, pushed: bool) -> str:
     """刚做的这件事有多带劲（e，-1…1），pushed：做的时候最响的冲动是不是钱。
 
-    带劲的事：投入进去，长期紧张消退一点。没劲、又是被钱逼着做的事：磨——“自主”的缺口变大、长期紧张上升一点，
-    哪怕这件事做成了、挣到了钱。没人逼着做的没劲的事不算磨。返回 "absorbed" | "grind" | ""。"""
+    带劲的事：投入进去。没劲、又是被钱逼着做的事：被磨着，哪怕这件事做成了、挣到了钱。没人逼着做的没劲的事
+    不算磨。这里只记下“此刻有多投入”；投入和磨对长期紧张、对“自主”的缺口的影响按时间算（见 settle），
+    不按做了几件事算——不然念头越密，影响越大。返回 "absorbed" | "grind" | ""。"""
     a = inner.affect
     if e >= LIKE:
         a.absorbed = clamp(max(a.absorbed, e), -1.0, 1.0)
-        a.strain = clamp(a.strain - g.gain("undo") * 0.1 * e)
         return "absorbed"
     if e <= DISLIKE and pushed:
         a.absorbed = clamp(min(a.absorbed, e), -1.0, 1.0)
-        a.strain = clamp(a.strain + 0.04 * abs(e))
-        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0) + 0.1 * abs(e))
         return "grind"
     return ""
 
@@ -188,6 +190,12 @@ def need_pressure(needs: dict) -> tuple[float, float]:
             max([WIND.get(k, 0.0) * x for k, x in over.items()] + [0.0]))
 
 
+def tension(a: Affect) -> float:
+    """此刻有多紧张（0…1）：又绷着、心情又差。长期紧张按它来攒，没有一条“过了线才算”的线——
+    不然在线附近晃的那种日子，再久也攒不下来。只是闷（不绷）不算紧张。"""
+    return clamp((a.arousal - 0.4) / 0.25) * clamp(-a.valence / 0.4)
+
+
 def settle(inner: Inner, g: Genome, hours: float) -> None:
     """时间流逝：心情和唤起慢慢回到底色；长期紧张损耗健康，健康差时恢复得慢。
 
@@ -196,8 +204,14 @@ def settle(inner: Inner, g: Genome, hours: float) -> None:
     hours = max(0.0, min(float(hours), MAX_HOURS))
     a, v = inner.affect, inner.vitals
     drag, wind = need_pressure(inner.needs)
-    tense = a.valence < -0.3 and a.arousal > 0.55
-    a.strain = clamp(a.strain + hours * (0.1 if tense else -0.05))
+    tense = tension(a)
+    wear = 0.1 * tense - 0.05 * (1.0 - tense)   # 越紧张攒得越快；不紧张时慢慢消退
+    if a.absorbed > 0:      # 投入在带劲的事里：紧张消退得更快
+        wear -= g.gain("undo") * 0.1 * a.absorbed
+    elif a.absorbed < 0:    # 被没劲又不得不做的事磨着：紧张上升，“自主”的缺口变大
+        wear += 0.15 * -a.absorbed
+        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0) + 0.15 * -a.absorbed * hours)
+    a.strain = clamp(a.strain + hours * wear)
     if a.strain > 0.3:
         v.health = clamp(v.health - g.gain("stress_health") * 0.01 * hours * a.strain)
     elif a.valence > 0 and a.strain < 0.1:

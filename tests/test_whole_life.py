@@ -21,7 +21,11 @@ def test_a_whole_sandbox_life_runs_to_death_with_evidence_fields(tmp_path):
     assert len(rows) > 100 and rows[-1]["day"] >= 3
     assert all(d["stage"] is not None and "impulses" in d and d["brain"] == "default" for d in rows)
     assert any(d["impulses"] for d in rows) and any(d["recalls"] for d in rows)
-    assert {"flash", "normal", "deep"} >= {d["depth"] for d in rows}
+    assert {"flash", "normal", "deep"} == {d["depth"] for d in rows}
+    assert all(0 < d["mind"]["clarity"] <= 1 and 0 <= d["mind"]["heat"] <= 1.5 for d in rows)
+    assert all(d["engage"] is not None for d in rows if d["act"] == "do") and \
+        all(d["engage"] is None for d in rows if d["act"] != "do")
+    assert {d["mind"]["stance"] for d in rows} >= {"", "怕"}             # 钱快没了的时候它是怕的
     acts = {d["act"] for d in rows}
     assert {"do", "wait", "sleep", None} <= acts
     sleeps = events(life, "sleep")

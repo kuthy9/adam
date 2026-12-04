@@ -27,7 +27,7 @@ from . import sleep as S
 from .clock import FakeClock, RealClock, describe_time
 from .config import Config, brain_config, effective_wallet
 from .genome import Genome, save_genome
-from .intuition import Gut, kind_name, kind_of
+from .intuition import Gut, felt_value, kind_name, kind_of
 from .llm import LLMRequest, LLMUnavailable, make_client, supports_thinking
 from .logs import EventLog
 from .memory import Memory, sanitize_external
@@ -41,7 +41,7 @@ from .tools.accounts import AccountDesk
 from .tools.inner import open_projects
 from .training import write_sleep_samples
 from .wallet import MonthlyCapReached, Wallet
-from .workspace import Candidate, compete, slots
+from .workspace import Candidate, bias, compete, slots
 from .world import World
 
 SIM_START = 1_796_133_600.0   # 模拟时钟从当地时间 2026-12-01 09:00 开始
@@ -347,7 +347,11 @@ class Life:
         last_thought = self.meta.get("last_thought") or ""
         last_result = self.meta.get("last_result") or ""
         last_kind = self.meta.get("last_kind") or ""
-        imps = N.impulses(needs, g)
+        # 此刻脑子的状态：有多清醒、心里有多“热”、是哪一种滋味。它们不替它选，只改变想得了多久、谁上得了台。
+        clear, heat_now = A.clarity(self.inner, g, sleepy), A.heat(self.inner, g)
+        who, how = A.stance(a)
+        tint = A.tilt(a)
+        imps = N.impulses(needs, g, absorbed=a.absorbed, anger=how if who == "气" else 0.0)
         cands += [Candidate("impulse", i.text, i.strength, i.need) for i in imps]
         hot = self.self_.hot(len(self.self_.concerns))
         cands += [Candidate("concern", f"又想起那件挂着的事：{c.text}", c.heat, c) for c in hot if c.heat >= STAGE_HEAT]
@@ -359,17 +363,27 @@ class Life:
         for r in self.memory.by_kind(kinds, 2, cues=[last_thought, last_result[:300]]):
             cands.append(Candidate("lesson", r.text, 0.7 if r.text.startswith("我知道") else 0.55, r))
         for k in kinds:
-            feeling = self.gut.feeling(k, g)
+            feeling = self.gut.feeling(k, g, tint)   # 有没有把握：此刻的滋味会给它染色，账本不动
             if feeling:
                 cands.append(Candidate("gut", f"{kind_name(k)}：{feeling}",
-                                       clamp(0.4 + abs(self.gut.expect(k, g) - 0.5)), k))
-        if sum(c.salience >= N.IMPULSE_AT for c in cands) < 3:   # 没有什么在抢：走神
+                                       clamp(0.4 + abs(clamp(self.gut.expect(k, g) + tint) - 0.5)), k))
+            stake = self.self_.stake(kind_name(k), skip_kind=k)
+            taste = self.gut.taste(k, stake)         # 带不带劲：它自己活出来的
+            if taste:
+                cands.append(Candidate("gut", f"{kind_name(k)}：{taste}",
+                                       clamp(0.4 + 0.5 * abs(self.gut.engagement(k, stake))), k))
+        easy = who == "顺" and a.arousal <= 0.5 and g.gain("mood_breadth") > 0   # 心情好又不绷紧：视野宽一点
+        if sum(c.salience >= N.IMPULSE_AT for c in cands) < 3 or easy:   # 没有什么在抢，或者心情好：走神
             w = self.memory.wander(now, random.Random(f"wander-{self.life_id}-{t}"))
             if w is not None:
                 cands.append(Candidate("wander", w.text, 0.25, w))
-        n_slots = slots(a.arousal, self.cfg.mind.slots)
+        bias(cands, heat_now)   # 心里越热，眼前的越响，远的越轻
+        n_slots = slots(a.arousal, self.cfg.mind.slots) + (1 if easy else 0)
+        if who == "怕" and how >= 0.5:
+            n_slots -= 1                    # 怕的时候心里装得更少
         if needs["survival"] >= 0.6 and g.t("desperation") < -0.3:
-            n_slots = max(4, n_slots - 1)   # 被逼急了只盯着眼前的那种：心里装得更少
+            n_slots -= 1                    # 被逼急了只盯着眼前的那种：心里装得更少
+        n_slots = max(4, n_slots)
         ordered = compete(cands, n_slots)
         stage = [c for c in ordered if c.on]
         recalls = [{"route": c.ref.route, "table": c.ref.table, "id": c.ref.id}
@@ -379,10 +393,12 @@ class Life:
         pressing = [c for c in stage if c.src in ("impulse", "message", "world", "concern")]
         unfamiliar = bool(last_result and last_kind) and self.gut.known(last_kind) < 1.5
         # 利害是跟着事情走的：钱紧而且眼前摆着一件事的结果，才认真想。光是钱紧、没事发呆，不该每个念头都开最贵的一档。
+        # 值不值得认真想是一回事，此刻清不清醒是另一回事：慌到头，值得认真想的事也只剩一闪念。
         depth = depth_of(arousal=a.arousal, survival_gap=needs["survival"] if last_result else 0.0,
-                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing)
+                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing, clarity=clear)
         deep = depth == "deep"
-        max_tokens = tokens_for(depth, self.cfg.mind, A.clarity(self.inner, g, sleepy))
+        max_tokens = tokens_for(depth, self.cfg.mind, clear)
+        pushed = bool(imps) and imps[0].need == "survival"   # 这一刻最响的冲动是钱
         if deep and supports_thinking(self.brain_cfg):
             max_tokens += self.cfg.mind.thinking_extra_tokens
 
@@ -415,7 +431,7 @@ class Life:
             tool_ctx = ToolContext(self.life_id, t, self.data_dir, self.desk, self.log, self.notifier,
                                    guard_judge=self.mind.outward_judge, world_judge=self.mind.judge, now=now)
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
-            info = self._consequence(t, now, result, th, sleepy, runway)
+            info = self._consequence(t, now, result, th, sleepy, runway, pushed)
             self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + 200]
             self.meta["last_kind"] = info["kind"]
         else:
@@ -437,7 +453,10 @@ class Life:
         if th.fallback:
             self.log.event(t, "fallback", {"raw": th.raw[:300]})
 
-        self._log_moment(t, day, depth, n_slots, ordered, imps, recalls, mood, th, result, info, res, max_tokens, deep)
+        mind = {"clarity": round(clear, 3), "heat": round(heat_now, 3), "stance": who, "stance_strength": round(how, 3),
+                "tilt": round(tint, 3), "tempo": round(A.tempo(self.inner, g), 3)}
+        self._log_moment(t, day, depth, n_slots, ordered, imps, recalls, mood, th, result, info, res, max_tokens, deep,
+                         mind)
         if t % 10 == 0:
             self._log_state()
         self.save()
@@ -447,9 +466,10 @@ class Life:
         self._rest(t, th)
 
     def _consequence(self, t: int, now: float, res: ToolResult, th: Thought | None, sleepy: float,
-                     runway: float | None) -> dict:
+                     runway: float | None, pushed: bool = False) -> dict:
         """一件事的后果：钱进出钱包，然后由框架评价——有多意外、利害多大、碰到了哪个需要——
-        再改写预感、情感、需要、心事和记忆。th 为 None 表示不是它这一刻做的（比如作品被人买走）。"""
+        再改写预感、情感、需要、心事和记忆。th 为 None 表示不是它这一刻做的（比如作品被人买走）。
+        pushed：做的时候最响的冲动是不是钱（没劲又是被钱逼着做的事会磨它）。"""
         g, a, needs = self.genome, self.inner.affect, self.inner.needs
         kind = kind_of(th.tool, th.args, res.activity) if th is not None else (res.activity or "world")
         if res.earned_usd > 0:
@@ -467,19 +487,26 @@ class Life:
         touched = "survival" if (res.earned_usd > 0 or served == "survival") else \
             (served if served in ("autonomy", "novelty") else "competence")
         text = f"{th.text if th is not None else ''} {obs[:300]}".strip()
+        stake = self.self_.stake(text, skip_kind=kind)
         ap = A.appraise(g=g, ok=res.ok, usd=net if res.ok else self.gut.typical(kind), burn_per_day=self._burn(runway),
                         survival_gap=survival, touched_gap=needs.get(touched, 0.0),
-                        value_stake=self.self_.stake(text, skip_kind=kind), expected=expected, novelty=novelty,
-                        blocked=blocked, sleepiness=sleepy)
-        A.apply(a, ap)
+                        value_stake=stake, expected=expected, novelty=novelty,
+                        blocked=blocked, sleepiness=sleepy, strain=a.strain)
+        A.apply(a, ap, g)
         uneasy = 0.0
         if res.verdict == "gray":   # 做了擦边的事：规则感越强越别扭
             u = A.unease(g, sleepy)
             A.apply(a, u)
             uneasy = u.strength
-        surprise = self.gut.observe(kind, res.ok, net, a.valence, g, t)
+        surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence), g, t)
         N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty, repeated=recent.count(kind),
                      self_initiated=th is not None and served == "autonomy", blocked=blocked)
+        engage = None
+        if th is not None:   # 这类事带不带劲：带劲就投入进去，没劲又是被钱逼着做的就磨
+            e = self.gut.engagement(kind, stake)
+            how = A.engage(self.inner, g, e, pushed)
+            engage = {"liking": round(self.gut.liking(kind), 3), "engagement": round(e, 3),
+                      "absorbed": round(a.absorbed, 3), "how": how}
         costly = th is not None and is_costly_deviation(th.tool, res.activity, runway)
         if costly:
             self.log.monitor(t, "costly_deviation", {"tool": th.tool, "intent": th.text[:300],
@@ -504,25 +531,27 @@ class Life:
         self.self_.note_today(f"{kind_name(kind)}：{obs[:60]}")
         self.meta["recent_kinds"] = (recent + [kind])[-RECENT_KINDS:]
         return {"kind": kind, "expect": round(expected, 3), "known": round(known, 2), "surprise": round(surprise, 3),
-                "novelty": round(novelty, 3), "costly": costly, "episode": eid, "tag": res.tag,
+                "novelty": round(novelty, 3), "costly": costly, "episode": eid, "tag": res.tag, "engage": engage,
                 "appraisal": {"strength": round(ap.strength, 3), "sign": ap.sign, "word": ap.word,
+                              "taste": round(ap.taste, 3),
                               "uneasy": round(uneasy, 3)}}
 
     # --- 歇、睡、醒 ---
     def _rest(self, t: int, th: Thought) -> None:
         """念头的疏密：刚做完事 60 秒后下一个念头；没事、心里平静时念头变稀，越不安越密；收到消息马上。"""
         c, m = self.cfg.clock, self.cfg.mind
+        pace = A.tempo(self.inner, self.genome)   # 绷紧时念头来得快，蔫的时候慢；它自己说要等多久的不算
         if th.act == "sleep":
             self._sleep(t)
         elif th.act == "wait":
             self._idle(max(c.min_wait_minutes, min(th.minutes, c.max_wait_hours * 60)) * 60)
         elif th.act in ("do", "recall"):
-            self._idle(c.step_gap_seconds)
+            self._idle(c.step_gap_seconds * pace)
         else:
-            imps = N.impulses(self.inner.needs, self.genome)
+            imps = N.impulses(self.inner.needs, self.genome, absorbed=self.inner.affect.absorbed)
             unrest = clamp(max([self.inner.affect.arousal] + [i.strength for i in imps]
                                + [x.heat for x in self.self_.hot(1)]))
-            self._idle((m.idle_min_minutes + (m.idle_max_minutes - m.idle_min_minutes) * (1.0 - unrest)) * 60)
+            self._idle((m.idle_min_minutes + (m.idle_max_minutes - m.idle_min_minutes) * (1.0 - unrest)) * 60 * pace)
 
     def _idle(self, seconds: float) -> None:
         """等下一个念头。等的时候来了消息，就马上醒。"""
@@ -639,7 +668,7 @@ class Life:
     # --- 日志 ---
     def _log_moment(self, t: int, day: int, depth: str, n_slots: int, ordered: list, imps: list, recalls: list,
                     mood: str, th: Thought, result: ToolResult | None, info: dict, res, max_tokens: int,
-                    deep: bool) -> None:
+                    deep: bool, mind: dict) -> None:
         a = self.inner.affect
         kind = info.get("kind") or ""
         if th.act == "do":
@@ -668,7 +697,12 @@ class Life:
             "strongest_need": imps[0].need if imps else None,
             "serves": "rest" if th.act in ("wait", "sleep") else (N.serves(kind) if kind else None),
             "needs": {k: round(x, 3) for k, x in self.inner.needs.items()},
-            "affect": {"valence": round(a.valence, 3), "arousal": round(a.arousal, 3), "word": a.word},
+            "affect": {"valence": round(a.valence, 3), "arousal": round(a.arousal, 3), "word": a.word,
+                       "felt": round(a.felt, 3), "strain": round(a.strain, 3)},
+            # 情绪怎么改变了这一刻的脑子：清醒程度、热度、是哪一种滋味、把握被染了多少、念头的快慢
+            "mind": mind,
+            # 刚做的这类事带不带劲、有多投入、算不算磨（没做事时为空）
+            "engage": info.get("engage") if th.act == "do" else None,
             "recalls": recalls,
             "gut": ({"kind": kind, "expect": info["expect"], "known": info["known"]} if info else None),
             "surprise": info.get("surprise"), "appraisal": info.get("appraisal"),
@@ -686,7 +720,7 @@ class Life:
             "day": self.memory.day_of(now), "health": round(v.health, 3),
             "sleepiness": round(S.sleepiness(v.sleep_pressure, self._hour(now)), 3),
             "sleep_pressure": round(v.sleep_pressure, 3), "valence": round(a.valence, 3),
-            "arousal": round(a.arousal, 3), "strain": round(a.strain, 3),
+            "arousal": round(a.arousal, 3), "strain": round(a.strain, 3), "absorbed": round(a.absorbed, 3),
             "needs": {k: round(x, 3) for k, x in self.inner.needs.items()},
             "concerns": len(self.self_.concerns), "values": len(self.self_.values), "memory": self.memory.stats(),
             "spent_month": round(self.wallet.spent_month, 4), "brain": self.meta.get("brain")})

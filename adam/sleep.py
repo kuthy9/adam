@@ -248,7 +248,7 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
     a.valence = clamp(a.valence + (base - a.valence) * heal * 0.6, -1.0, 1.0)
     a.arousal = clamp(a.arousal + (0.3 - a.arousal) * 0.5)
     a.strain = clamp(a.strain * (1.0 - heal * 0.5))
-    a.word = ""
+    a.word, a.felt, a.absorbed = "", 0.0, 0.0   # 睡前的那股滋味、那阵投入，睡一觉就过去了
     # 细节会淡：执念越强的个体留得越多。
     rep.faded = memory.fade(now_ts, cfg.memory.fade_after_days, 0.6 - 0.4 * genome.t("obsession"))
     return rep
