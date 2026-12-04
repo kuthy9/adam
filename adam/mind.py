@@ -92,20 +92,28 @@ def parse_thought(raw: str, specs: list) -> Thought:
     return t
 
 
-def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamiliar: bool, quiet: bool) -> str:
-    """想多深：一闪、平常、认真。由唤起、利害和陌生程度决定。"""
+CLEAR = 0.6        # 清醒到这个程度，值得认真想的事才想得了“认真”这一档
+FOGGY = 0.35       # 不清醒到这个程度，只剩一闪念
+MIN_TOKENS = 120   # 再慌，也够写完一个念头加一行“→”
+
+
+def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamiliar: bool, quiet: bool,
+             clarity: float = 1.0) -> str:
+    """想多深：一闪、平常、认真。两样决定：这件事值不值得认真想（有消息、刚绷紧、钱紧、陌生），
+    和它此刻清不清醒。适度紧张、眼前有事时想得最周全；慌到头，值得认真想的事也只剩一闪念。"""
+    if clarity < FOGGY:
+        return "flash"
     if has_message or arousal >= 0.7 or survival_gap >= 0.7 or unfamiliar:
-        return "deep"
+        return "deep" if clarity >= CLEAR else "normal"
     if quiet and arousal < 0.4:
         return "flash"
     return "normal"
 
 
-def tokens_for(depth: str, cfg: MindConfig, sleepiness: float, health: float) -> int:
-    """这一刻能写多长：困了、身体差，想得短。"""
+def tokens_for(depth: str, cfg: MindConfig, clarity: float) -> int:
+    """这一刻能写多长：越不清醒（慌、困、长期紧张、身体差）想得越短。"""
     base = {"flash": cfg.flash_tokens, "deep": cfg.deep_tokens}.get(depth, cfg.normal_tokens)
-    fatigue = clamp((sleepiness - 0.5) / 0.5)
-    return max(80, round(base * (1 - 0.5 * fatigue) * (0.6 + 0.4 * clamp(health))))
+    return max(MIN_TOKENS, round(base * clamp(clarity)))
 
 
 class Mind:

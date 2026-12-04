@@ -32,6 +32,21 @@ def slots(arousal: float, base: int = 7) -> int:
     return max(4, min(base, round(base - 3 * (arousal - 0.5) / 0.5 - 0.01)))
 
 
+NEAR = ("impulse", "world")             # 眼前的：需要带来的冲动、外面刚发生的事
+FAR = ("lesson", "concern", "wander")   # 远的：教训、挂着的心事（含项目和后悔）、走神想起的旧事
+
+
+def bias(cands: list[Candidate], heat: float) -> None:
+    """心里越“热”，眼前的东西越响，远的东西越轻。克制靠的是教训和长远的心事；它们上不了台，鲁莽就来了。
+    热度 1（居中的个体热到头）：近的 +40%，远的 −50%。收到的消息、预感、触景生情想起的事不变。"""
+    heat = max(0.0, float(heat))
+    for c in cands:
+        if c.src in NEAR:
+            c.salience = min(1.0, c.salience * (1.0 + 0.4 * heat))
+        elif c.src in FAR:
+            c.salience = max(0.0, c.salience * (1.0 - 0.5 * heat))
+
+
 def compete(cands: list[Candidate], n: int) -> list[Candidate]:
     """按强度竞争。收到的消息一定上台；想起的记忆最多占 3 个位置。返回全部候选，上台的排在前面。"""
     order = sorted(cands, key=lambda c: (c.src == "message", c.salience), reverse=True)

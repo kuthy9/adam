@@ -382,7 +382,7 @@ class Life:
         depth = depth_of(arousal=a.arousal, survival_gap=needs["survival"] if last_result else 0.0,
                          has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing)
         deep = depth == "deep"
-        max_tokens = tokens_for(depth, self.cfg.mind, sleepy, v.health)
+        max_tokens = tokens_for(depth, self.cfg.mind, A.clarity(self.inner, g, sleepy))
         if deep and supports_thinking(self.brain_cfg):
             max_tokens += self.cfg.mind.thinking_extra_tokens
 

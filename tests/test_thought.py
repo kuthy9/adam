@@ -1,7 +1,7 @@
 from adam import prompts
 from adam.config import Config, MindConfig
 from adam.genome import HARD_RULES, Genome
-from adam.mind import Thought, depth_of, parse_thought, tokens_for
+from adam.mind import MIN_TOKENS, Thought, depth_of, parse_thought, tokens_for
 from adam.selfhood import Concern, Value
 from adam.tools import build_toolbox
 from adam.tools.accounts import AccountDesk
@@ -81,21 +81,23 @@ def test_ascii_arrow_and_fullwidth_colon_variants(tmp_path):
     assert parse_thought("**→ 歇：睡**", s).act == "sleep"
 
 
-def test_depth_tiers():
-    base = dict(arousal=0.3, survival_gap=0.1, has_message=False, unfamiliar=False, quiet=False)
-    assert depth_of(**base) == "normal"
-    assert depth_of(**{**base, "quiet": True}) == "flash"
-    assert depth_of(**{**base, "has_message": True, "quiet": True}) == "deep"
-    assert depth_of(**{**base, "arousal": 0.8}) == "deep"
-    assert depth_of(**{**base, "survival_gap": 0.8}) == "deep"
-    assert depth_of(**{**base, "unfamiliar": True}) == "deep"
+def test_depth_needs_a_reason_and_a_clear_head():
+    base = dict(arousal=0.5, survival_gap=0.2, has_message=False, unfamiliar=False, quiet=False)
+    assert depth_of(**base) == "normal" and depth_of(**{**base, "quiet": True, "arousal": 0.3}) == "flash"
+    for why in ({"has_message": True}, {"arousal": 0.75}, {"survival_gap": 0.8}, {"unfamiliar": True}):
+        assert depth_of(**{**base, **why}) == depth_of(**{**base, **why}, clarity=1.0) == "deep"
+        assert depth_of(**{**base, **why}, clarity=0.5) == "normal"     # 不够清醒：值得认真想也只能平常想
+        assert depth_of(**{**base, **why}, clarity=0.2) == "flash"      # 慌到头：只剩一闪念
+    assert depth_of(**base, clarity=0.2) == "flash"
+    assert depth_of(**{**base, "has_message": True, "quiet": True}, clarity=0.6) == "deep"
 
 
-def test_tokens_shrink_when_tired_or_unwell():
+def test_length_follows_clarity_but_never_too_short_to_act():
     cfg = MindConfig()
-    assert tokens_for("flash", cfg, 0.2, 1.0) == 200 and tokens_for("deep", cfg, 0.2, 1.0) == 1500
-    assert tokens_for("normal", cfg, 0.95, 1.0) < tokens_for("normal", cfg, 0.2, 1.0) == 600
-    assert tokens_for("normal", cfg, 0.2, 0.3) < 600 and tokens_for("flash", cfg, 1.0, 0.0) >= 80
+    assert tokens_for("flash", cfg, 1.0) == 200 and tokens_for("deep", cfg, 1.0) == 1500
+    assert tokens_for("normal", cfg, 1.0) == 600 and tokens_for("normal", cfg, 0.5) == 300
+    assert tokens_for("flash", cfg, 0.2) == MIN_TOKENS == 120 < tokens_for("flash", cfg, 1.0)
+    assert tokens_for("deep", cfg, 0.0) == MIN_TOKENS and tokens_for("deep", cfg, 3.0) == 1500
 
 
 def test_system_is_first_person_has_hard_rules_and_no_you(tmp_path):

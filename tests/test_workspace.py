@@ -1,4 +1,4 @@
-from adam.workspace import Candidate, compete, slots
+from adam.workspace import Candidate, bias, compete, slots
 
 
 def test_slots_shrink_with_arousal_grow_when_calm():
@@ -35,3 +35,28 @@ def test_idle_stage_is_memory_concern_self():
     cands = [Candidate("wander", "很久以前的一件事", 0.25), Candidate("concern", "挂着的事", 0.3)]
     assert all(c.on for c in compete(cands, 7))
     assert compete([], 7) == []
+
+
+def test_when_hot_the_near_gets_louder_and_the_far_fades():
+    def cands():
+        return [Candidate("impulse", "想挣点钱", 0.5), Candidate("world", "外面有变化", 0.5),
+                Candidate("lesson", "我知道：别急", 0.6), Candidate("concern", "那个项目", 0.6),
+                Candidate("wander", "很久以前", 0.3), Candidate("message", "消息", 1.0), Candidate("gut", "没底", 0.5),
+                Candidate("memory", "上次", 0.5)]
+
+    def sal(cs):
+        return {c.src: round(c.salience, 3) for c in cs}
+
+    cool, hot, wild = cands(), cands(), cands()
+    bias(cool, 0.0)
+    bias(hot, 1.0)
+    bias(wild, 1.5)
+    assert sal(cool) == sal(cands())
+    assert sal(hot) == {"impulse": 0.7, "world": 0.7, "lesson": 0.3, "concern": 0.3, "wander": 0.15,
+                        "message": 1.0, "gut": 0.5, "memory": 0.5}
+    assert sal(wild)["impulse"] == 0.8 and sal(wild)["lesson"] == 0.15
+    stage = [c.src for c in compete(hot, 4) if c.on]
+    assert "lesson" not in stage and "concern" not in stage and "impulse" in stage   # 克制靠的东西不在场了
+    loud = [Candidate("impulse", "得马上弄到钱", 0.9)]
+    bias(loud, 1.5)
+    assert loud[0].salience == 1.0                                                   # 再响也不超过 1
