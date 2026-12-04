@@ -13,7 +13,7 @@ from .genome import Genome
 from .state import NEEDS, clamp
 
 IMPULSE_AT = 0.35       # 缺口到这个程度才变成冲动
-RUNWAY_HORIZON = 14.0   # 钱能撑的天数少于它，生存的缺口开始张开
+RUNWAY_HORIZON = 14.0   # 钱能撑的天数少于它，生存的缺口开始张开（“求稳”居中时；7 … 21 天）
 MAX_HOURS = 24.0        # 一次最多按这么多小时算（机器停了很久，不能一下子全压上来）
 
 
@@ -49,20 +49,31 @@ def serves(kind: str) -> str | None:
     return None
 
 
-def survival_gap(runway_days: float | None) -> float:
+def weight(g: Genome, trait: str) -> float:
+    """一个“看重多少”的特质变成倍数：0 → 0.5 倍，0.5 → 1 倍（框架原来的数），1 → 1.5 倍。"""
+    return 0.5 + clamp(g.t(trait))
+
+
+def horizon(g: Genome | None = None) -> float:
+    """钱还能撑多少天，它就开始慌。越求稳，越早。"""
+    return RUNWAY_HORIZON * (weight(g, "security") if g is not None else 1.0)
+
+
+def survival_gap(runway_days: float | None, g: Genome | None = None) -> float:
     if runway_days is None:  # 还看不出钱能撑多久
         return 0.15
-    return clamp((RUNWAY_HORIZON - max(0.0, runway_days)) / RUNWAY_HORIZON)
+    days = horizon(g)
+    return clamp((days - max(0.0, runway_days)) / days)
 
 
 def passive(needs: dict, g: Genome, hours: float, runway_days: float | None, sleepiness: float) -> None:
     """时间流逝：生存和休息直接跟着身体走；另外三个缺口自己慢慢变大。"""
     hours = max(0.0, min(float(hours), MAX_HOURS))
     restless = 1.5 - g.t("patience")  # 耐心差的，没回报时烦得快
-    needs["survival"] = survival_gap(runway_days)
+    needs["survival"] = survival_gap(runway_days, g)
     needs["rest"] = clamp(sleepiness)
-    needs["competence"] = clamp(needs.get("competence", 0.0) + 0.010 * hours * restless)
-    needs["autonomy"] = clamp(needs.get("autonomy", 0.0) + 0.012 * hours * restless)
+    needs["competence"] = clamp(needs.get("competence", 0.0) + 0.010 * hours * restless * weight(g, "ambition"))
+    needs["autonomy"] = clamp(needs.get("autonomy", 0.0) + 0.012 * hours * restless * weight(g, "independence"))
     needs["novelty"] = clamp(needs.get("novelty", 0.0) + 0.020 * hours * (0.5 + g.t("curiosity")))
 
 
@@ -79,9 +90,9 @@ def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: fl
     if ok:
         c -= 0.05 + 0.5 * (1.0 - clamp(expected))  # 做成一件原本没把握的事，缺口小得多
     else:
-        c += 0.08 * restless * (0.5 + clamp(expected))
+        c += 0.08 * restless * (0.5 + clamp(expected)) * weight(g, "ambition")
     if blocked:
-        a += 0.25
+        a += 0.25 * weight(g, "independence")
     if self_initiated:
         a -= 0.3 if ok else 0.1
     if novelty > 0.5:

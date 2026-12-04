@@ -296,3 +296,11 @@ def test_same_as_numbers_refer_to_the_list_the_brain_was_shown(tmp_path):
     memory.add_episode("第二天的事", at(2, 10), 1, intensity=0.5)
     run(parts, at(2, 23))
     assert sorted(v.text for v in self_.values) == ["乙：不说假话", "甲：把活干完"] and self_.candidates == []
+
+
+def test_stamina_sets_the_length_of_a_day():
+    body = BodyConfig()
+    for s, awake, asleep in ((0.0, 12.0, 10.0), (0.5, 16.0, 8.0), (1.0, 20.0, 6.0)):
+        b = S.body_of(Genome(id="p", traits={"stamina": s}), body)
+        assert (b.awake_hours_to_full, b.sleep_hours_to_clear) == (awake, asleep) and b.collapse_after_hours == 4.0
+    assert body.awake_hours_to_full == 16.0                      # 配置本身不动

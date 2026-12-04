@@ -109,3 +109,27 @@ def test_absorbed_feels_less_tired_and_anger_wants_its_own_way():
     angry = {i.need: i.strength for i in N.impulses(needs, g, anger=1.0)}
     assert angry["autonomy"] == pytest.approx(0.65) and angry["rest"] == 0.6
     assert needs["rest"] == 0.6 and needs["autonomy"] == 0.5               # 缺口本身没动：身体的困照常在
+
+
+def who(**traits):
+    return Genome(id="p", traits=traits)
+
+
+def test_security_sets_how_early_money_worries():
+    assert [N.horizon(who(security=s)) for s in (0.0, 0.5, 1.0)] == [7.0, 14.0, 21.0]
+    assert N.survival_gap(10.0, who(security=0.0)) == 0.0 < N.survival_gap(10.0) < N.survival_gap(10.0, who(security=1.0))
+    needs = fresh()
+    N.passive(needs, who(security=1.0), 1.0, 10.0, 0.2)
+    assert needs["survival"] == pytest.approx(11 / 21)
+
+
+def test_ambition_and_independence_scale_their_gaps():
+    def after(g, **kw):
+        needs = fresh()
+        N.passive(needs, g, 10.0, None, 0.2)
+        N.on_outcome(needs, g, ok=False, expected=0.5, novelty=0.0, repeated=0, self_initiated=False, **kw)
+        return needs
+    low, mid, high = (after(who(ambition=a), blocked=False)["competence"] for a in (0.0, 0.5, 1.0))
+    assert mid > 0.1 and low == pytest.approx(0.5 * mid) and high == pytest.approx(1.5 * mid)
+    low, mid, high = (after(who(independence=a), blocked=True)["autonomy"] for a in (0.0, 0.5, 1.0))
+    assert mid > 0.1 and low == pytest.approx(0.5 * mid) and high == pytest.approx(1.5 * mid)

@@ -151,3 +151,66 @@ def test_cli_brain_explains_an_incomplete_entry(tmp_path, capsys):
     capsys.readouterr()
     assert main(["--config", cfg_path, "brain", "typo"]) == 1
     assert "provider" in capsys.readouterr().out
+
+
+def test_status_shows_the_caps_that_apply(tmp_path, capsys):
+    cfg_path = write_cfg(tmp_path, SIM + "wallet:\n  life_cap_usd: 5\n")
+    assert main(["--config", cfg_path, "birth", "--genome", GEN1]) == 0
+    capsys.readouterr()
+    assert main(["--config", cfg_path, "status"]) == 0
+    out = capsys.readouterr().out
+    assert "不设每月上限" in out and "上限 $30" not in out             # 模拟时钟：每月上限不起作用，就不要写得像起作用
+    assert "时钟：模拟" in out and "世界：沙盒" in out                   # 出生时定下的，写出来免得猜
+    assert "这条命调用大脑已花：$0.00 / 上限 $5.00" in out
+    (tmp_path / "r").mkdir()
+    real = write_cfg(tmp_path / "r", "world:\n  mode: sandbox\n")      # 真实时钟、没设每条命的上限
+    assert main(["--config", real, "birth", "--genome", GEN1]) == 0
+    capsys.readouterr()
+    assert main(["--config", real, "status"]) == 0
+    out = capsys.readouterr().out
+    assert "/ 上限 $30.00" in out and "这条命调用大脑已花" not in out
+
+
+def test_the_package_and_the_framework_agree_on_the_version():
+    import tomllib
+
+    import adam as pkg
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.1"
+
+
+def test_docs_tell_kris_how_to_run_a_cohort():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for must in ("adam cohort new", "adam cohort run", "adam cohort status", "life_cap_usd", "实验额度用完",
+                 "汇总.md", "求稳", "好胜", "要自由", "韧性", "精力"):
+        assert must in readme, must
+    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
+    assert "life_cap_usd" in example and "min_real_gap_seconds" in example
+    assert load_config(str(ROOT / "config.example.yaml")).wallet.life_cap_usd == 0.0     # 例子里默认不设
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    assert "life_cap" in logs and "cohorts/" in logs
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "adam/cohort.py" in claude and "沙盒" in claude and "life_cap_usd" in claude
+    assert claude.index("一批个体（0.3.1 加的）") < claude.index("`adam/cohort.py`") < claude.index("心智层（v3）")
+    # 审查之后补上的：这些都是 Kris 真的会照着做的话
+    for must in ("docker start adam-c1", "docker compose build", "升级到 0.3.1", "出生时定下",
+                 "data/cohorts/", "正在跑", "config_ignored"):
+        assert must in readme + logs, must
+    assert "互不相干" not in readme
+    # Kris 2026-12-04 定的：一批个体可以读网页、用 HTTP 接口；账号申请不再通知
+    for must in ("tools.offline", "adam revoke", "不再通知"):
+        assert must in readme, must
+    for gone in ("一批里的个体没有“读网页”", "一批个体够不着外面的世界", "一批里的个体够不着外面", "每递一次你的手机会收到"):
+        assert gone not in readme + logs + claude, gone          # 文档不能还说它们够不着、还说每次申请都通知
+    assert "offline" in example and "一律是 true" not in example
+
+
+def test_compose_runs_cohorts_in_a_service_that_never_restarts():
+    import yaml
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    life, batch = compose["adam"], compose["cohort"]
+    assert life["restart"] == "unless-stopped"                 # 按真实时间活着的那条命：容器挂了要自己起来
+    assert batch["restart"] == "no" and "container_name" not in batch and batch["profiles"] == ["cohort"]
+    assert batch["volumes"] == life["volumes"] and batch["image"] == life["image"]    # 同一个镜像、同一份数据
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "docker compose run -d --name adam-c1 cohort adam cohort run c1" in readme

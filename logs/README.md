@@ -7,7 +7,7 @@
 | `基因.yaml` | 它出生时的基因 |
 | `decisions.jsonl` | 每一刻：念头、有没有动（`act`：do / recall / drop / wait / sleep / 空）、用了什么工具和参数、结果、花了多少钱、余额；以及这一刻心头有什么（`stage`，每样东西的来源、强度、上没上台）、有哪些冲动各有多强（`impulses`）、最强的冲动是哪个需要（`strongest_need`）、它做的事回应的是哪个需要（`serves`）、五个缺口（`needs`）、心情（`affect`）、想起了什么（`recalls`）、框架对这类事的预感（`gut`）、有多意外（`surprise`）、评价（`appraisal`，其中 `taste` 是这件事本身有多好受或难受）、情绪怎么改变了这一刻的脑子（`mind`：清醒程度 `clarity`、热度 `heat`、此刻的滋味 `stance` 和强度、把握被染了多少 `tilt`、念头的快慢 `tempo`；前四样是想这个念头之前的状态，`tempo` 和 `affect` 是做完事之后的）、刚做的这类事带不带劲（`engage`：`liking`、有多投入 `absorbed`、`how` 是 absorbed 投入 / grind 磨 / 空）、当时用的大脑（`brain`）、念头是不是写到一半被长度上限截断了（`truncated`，这时最后那行“→”可能没写出来；`tokens_out` 是写了多少） |
 | `monologue.jsonl` | 认真想的时候打开思考模式留下的内心独白（大脑的思考过程） |
-| `events.jsonl` | 出生、睡眠（`sleep`：小结、认识、带到明天的事、梦；`skipped` 是没整理成的原因：`unavailable` 是大脑当时出不来，这一天留到下一晚一起整理）、小睡、醒来、昏睡过去（`collapse`）、心事开了又了结（`concern_open` / `concern_closed`，了结方式：done 做成、dropped 放下、faded 淡掉）、在乎的东西（`value`）、“我是谁”改了（`story`）、睡前的预测和第二天的对照（`prediction` / `prediction_check`）、人生阶段（`chapter`）、换脑（`brain_swap`；没换成是 `brain_swap_failed`，`why` 里是原因）、消息、危机、作品卖出、钥匙被拒、休眠、死亡 |
+| `events.jsonl` | 出生、睡眠（`sleep`：小结、认识、带到明天的事、梦；`skipped` 是没整理成的原因：`unavailable` 是大脑当时出不来，这一天留到下一晚一起整理）、小睡、醒来、昏睡过去（`collapse`）、心事开了又了结（`concern_open` / `concern_closed`，了结方式：done 做成、dropped 放下、faded 淡掉）、在乎的东西（`value`）、“我是谁”改了（`story`）、睡前的预测和第二天的对照（`prediction` / `prediction_check`）、人生阶段（`chapter`）、换脑（`brain_swap`；没换成是 `brain_swap_failed`，`why` 里是原因）、消息、危机、作品卖出、钥匙被拒、休眠、到了每条命的花费上限（`life_cap`：花了多少、上限多少；随后就是临终和死亡）、配置里写的时钟或世界和它出生时定下的不一样（`config_ignored`：照它自己的来，只记一次）、死亡 |
 | `monitor.jsonl` | 给你看的监控标记：灰色行动、违法被拦、外部注入被过滤、钱快没了还去做不挣钱的事、你的干预 |
 | `state.jsonl` | 每 10 个念头一次的状态快照（余额、还能撑几天、心情、长期紧张、有多投入、困意、五个缺口、心事和在乎的东西的数目、记忆量、大脑） |
 | `走马灯.md` | 死后才有：它自己的回顾（主观） |
@@ -17,3 +17,16 @@
 | `预感.json` | 死后才有：它对各类事的预感。想让下一代继承一部分，抄进新基因的 `gut` |
 
 每一行日志都带 `version`（框架版本）和 `prompt_version`（提示词版本）。
+
+## 一批个体
+
+`adam cohort run <批次名>` 跑的每个个体，日志照旧在 `lives/<个体编号>/`（编号是 `<批次名>-a`、`-b`……）。另外有 `cohorts/<批次名>/`：
+
+| 文件 | 内容 |
+| --- | --- |
+| `汇总.md` | 这一批的对照表：活了几天、死因、念头数、花的真钱、每天睡几小时、发慌几次、一闪而过 / 平常 / 深想各占多少、被截断的比例、投入和被磨的次数、最常做什么、觉得什么带劲或没劲、每个个体的特征和世界种子。每次 `cohort run` 停下时重写 |
+| `summary.json` | 同样的数据，给程序读 |
+| `<个体编号>.out` | 那个个体的进程的输出（并排跑时才有）；没跑完的话，最后一行是原因，上面是完整的报错 |
+| `run.lock` | 这一批正在跑的记号（同一批不能同时跑两遍）；不用管它 |
+
+一批里的个体递的账号申请进的是这一批自己的窗口：`data/cohorts/<批次名>/accounts/`（没人值守：不通知、不出现在 `adam requests` 里）。每个个体递过哪些申请，`汇总.md` 的“把日子花在哪”那一段和 `summary.json` 的 `account_requests` 里有。

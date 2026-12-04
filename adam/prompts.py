@@ -131,8 +131,12 @@ def inner_dream(a: str, b: str) -> str:
 
 
 def inner_review(memories: list[str], story: str, values: list[str], chapters: list[str], cause: str) -> str:
-    head = (f"我的生命将要结束（{cause}）。" if cause.startswith("被 Kris 结束")
-            else f"我的钱即将用完（{cause}）。")
+    if cause.startswith("被 Kris 结束"):
+        head = f"我的生命将要结束（{cause}）。"
+    elif cause.startswith("实验额度用完"):   # 到了每条命的花费上限：它的钱并没有用完，也不是它做错了什么
+        head = "我的生命将要结束（给这一世的额度用完了，不是我自己造成的）。"
+    else:
+        head = f"我的钱即将用完（{cause}）。"
     return f"""{head}这是我最后的时刻，用预留的一点钱回顾我的一生。
 
 我的来历：{"、".join(chapters) or "（还没来得及分出阶段）"}

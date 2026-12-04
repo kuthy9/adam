@@ -103,4 +103,28 @@ def test_config_has_v2_sections():
 
 def test_version_bumped():
     import adam
-    assert adam.__version__ == "0.3.0" and adam.PROMPT_VERSION == "p4"
+    assert adam.__version__ == "0.3.1" and adam.PROMPT_VERSION == "p5"
+
+
+def test_life_cap_counts_only_what_the_brain_cost(tmp_path):
+    cfg = WalletConfig(seed_usd=100, life_cap_usd=1.0, rent_usd_per_day=0.0)
+    w = Wallet(tmp_path / "wallet.json", cfg, FakeClock(0))
+    w.spend(0.6, "thought", brain=True)
+    w.spend(5.0, "sandbox:business")          # 沙盒里花的不是真钱
+    w.earn(50, "x")
+    assert w.spent_brain == pytest.approx(0.6) and not w.life_capped()
+    w.overhead(0.4, "judge_world")            # 世界那一侧的判定也是真的在调用大脑
+    assert w.spent_brain == pytest.approx(1.0) and w.life_capped()
+    again = Wallet(tmp_path / "wallet.json", cfg, FakeClock(0))
+    assert again.spent_brain == pytest.approx(1.0) and again.life_capped()     # 重启不清零
+    free = Wallet(tmp_path / "b.json", WalletConfig(), FakeClock(0))
+    free.spend(99.0, "thought", brain=True)
+    assert not free.life_capped()             # 没设上限
+
+
+def test_old_wallet_files_load_without_the_new_count(tmp_path):
+    w = Wallet(tmp_path / "wallet.json", WalletConfig(life_cap_usd=1.0), FakeClock(0))
+    d = json.loads((tmp_path / "wallet.json").read_text(encoding="utf-8"))
+    d.pop("spent_brain")
+    (tmp_path / "wallet.json").write_text(json.dumps(d), encoding="utf-8")
+    assert Wallet(tmp_path / "wallet.json", WalletConfig(life_cap_usd=1.0), FakeClock(0)).spent_brain == 0.0

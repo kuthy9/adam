@@ -165,3 +165,10 @@ def test_a_cut_off_impulse_is_not_acted_on(tmp_path):
     whole = parse_thought("→ 做：diary 记一笔\n然后我又想了很多，想到一半", specs(tmp_path), truncated=True)
     assert whole.act == "do" and whole.tool == "diary" and not whole.fallback   # 那一行写完了，后面才断
     assert parse_thought("→ 做：diary 记一笔", specs(tmp_path)).act == "do"      # 没被截断：照常
+
+
+def test_a_life_ended_by_the_cap_is_told_so_in_its_own_voice():
+    text = prompts.inner_review(["一件事"], "我是谁", ["不骗人"], ["头一周"], "实验额度用完（不是它自己造成的）")
+    head = text.split("\n")[0]
+    assert head.startswith("我的生命将要结束") and "不是我自己造成的" in head
+    assert "它" not in head and "钱即将用完" not in head and "实验" not in head     # 第一人称；它的钱并没有用完

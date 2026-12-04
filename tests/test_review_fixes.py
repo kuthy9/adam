@@ -240,10 +240,11 @@ def test_402_is_not_retried(monkeypatch):
     assert len(seen) == 1
 
 
-# 9. 模拟时钟只能配模拟模型
+# 9. 模拟时钟配真的模型：只在沙盒里可以（0.3.1 起；以前一律不行）
 def test_simulated_clock_refuses_real_provider(tmp_path):
     cfg = sim_cfg(tmp_path)
     cfg.llm.provider = "openai"
+    cfg.world.mode = "real"
     with pytest.raises(ValueError):
         Life.birth(Genome(id="g"), cfg, life_id="F10")
 

@@ -342,3 +342,34 @@ def test_every_new_lever_can_be_switched_off_in_the_genome():
     assert inner.affect.absorbed == 0.0
     for name in ("wound_clarity", "heat", "tint", "tempo", "strain_mind", "passion"):
         assert G.gain(name) == 1.0
+
+
+def test_resilience_bounces_back_faster_and_takes_less_damage():
+    def hit(r):
+        inner = Inner.fresh(G)
+        inner.affect.valence = -0.8
+        A.settle(inner, Genome(id="p", traits={"resilience": r}), 1.0)
+        return inner.affect.valence
+    assert hit(0.0) < hit(0.5) < hit(1.0)
+
+    def worn(r):
+        inner = Inner.fresh(G)
+        inner.affect.strain, inner.affect.valence, inner.affect.arousal = 1.0, -0.6, 0.7
+        A.settle(inner, Genome(id="p", traits={"resilience": r}), 0.25)
+        return 1.0 - inner.vitals.health
+    assert worn(0.5) > 0 and worn(0.0) == pytest.approx(1.5 * worn(0.5)) and worn(1.0) == pytest.approx(0.5 * worn(0.5))
+
+
+def test_being_pushed_hurts_the_freedom_loving_more():
+    from adam.intuition import felt_value
+
+    def ground(i):
+        g = Genome(id="p", traits={"independence": i})
+        inner = Inner.fresh(g)
+        A.engage(inner, g, -0.8, pushed=True)
+        A.settle(inner, g, 1.0)
+        return inner.needs["autonomy"]
+    assert ground(0.5) > 0 and ground(0.0) == pytest.approx(0.5 * ground(0.5))
+    assert ground(1.0) == pytest.approx(1.5 * ground(0.5))
+    assert felt_value(1, 0.06, 0.0, pushed=True, weight=1.5) == pytest.approx(0.042 - 0.225)
+    assert felt_value(1, 0.06, 0.0, weight=1.5) == pytest.approx(0.042)

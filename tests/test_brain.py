@@ -112,3 +112,25 @@ def test_truncated_output_is_reported(monkeypatch):
     assert post({**ANTHROPIC_REPLY, "stop_reason": "max_tokens"}, AnthropicClient, acfg).truncated is True
     assert post({**ANTHROPIC_REPLY, "stop_reason": "end_turn"}, AnthropicClient, acfg).truncated is False
     assert MockClient(1).complete(LLMRequest("thought", "s", "p")).truncated is False
+
+
+def test_mind_waits_between_calls_only_when_told(tmp_path):
+    from adam.clock import FakeClock
+    from adam.config import WalletConfig
+    from adam.mind import Mind
+    from adam.wallet import Wallet
+    waits, t = [], [100.0]
+    mind = Mind(MockClient(1), Wallet(tmp_path / "w.json", WalletConfig(), FakeClock(0)), Config())
+    mind._now = lambda: t[0]
+    mind._sleep = lambda s: (waits.append(round(s, 3)), t.__setitem__(0, t[0] + s))
+    req = LLMRequest("thought", "s", "p", 100, {"tools": []})
+    mind.say(req)
+    mind.say(req)
+    assert waits == []                        # 不设间隔就不等
+    mind.gap_s = 1.0
+    t[0] += 5.0
+    mind.say(req)                             # 离上一次已经很久：不等
+    t[0] += 0.3
+    mind.say(req)                             # 才过了 0.3 秒：等够 1 秒
+    mind.judge("judge_world", "p", {})        # 世界那一侧的判定也一样
+    assert waits == [0.7, 1.0]

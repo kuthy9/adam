@@ -61,12 +61,13 @@ def kind_name(kind: str) -> str:
     return _NAMES.get(head) or "这类事"
 
 
-def felt_value(sign: int, strength: float, mood: float, pushed: bool = False) -> float:
+def felt_value(sign: int, strength: float, mood: float, pushed: bool = False, weight: float = 1.0) -> float:
     """记进账本的“当时的感受”：这件事做起来本身有多好受或难受（strength 用评价里的 taste：不看意外不意外，
     也不算拿到钱的那口气），加上一部分做它时的心情；被钱逼着去做的（pushed），再难受一截。
-    所以一件挣钱的活，只要是被逼着做的，做熟了、回回挣到钱，也会变成没劲；它自己在乎的事不会。"""
-    return clamp(0.7 * sign * clamp(strength) + 0.3 * clamp(mood, -1.0, 1.0) - (COMPELLED if pushed else 0.0),
-                 -1.0, 1.0)
+    所以一件挣钱的活，只要是被逼着做的，做熟了、回回挣到钱，也会变成没劲；它自己在乎的事不会。
+    weight：这个个体有多看重按自己的意思来（“要自由”），被逼着做就有多难受。"""
+    return clamp(0.7 * sign * clamp(strength) + 0.3 * clamp(mood, -1.0, 1.0)
+                 - (COMPELLED * weight if pushed else 0.0), -1.0, 1.0)
 
 
 def _num(x, default: float = 0.0) -> float:

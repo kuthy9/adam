@@ -10,6 +10,9 @@
 - 给大脑的文字全部第一人称，不写“你是……”，不写性格描述；最外面只有 `prompts.FRAME` 那一句。
 - 需要、情感、预感、想起，都不调用模型；不能依赖某一家模型特有的功能。
 - 情绪和性格只通过四个旋钮起作用：想得了多久、心里装得下什么、念头的快慢、事情在心里的感觉。不按名字模拟激素，不加给人看的数值条；不把“我很冲动”“我现在很慌”这类话写给大脑。新加的每一样都要能被切除检验。
+- 个体之间的差别只写在基因的特质里（性格、求稳 / 好胜 / 要自由、韧性、精力、心情的底色）和各自的世界种子里，取 0.5 时等于框架原来的数；一批个体共用底稿的其余部分。聪明程度不做成特质（它是大模型的差别）。
+- 真的大脑配模拟时钟（加速）只允许用在沙盒里出生、并且设了每条命花费上限的命上（`Life._fast_problem`，出生、接着跑、换脑时都查）；真实世界的命只按真实时间过。模拟时钟下不用每月上限，管真钱的是每条命的上限（`wallet.life_cap_usd`，`adam cohort run` 默认 $5），到了就以“实验额度用完（不是它自己造成的）”结束并留下报告。
+- 一条命的时钟是哪一种、活在哪个世界、花费上限、账号窗口、够不够得着外面，出生时定下，记在 `life.json` 的 `own` 里（`life.own_config`）；之后改 `config.yaml` 对它不起作用（记一条 `config_ignored`）。新加这一类“出生时定下”的设置，要一起加进 `own`。
 - 心智层的模块都不碰钱包：只有 `adam/life.py` 和 `adam/mind.py` 调钱包。
 - 每个对外动作都要过守卫（`adam/guard.py` 的 `check_outward`）；灰色照常执行并实时通知 Kris。不写任何注册账号、绕过验证码的工具。
 - 密钥只会发往 `config.yaml` 里登记的地址，不能出现在日志、观察和提示词里。
@@ -25,6 +28,8 @@ pip install -e ".[dev]"
 pytest -q                                              # 全部测试，用模拟模型，不花钱
 adam run --auto-birth genomes/gen1.yaml --max-steps 50 # 本地试跑（config 里 clock.simulated: true、world.mode: sandbox）
 adam status
+adam cohort new c1 --base genomes/gen1.yaml --n 4      # 从底稿生成一批各不相同的个体（genomes/c1/）
+adam cohort run c1 --serial --max-steps 50             # 沙盒 + 模拟时钟跑这一批；汇总在 logs/cohorts/c1/
 ```
 
 ## 结构
@@ -35,6 +40,9 @@ adam status
 - `adam/guard.py`、`adam/notify.py`、`adam/logs.py`：世界的法律、实时通知 Kris（ntfy）、日志
 - `adam/world.py`：沙盒小世界（按小时出活）
 - `adam/training.py`：每次睡眠后攒训练数据（融合第二层的准备）
+
+一批个体（0.3.1 加的）：
+- `adam/cohort.py`：从底稿生成基因、每个个体一个进程并排跑、读日志出汇总（不调用模型，不动钱包）。一批个体和别的命一样能读网页、用通用 HTTP 接口（Kris 定的；`tools.offline: true` 可以关掉），所以照样受守卫和 `adam revoke` 管；它们有自己的账号窗口（`data/cohorts/<批次名>/accounts/`，挂在主窗口下面：没人值守，申请只记不通知，主窗口收回的钥匙在这里也算收回）
 
 心智层（v3）：
 - `adam/needs.py`：五个需要的缺口（生存、休息、胜任、自主、新奇），缺口大了变成冲动
@@ -48,4 +56,4 @@ adam status
 - `adam/llm.py`：大脑接口（任何对话式模型都能接）、模拟大脑
 - `adam/life.py`、`adam/reports.py`：一个念头的回路、生命周期、临终走马灯、尸检、传承信、下一代基因草稿
 - 设计：Claude Docs《数字生命框架 · 设计文档 v0.2》的「v3 设计」标签页
-- 计划：`docs/superpowers/plans/2026-12-03-v3-mind-layer.md`（v3 计划一）；更早的在同一个目录
+- 计划：`docs/superpowers/plans/2026-12-03-v3-mind-layer.md`（v3 计划一）、`2026-12-04-v3-affect-character.md`（情绪、性格与热爱）、`2026-12-04-fast-sandbox-cohort.md`（加速的沙盒与一批个体）；更早的在同一个目录

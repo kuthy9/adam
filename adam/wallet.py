@@ -25,6 +25,10 @@ class MonthlyCapReached(Exception):
     """本月花费到了 Kris 设的上限：休眠到下个月，不算死亡。"""
 
 
+class LifeCapReached(Exception):
+    """这条命调用大脑花的真钱到了上限（wallet.life_cap_usd）。"""
+
+
 class Wallet:
     def __init__(self, path: str | Path, cfg: WalletConfig, clock):
         self.path = Path(path)
@@ -39,6 +43,7 @@ class Wallet:
                 now = clock.now()
                 self._balance = float(cfg.seed_usd)
                 self._spent_month = 0.0
+                self._spent_brain = 0.0
                 self.month = month_of(now)
                 self._last_rent_at = now
                 self.created_at = now
@@ -48,6 +53,7 @@ class Wallet:
         d = json.loads(self.path.read_text(encoding="utf-8"))
         self._balance = float(d["balance"])
         self._spent_month = float(d["spent_month"])
+        self._spent_brain = float(d.get("spent_brain", 0.0))   # 这条命一生调用大脑花的真钱；旧的钱包文件没有这一项
         self.month = d["month"]
         self._last_rent_at = float(d["last_rent_at"])
         self.created_at = float(d.get("created_at", self._last_rent_at))
@@ -66,6 +72,11 @@ class Wallet:
     def spent_month(self) -> float:
         self._fresh()
         return self._spent_month
+
+    @property
+    def spent_brain(self) -> float:
+        self._fresh()
+        return self._spent_brain
 
     @property
     def last_rent_at(self) -> float:
@@ -90,6 +101,7 @@ class Wallet:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"balance": self._balance, "spent_month": self._spent_month, "month": self.month,
+                                   "spent_brain": self._spent_brain,
                                    "last_rent_at": self._last_rent_at, "created_at": self.created_at}),
                        encoding="utf-8")
         tmp.replace(self.path)
@@ -100,16 +112,20 @@ class Wallet:
             self._roll()
             fn()
 
-    def spend(self, usd: float, what: str, self_share: float = 0.0) -> None:
+    def spend(self, usd: float, what: str, self_share: float = 0.0, brain: bool = False) -> None:
+        """brain：这笔钱是不是调用大脑花掉的真钱（沙盒里别的花销是沙盒自己的钱，不算进每条命的上限）。"""
         def go():
             self._balance -= usd
             self._spent_month += usd
+            if brain:
+                self._spent_brain += usd
             self._record("spend", usd, what, self_usd=round(usd * max(0.0, min(1.0, self_share)), 8))
         self._mutate(go)
 
     def overhead(self, usd: float, what: str) -> None:
         def go():
             self._spent_month += usd
+            self._spent_brain += usd   # 世界那一侧的判定也是真的在调用大脑
             self._record("overhead", usd, what)
         self._mutate(go)
 
@@ -148,6 +164,10 @@ class Wallet:
             self._load()
             self._roll()
             return self._spent_month >= self.cfg.monthly_cap_usd
+
+    def life_capped(self) -> bool:
+        cap = self.cfg.life_cap_usd
+        return cap > 0 and self.spent_brain >= cap - 1e-9
 
     def is_broke(self) -> bool:
         return self.balance <= self.cfg.dying_reserve_usd + 1e-9
