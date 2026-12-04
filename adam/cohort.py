@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import random
 import signal
 import subprocess
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import Config, brain_config
+from .filelock import Busy, locked
 from .genome import Genome, load_genome, save_genome
 from .intuition import DISLIKE, LIKE, Gut, kind_name
 from .life import Life
@@ -64,8 +66,9 @@ def spawn(base: Genome, name: str, n: int) -> list[Genome]:
         g.id = f"{name}-{_tag(i, n)}"
         g.traits = {k: _near(rng, float(v), VARY, -1.0 if k == "desperation" else 0.0, 1.0)
                     for k, v in base.traits.items()}
-        for k in ("joy", "anxiety"):
-            g.emotion_baseline[k] = _near(rng, float(base.emotion_baseline[k]), MOOD_VARY, 0.0, 1.0)
+        shift = round(rng.uniform(-MOOD_VARY, MOOD_VARY), 2)   # 心情的底色（joy - anxiety）整个挪这么多：两头各担一半
+        g.emotion_baseline["joy"] = max(0.0, min(1.0, round(float(base.emotion_baseline["joy"]) + shift / 2, 3)))
+        g.emotion_baseline["anxiety"] = max(0.0, min(1.0, round(float(base.emotion_baseline["anxiety"]) - shift / 2, 3)))
         seed = rng.randrange(1, 1_000_000)
         while seed in seeds:
             seed = rng.randrange(1, 1_000_000)
@@ -97,18 +100,27 @@ def members(folder: str | Path) -> list[Path]:
 
 
 # --- 跑 ---
-def prepare(cfg: Config, cap: float = DEFAULT_CAP) -> Config:
-    """一批个体用的配置：一定是沙盒、模拟时钟（加速），每条命花的真钱有上限。原来的配置不动。"""
+def prepare(cfg: Config, cap: float = DEFAULT_CAP, name: str = "") -> Config:
+    """一批个体用的配置。原来的配置不动。
+    - 一定是沙盒、模拟时钟（加速），每条命花的真钱一定有上限；
+    - 够不着外面的世界：不装读网页和通用 HTTP 接口（.env 里的钥匙是给真实世界里的那条命的，时间也对不上）；
+    - 有自己的账号窗口（data/cohorts/<批次名>/accounts/）：申请照样可以递，但不和按真实时间活着的那条命混在一起。"""
+    cap = float(cap)
+    if not (math.isfinite(cap) and cap > 0):
+        raise ValueError("每条命的花费上限要大于 0：加速的命想一个念头就花一次真钱，不能没有上限。")
     fast = copy.deepcopy(cfg)
     fast.clock.simulated = True
     fast.world.mode = "sandbox"
-    fast.wallet.life_cap_usd = float(cap)
+    fast.wallet.life_cap_usd = cap
+    fast.tools.offline = True
+    fast.paths.desk = f"cohorts/{name}" if name else "cohorts"
     return fast
 
 
-def live_one(cfg: Config, genome_path: str | Path, max_steps: int | None = None, sleep=time.sleep,
+def live_one(cfg: Config, genome_path: str | Path, max_steps: int | None = None, sleep=None,
              max_pauses: int = MAX_PAUSES) -> str:
     """让一个个体活：没出生就出生，出生了就接着活，一直到死（或者步数用完）。cfg 要先过 prepare。"""
+    sleep = sleep or time.sleep
     path = Path(genome_path)
     life_id = path.stem
     if (Path(cfg.paths.data_dir) / "lives" / life_id / "life.json").exists():
@@ -120,6 +132,8 @@ def live_one(cfg: Config, genome_path: str | Path, max_steps: int | None = None,
         before = life.tick
         status = life.run(max_steps)
         if status != "paused" or max_steps is not None:
+            return status
+        if not (life.meta.get("paused") or {}).get("retry", True):   # 密钥不对、没钱了：等也没用，要人来修
             return status
         pauses = 0 if life.tick > before else pauses    # 中间想成过，就重新数
         if pauses >= max_pauses:                        # 大脑一直出不来：先停下，不在这里空等
@@ -135,13 +149,21 @@ def run(cfg: Config, name: str, folder: str | Path, cap: float = DEFAULT_CAP, se
     paths = members(folder)
     if not paths:
         raise ValueError(f"{folder} 里没有基因文件。先运行：adam cohort new {name} --base genomes/gen1.yaml")
+    fast = prepare(cfg, cap, name)   # 上限不对的话，在这里就停下
     out_dir = Path(cfg.paths.logs_dir) / "cohorts" / name
     out_dir.mkdir(parents=True, exist_ok=True)
+    try:   # 同一批不能同时跑两遍：两个进程抢着替同一个个体想，念头会想两次、钱会花两次、日志会乱
+        with locked(out_dir / "run.lock", wait=False):
+            return _run(cfg, fast, name, folder, paths, out_dir, cap, serial, max_steps, config_path, child)
+    except Busy:
+        raise ValueError(f"批次 {name} 正在跑（另一个 adam cohort run 还没停）。等它停下，或者先把它停掉。") from None
+
+
+def _run(cfg, fast, name, folder, paths, out_dir, cap, serial, max_steps, config_path, child) -> dict:
     all_dead = all(_json(Path(cfg.paths.data_dir) / "lives" / p.stem / "life.json").get("status") == "dead"
                    for p in paths)
     errors: dict[str, str] = {}
     if serial:
-        fast = prepare(cfg, cap)
         for p in paths:
             try:
                 live_one(fast, p, max_steps)
@@ -167,7 +189,7 @@ def run(cfg: Config, name: str, folder: str | Path, cap: float = DEFAULT_CAP, se
             for p, _, proc in procs:
                 code = proc.wait()
                 if code != 0:
-                    errors[p.stem] = f"进程以 {code} 退出：{_tail(out_dir / f'{p.stem}.out')}"
+                    errors[p.stem] = f"进程以 {code} 退出：{_tail(out_dir / f'{p.stem}.out')}"[:500]
         finally:
             for _, log, proc in procs:
                 if proc.poll() is None:   # 这边被打断了：把它们也停下。每个念头之后都存过盘，下次接着活
@@ -186,12 +208,13 @@ def _stop(signum, frame):
     raise SystemExit(128 + signum)
 
 
-def _tail(path: Path, lines: int = 3) -> str:
+def _tail(path: Path) -> str:
+    """那个进程最后说的一句话（出了事的话，cohort _one 会在最后用一句人话说明）。"""
     try:
         text = [x for x in path.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
     except OSError:
         return ""
-    return " / ".join(text[-lines:])[-400:]
+    return text[-1][:400] if text else ""
 
 
 # --- 汇总（只读日志和存档） ---
@@ -204,7 +227,8 @@ def _json(path: Path) -> dict:
 
 def _row(cfg: Config, path: Path, error: str = "") -> dict:
     life_id = path.stem
-    row = {"id": life_id, "status": "没跑完" if error else "没出生", "cause": "", "error": error,
+    row = {"id": life_id, "status": "没跑完" if error else "没出生", "cause": "", "error": error, "stopped": "",
+           "version": "", "brain": "",
            "traits": {}, "mood": None, "world_seed": None, "days": 0.0, "thoughts": 0, "spent_brain": 0.0,
            "balance": None, "earned": 0.0, "depth": {}, "panics": 0, "truncated": 0.0,
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
@@ -225,6 +249,9 @@ def _row(cfg: Config, path: Path, error: str = "") -> dict:
     if not error:
         row["status"] = meta.get("status", "alive")
     row["cause"] = (meta.get("death") or {}).get("cause") or meta.get("dying_cause") or ""
+    row["version"], row["brain"] = str(meta.get("version") or ""), str(meta.get("brain") or "")
+    if meta.get("paused") and meta.get("status") == "alive":   # 还活着，但停在大脑出不来的地方
+        row["stopped"] = f"大脑出不来：{meta['paused'].get('error') or '原因不明'}"
     row["thoughts"] = int(meta.get("tick", 0))
     row["days"] = round(max(0.0, float(meta.get("sim_time", 0)) - float(meta.get("born_ts", 0))) / 86400, 1)
     row["health"] = round(float(((meta.get("inner") or {}).get("vitals") or {}).get("health", 0.0)), 2)
@@ -260,14 +287,18 @@ def _row(cfg: Config, path: Path, error: str = "") -> dict:
 
 def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = None,
               cap: float = DEFAULT_CAP) -> dict:
-    try:
-        b = brain_config(cfg, cfg.brain or "default")
-        brain = f"{cfg.brain or 'default'}（{b.model or b.provider}）"
-    except (KeyError, ValueError):
-        brain = cfg.brain or "default"
-    return {"name": name, "version": __version__, "cap_usd": cap, "brain": brain,
-            "at": datetime.now().isoformat(timespec="seconds"),
-            "individuals": [_row(cfg, p, (errors or {}).get(p.stem, "")) for p in members(folder)]}
+    rows = [_row(cfg, p, (errors or {}).get(p.stem, "")) for p in members(folder)]
+    # 这一批是哪个版本的框架、哪个大脑活出来的：看它们自己记下的，不看现在的代码和配置
+    versions = sorted({r["version"] for r in rows if r["version"]}) or [__version__]
+    brains = []
+    for b in sorted({r["brain"] for r in rows if r["brain"]}) or [cfg.brain or "default"]:
+        try:
+            c = brain_config(cfg, b)
+            brains.append(f"{b}（{c.model or c.provider}）")
+        except (KeyError, ValueError):
+            brains.append(b)
+    return {"name": name, "version": "、".join(versions), "cap_usd": cap, "brain": "、".join(brains),
+            "at": datetime.now().isoformat(timespec="seconds"), "individuals": rows}
 
 
 def _status(r: dict) -> str:
@@ -281,7 +312,9 @@ def brief(summary: dict) -> str:
     lines = [f"批次 {summary['name']}：{len(rows)} 个个体，{done} 个已经结束。"]
     for r in rows:
         tail = f"，{r['cause']}" if r["cause"] else ""
-        err = f"（{r['error'][:120]}）" if r["error"] else ""
+        err = f"（{r['error'][:200]}）" if r["error"] else ""
+        if r["stopped"]:
+            err += f"（停下了，{r['stopped'][:200]}。修好以后再跑一次 cohort run，它接着活）"
         lines.append(f"  {r['id']}：{_status(r)}{tail}；活了 {r['days']} 天，{r['thoughts']} 个念头，"
                      f"花的真钱 ${r['spent_brain']:.2f}{err}")
     return "\n".join(lines)
@@ -320,7 +353,8 @@ def text(summary: dict) -> str:
         most = "、".join(f"{m['what']}（{_pct(m['share'])}）" for m in r["most_done"]) or "—"
         parts.append(f"- **{r['id']}**：最常做 {most}；带劲：{'、'.join(r['tastes']['like']) or '—'}；"
                      f"没劲：{'、'.join(r['tastes']['dislike']) or '—'}"
-                     + (f"；没跑完：{r['error']}" if r["error"] else ""))
+                     + (f"；没跑完：{r['error']}" if r["error"] else "")
+                     + (f"；停下了，{r['stopped']}（修好以后再跑一次，它接着活）" if r["stopped"] else ""))
     names = [k for k in TRAIT_CN if any(k in r["traits"] for r in rows)]
     parts += ["", "## 个体特征", "",
               _table(["个体"] + [TRAIT_CN[k] for k in names] + ["心情底色", "世界"],

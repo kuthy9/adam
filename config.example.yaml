@@ -64,6 +64,7 @@ wallet:                    # 真实世界的数；沙盒试跑有自己的种子
   dying_reserve_usd: 0.3   # 临终预留：留给走马灯、尸检和传承信
   rent_usd_per_day: 0.10   # 房租 = 基础代谢，醒着睡着都按真实时间扣
   life_cap_usd: 0          # 每条命调用大脑最多花多少真钱；到了就结束这条命并留下报告。0 = 不设。adam cohort run 自己会设成 5
+                           # 模拟时钟配真的大脑时必须大于 0（不然拒绝启动）。按上面 llm 里填的价格算，所以价格要填对
 
 clock:
   timezone: America/Toronto
@@ -71,6 +72,7 @@ clock:
   max_wait_hours: 24
   step_gap_seconds: 60     # 刚做完事，多久以后下一个念头（绷紧时最快到一半，低落时最慢到一倍半）
   simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）。配真的大脑只能在沙盒里；这时不用每月上限
+                           # 一条命用哪种时钟、活在哪个世界是出生时定下的：改这里只影响之后出生的命
   min_real_gap_seconds: 1  # 模拟时钟 + 真的大脑：两次调用大脑之间至少隔多少真实的秒
 
 body:                        # 困意按真实时间算；什么时候睡由它定，什么时候醒由身体定
@@ -104,6 +106,7 @@ self:
 tools:
   read_web_max_chars: 6000
   http_timeout_s: 20
+  offline: false   # true：够不着外面的世界，不装“读网页”和“通用 HTTP 接口”。adam cohort run 的个体一律是 true
   # 通用 HTTP 接口能用的服务。你开好账号、拿到权限最小的密钥后在这里登记，密钥放 .env，然后 adam grant <名字>。
   services: {}
   # 例子（取消注释并改成你的）：

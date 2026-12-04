@@ -131,8 +131,9 @@ def build_toolbox(cfg, desk, world=None, transport=None) -> Toolbox:
     from .api import HttpApiTool
     from .inner import DiaryTool, ProjectTool
     from .web import ReadWebTool
-    tools = [DiaryTool(), ProjectTool(), RequestAccountTool(desk), ReadWebTool(cfg.tools, transport),
-             HttpApiTool(cfg.tools, desk, transport)]
+    tools = [DiaryTool(), ProjectTool(), RequestAccountTool(desk)]
+    if not cfg.tools.offline:   # 够得着外面的世界时才有：读网页、用开通了的服务
+        tools += [ReadWebTool(cfg.tools, transport), HttpApiTool(cfg.tools, desk, transport)]
     if cfg.world.mode == "sandbox" and world is not None:
         from .sandbox import SandboxTool
         tools.append(SandboxTool(world))

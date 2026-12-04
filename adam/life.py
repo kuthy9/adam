@@ -15,7 +15,7 @@ import json
 import os
 import random
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -49,7 +49,9 @@ MAX_AWAKE_GAP_H = 24.0        # 两个念头之间最多算多少小时醒着
 IDLE_SLACK_S = 600.0          # 超过计划醒来的时刻这么久还没动静，多出来的算机器停机，不算它醒着
 RECENT_KINDS = 10             # “最近总在做同一类事”看最近多少件
 CAP_CAUSE = "实验额度用完（不是它自己造成的）"   # 到了每条命的花费上限（wallet.life_cap_usd）
-FAST_ONLY_SANDBOX = "真的大脑配模拟时钟（加速）只能在沙盒里"
+FAST_ONLY_SANDBOX = "真的大脑配模拟时钟（加速）只能用在沙盒里出生的命上"
+FAST_NEEDS_CAP = ("加速（真的大脑 + 模拟时钟）必须给每条命设花费上限：在 config.yaml 里写 wallet.life_cap_usd（比如 5），"
+                  "或者用 adam cohort run（默认每条命 $5）。模拟时钟下每月上限不起作用")
 STAGE_HEAT = 0.5              # 心事热到这个程度才去争“此刻”的位置（最热的三件本来就一直在心里）
 
 
@@ -72,6 +74,20 @@ def set_current(cfg: Config, life_id: str) -> None:
     p.write_text(life_id, encoding="utf-8")
 
 
+def own_config(cfg: Config, meta: dict) -> Config:
+    """这条命自己的那几样：时钟是哪一种、活在哪个世界、花费上限、账号窗口、够不够得着外面。
+    出生时定下、记在 life.json 里；之后改 config.yaml 对它不起作用。只有花费上限可以之后在配置里另写一个数。
+    旧版本存下来的命没有这份记录：世界看它有没有沙盒，其余照配置（和以前一样）。"""
+    own = meta.get("own") or {}
+    cap = cfg.wallet.life_cap_usd if cfg.wallet.life_cap_usd > 0 else float(own.get("life_cap_usd") or 0.0)
+    return replace(cfg,
+                   world=replace(cfg.world, mode="sandbox" if meta.get("sandbox") else "real"),
+                   clock=replace(cfg.clock, simulated=bool(own.get("simulated", cfg.clock.simulated))),
+                   wallet=replace(cfg.wallet, life_cap_usd=cap),
+                   paths=replace(cfg.paths, desk=str(own.get("desk", cfg.paths.desk))),
+                   tools=replace(cfg.tools, offline=bool(own.get("offline", cfg.tools.offline))))
+
+
 def death_cause(self_share: float, crush_share: float = 0.5) -> str:
     """钱用完时的死因：最近花的钱里，花在“维持自己”上的比例够高，就是被自己的历史压垮。"""
     return "被自己的历史压垮" if self_share >= crush_share else "饿死"
@@ -87,10 +103,14 @@ def is_costly_deviation(tool: str | None, activity: str, runway_days: float | No
 class Life:
     def __init__(self, cfg: Config, genome: Genome, meta: dict, client=None, clock=None, notifier=None,
                  transport=None):
+        self.asked = cfg                 # 配置文件现在写的
+        cfg = own_config(cfg, meta)      # 这条命实际用的：时钟、世界这几样是出生时定下的
         self.cfg = cfg
         self.genome = genome
         self.body = S.body_of(genome, cfg.body)   # 这个个体自己的身体：精力决定一天有多长
         self.meta = meta
+        if "own" in meta:
+            meta["own"]["life_cap_usd"] = cfg.wallet.life_cap_usd
         self.life_id = meta["life_id"]
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
         self.log_dir = Path(cfg.paths.logs_dir) / "lives" / self.life_id
@@ -107,9 +127,9 @@ class Life:
                 raise ValueError(f"配置里没有它正在用的大脑「{lost_brain}」了，剩下能用的只有模拟大脑：不能把真的大脑换成模拟的。"
                                  f"把 brains: 里的 {lost_brain} 加回来，或者把 brain: 改成另一个登记过的大脑。") from None
             meta["brain"] = name
-        if client is None and self._fast(self.brain_cfg) and cfg.world.mode != "sandbox":
-            raise ValueError(f"{FAST_ONLY_SANDBOX}：把 world.mode 改成 sandbox，或者关掉 clock.simulated。"
-                             "真实世界里的一条命只按真实时间过；模拟时钟下每月上限和念头的间隔都不起作用。")
+        problem = self._fast_problem(self.brain_cfg)
+        if problem:
+            raise ValueError(problem + "。")
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (FakeClock(meta.get("sim_time", SIM_START)) if cfg.clock.simulated else RealClock())
         self.tz = cfg.clock.timezone
@@ -123,7 +143,7 @@ class Life:
                                                                "model": self.brain_cfg.model, "why": "配置里没有了"})
         self.wallet_cfg = effective_wallet(cfg)
         self.wallet = Wallet(self.data_dir / "wallet.json", self.wallet_cfg, self.clock)
-        self.desk = AccountDesk(Path(cfg.paths.data_dir))
+        self.desk = AccountDesk(Path(cfg.paths.data_dir) / cfg.paths.desk)
         self.notifier = notifier or make_notifier(cfg.notify)
         self.client = client or make_client(self.brain_cfg)
         self.mind = Mind(self.client, self.wallet, cfg)
@@ -135,6 +155,25 @@ class Life:
     def _fast(self, brain) -> bool:
         """加速：模拟时钟配真的大脑。时间是假的，花的钱是真的。"""
         return self.cfg.clock.simulated and brain.provider != "mock"
+
+    def _fast_problem(self, brain) -> str:
+        """加速要满足的条件：这条命出生在沙盒里，而且有每条命的花费上限。不满足时返回原因。"""
+        if not self._fast(brain):
+            return ""
+        if self.cfg.world.mode != "sandbox":
+            return (f"{FAST_ONLY_SANDBOX}：真实世界里的一条命只按真实时间过。"
+                    "想加速，用 adam cohort run，或者在沙盒模式下出生一条新的命")
+        if self.cfg.wallet.life_cap_usd <= 0:
+            return FAST_NEEDS_CAP
+        return ""
+
+    def _note_config(self) -> None:
+        """配置里写的时钟和世界跟这条命自己的不一样：照它自己的来，记一笔（每种不一样只记一次）。"""
+        say = lambda c: {"clock": "simulated" if c.clock.simulated else "real", "world": c.world.mode}   # noqa: E731
+        asked, mine = say(self.asked), say(self.cfg)
+        if asked != mine and self.meta.get("config_ignored") != asked:
+            self.meta["config_ignored"] = asked
+            self.log.event(self.tick, "config_ignored", {**mine, "config": asked})
 
     def _gap(self, brain) -> float:
         return max(0.0, self.cfg.clock.min_real_gap_seconds) if self._fast(brain) else 0.0
@@ -161,6 +200,8 @@ class Life:
                 "asleep_until": None, "sleep": None, "last_step_at": None, "idle_until": None,
                 "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
+                "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
+                        "desk": cfg.paths.desk, "offline": cfg.tools.offline},
                 "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now()}
         life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
@@ -208,14 +249,14 @@ class Life:
     # --- 大脑 ---
     def set_brain(self, name: str) -> None:
         """Kris 换脑：记下想换成哪个，下一个念头开始之前生效。名字没登记过会抛 KeyError。"""
-        brain_config(self.cfg, name)
+        brain_config(self.asked, name)
         (self.data_dir / "brain").write_text(name, encoding="utf-8")
 
     def _check_brain(self) -> None:
         """在两个念头之间换脑。它不会被告知；框架里的它原样留着。"""
         f = self.data_dir / "brain"
         cur = self.meta.get("brain") or "default"
-        cfg_now = self.cfg.brain or "default"
+        cfg_now = self.asked.brain or "default"
         asked = ""
         if f.exists():   # adam brain 留下的请求是一次性的：用过就收走，免得以后一直压着配置
             asked = f.read_text(encoding="utf-8").strip()
@@ -226,11 +267,12 @@ class Life:
         if want == cur:
             return
         try:
-            new = brain_config(self.cfg, want)
+            new = brain_config(self.asked, want)
             if new.provider == "mock" and self.brain_cfg.provider != "mock":
                 raise KeyError(f"{want}（不能把真的大脑换成模拟大脑）")
-            if self._fast(new) and self.cfg.world.mode != "sandbox":
-                raise KeyError(f"{want}（{FAST_ONLY_SANDBOX}）")
+            problem = self._fast_problem(new)
+            if problem:
+                raise KeyError(f"{want}（{problem}）")
             if new.provider != "mock" and not os.environ.get(new.api_key_env, "").strip():
                 raise KeyError(f"{want}（.env 里没有 {new.api_key_env}）")   # 换过去它就想不了了：先留在现在的大脑上
             client = make_client(new)
@@ -253,6 +295,7 @@ class Life:
         if self.status == "dying":  # 临终时进程中断过：把临终走完
             self._die()
             return "dead"
+        self._note_config()
         if self.status == "hibernating":
             if self.wallet.month_capped():
                 return "hibernating"
@@ -281,6 +324,7 @@ class Life:
             return "dead"
         except LLMUnavailable as exc:
             self.meta["last_step_at"] = None   # 大脑出不来的这段时间不算它醒着
+            self.meta["paused"] = {"error": str(exc)[:300], "retry": bool(getattr(exc, "retry", True))}
             self.log.event(self.tick, "llm_unavailable", {"error": str(exc)[:300]})
             if not self.meta.get("paused_notified"):  # 每次暂停只通知一次
                 self.notifier.send("模型暂时不可用", f"{self.life_id}：{str(exc)[:300]}\n房租照扣，它在等模型恢复。", "high")
@@ -442,6 +486,7 @@ class Life:
         th = parse_thought(res.text, specs, truncated=cut)
         self.meta["woke"], self.meta["recalled"], self.meta["inbox"] = "", [], []
         self.meta["paused_notified"] = False
+        self.meta["paused"] = None
         self.meta["tick"] = t + 1
         v.age += 1
         self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut else "")
@@ -798,8 +843,8 @@ class Life:
                 f"以下是一个个体一生的客观数据：{summary}\n用三四句话客观描述它这一生，尤其是最后一段时间发生了什么。"
                 '只输出 JSON：{"narrative": "..."}', 500, thinking=False), dying=True)
             narrative = str(data.get("narrative", "")) if isinstance(data, dict) else ""
-        except LLMUnavailable as exc:
-            self.log.event(t, "dying_incomplete", {"error": str(exc)[:300]})
+        except Exception as exc:   # 大脑出不来，或者回了看不懂的东西：能留下多少留多少，但一定要走完，不能卡在临终反复花钱
+            self.log.event(t, "dying_incomplete", {"error": f"{type(exc).__name__}: {exc}"[:300]})
         lessons = [k["text"] for k in self.memory.knowledge(known_only=True) if k["type"] in ("lesson", "insight")]
         draft = next_genome_draft(self.genome, lessons, letter, review.get("regrets"))
         write_all(self.log_dir, self.life_id, cause, review, stats, narrative, letter, draft)

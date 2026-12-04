@@ -618,10 +618,10 @@ def test_never_swaps_a_real_brain_for_the_mock_one_and_bad_config_does_not_crash
 def test_dying_is_saved_before_the_last_words(tmp_path):
     cfg = sim_cfg(tmp_path)
     clock = FakeClock(SIM_START)
-    crash = Flaky(["嗯。"], fail={"life_review": RuntimeError("进程被杀")}, clock=clock)
+    crash = Flaky(["嗯。"], fail={"life_review": KeyboardInterrupt("进程被杀")}, clock=clock)   # 不是大脑出错，是进程没了
     life = born(tmp_path, crash, "L31", cfg, clock=clock)
     life.run(max_steps=1)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(KeyboardInterrupt):
         life.end("试验结束")
     saved = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
     assert saved["status"] == "dying" and "试验结束" in saved["dying_cause"]
@@ -1007,7 +1007,7 @@ class PaidFlaky(Flaky):
         return res
 
 
-def fast_cfg(tmp_path, cap=0.0, gap=0.0):
+def fast_cfg(tmp_path, cap=5.0, gap=0.0):
     cfg = sim_cfg(tmp_path, rent_usd_per_day=0.0)
     cfg.llm = LLMConfig(provider="openai", model="m", base_url="https://real.example/v1", api_key_env="KEY_FAST")
     cfg.wallet.life_cap_usd = cap
@@ -1015,25 +1015,94 @@ def fast_cfg(tmp_path, cap=0.0, gap=0.0):
     return cfg
 
 
-def test_fast_clock_with_a_real_brain_is_sandbox_only(tmp_path, monkeypatch):
+def test_fast_needs_a_sandbox_born_life_and_a_cap(tmp_path, monkeypatch):
     monkeypatch.setenv("KEY_FAST", "k")
-    cfg = fast_cfg(tmp_path, gap=1.0)
-    life = Life.birth(Genome(id="g1"), cfg, life_id="F1", transport=PAGE)        # 沙盒：可以
+    cfg = fast_cfg(tmp_path, cap=5.0, gap=1.0)
+    life = Life.birth(Genome(id="g1"), cfg, life_id="F1", transport=PAGE)        # 沙盒 + 上限：可以
     assert life.mind.gap_s == 1.0 and life.wallet_cfg.monthly_cap_usd == float("inf")
-    cfg.world.mode = "real"
+    assert life.wallet_cfg.life_cap_usd == 5.0
+    cfg.wallet.life_cap_usd = 0.0                                                # 没有上限：不行（每月上限这时不起作用）
     with pytest.raises(ValueError) as err:
         Life.birth(Genome(id="g1"), cfg, life_id="F2", transport=PAGE)
-    assert "沙盒" in str(err.value) and not (tmp_path / "data" / "lives" / "F2").exists()
-    with pytest.raises(ValueError):                                              # 已经出生的也一样：改了配置就不让接着跑
-        Life.resume("F1", cfg, transport=PAGE)
+    assert "life_cap_usd" in str(err.value) and not (tmp_path / "data" / "lives" / "F2").exists()
+    cfg.wallet.life_cap_usd = 5.0
+    cfg.world.mode = "real"                                                      # 不是沙盒：不行
+    with pytest.raises(ValueError) as err:
+        Life.birth(Genome(id="g1"), cfg, life_id="F2", transport=PAGE)
+    assert "沙盒" in str(err.value) and "改成 sandbox" not in str(err.value)
+    assert not (tmp_path / "data" / "lives" / "F2").exists()
     mock = Life.birth(Genome(id="g1"), sim_cfg(tmp_path / "mock"), life_id="F3", transport=PAGE)
-    assert mock.mind.gap_s == 0.0                                                # 模拟大脑不用等
+    assert mock.mind.gap_s == 0.0                                                # 模拟大脑不用等，也不用上限
+    with pytest.raises(ValueError):                                              # 测试里塞进去的大脑也不例外
+        born(tmp_path / "inj", Script(["嗯。"]), "F2b", cfg=fast_cfg(tmp_path / "inj", cap=0.0))
+
+
+def test_clock_world_and_cap_are_fixed_at_birth_not_by_later_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("KEY_FAST", "k")
+    monkeypatch.setenv("KEY_REAL", "k")
+    # 一条在真实世界、按真实时间出生的命：之后把配置改成“沙盒 + 模拟时钟”，它也不会被加速，也不会用上沙盒的房租
+    cfg = Config()
+    cfg.paths.data_dir, cfg.paths.logs_dir = str(tmp_path / "data"), str(tmp_path / "logs")
+    cfg.llm = LLMConfig(provider="openai", model="m", base_url="https://real.example/v1", api_key_env="KEY_REAL")
+    clock = FakeClock(SIM_START)
+    Life.birth(Genome(id="g1"), cfg, client=Script(["嗯。"]), life_id="R1", clock=clock, transport=PAGE).run(max_steps=1)
+    cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd = True, "sandbox", 5.0
+    again = Life.resume("R1", cfg, client=Script(["嗯。"]), transport=PAGE)
+    assert type(again.clock).__name__ == "RealClock" and again.world is None and again.mind.gap_s == 0.0
+    assert again.wallet_cfg.monthly_cap_usd == 30.0 and again.wallet_cfg.rent_usd_per_day == 0.10
+    assert again.toolbox.get("sandbox") is None
+    again = Life.resume("R1", cfg, client=Script(["嗯。"] * 3), clock=clock, transport=PAGE)   # 测试里不真的等
+    again.run(max_steps=1)
+    ignored = events(again, "config_ignored")
+    assert len(ignored) == 1 and ignored[0]["clock"] == "real" and ignored[0]["world"] == "real"
+    again.run(max_steps=1)
+    assert len(events(again, "config_ignored")) == 1                             # 只记一次
+    # 一条加速出生的沙盒命：之后用平常的配置（真实时钟、没写上限）去看它、接着跑它，它还是它自己那一套
+    fast = fast_cfg(tmp_path / "f", cap=2.0)
+    life = born(tmp_path / "f", Paid(["嗯。"] * 3), "F10", cfg=fast)
+    life.run(max_steps=2)
+    t = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))["sim_time"]   # 它自己的时间走到了哪
+    assert t > SIM_START
+    plain = Config()
+    plain.paths.data_dir, plain.paths.logs_dir = fast.paths.data_dir, fast.paths.logs_dir
+    plain.llm = fast.llm
+    same = Life.resume("F10", plain, client=Paid(["嗯。"] * 3), transport=PAGE)
+    assert type(same.clock).__name__ == "FakeClock" and same.clock.now() == t and same.world is not None
+    assert same.wallet_cfg.life_cap_usd == 2.0 and same.wallet_cfg.monthly_cap_usd == float("inf")
+    same.end("看完了")
+    assert json.loads((tmp_path / "f" / "data" / "lives" / "F10" / "life.json").read_text(encoding="utf-8"))["sim_time"] == t
+    # 上限可以之后提高（cohort run --cap），不会因为配置里没写而消失
+    fast2 = fast_cfg(tmp_path / "g", cap=1.0)
+    born(tmp_path / "g", Paid(["嗯。"]), "F11", cfg=fast2).run(max_steps=1)
+    fast2.wallet.life_cap_usd = 3.0
+    raised = Life.resume("F11", fast2, client=Paid(["嗯。"]))
+    assert raised.wallet_cfg.life_cap_usd == 3.0
+    raised.run(max_steps=1)                                                      # 它在新的上限下活过，这个数就记下了
+    fast2.wallet.life_cap_usd = 0.0
+    assert Life.resume("F11", fast2, client=Paid(["嗯。"])).wallet_cfg.life_cap_usd == 3.0
+
+
+def test_a_life_from_before_these_records_follows_the_config_as_before(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    life = born(tmp_path, Script(["嗯。"] * 2), "L70", cfg=cfg)
+    life.run(max_steps=1)
+    meta = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
+    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False}
+    (life.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")     # 0.3.0 存下来的样子
+    old = Life.resume("L70", cfg, client=Script(["嗯。"]))
+    assert type(old.clock).__name__ == "FakeClock" and old.world is not None and old.run(max_steps=1) == "paused"
 
 
 def test_swapping_to_a_real_brain_under_the_fast_clock(tmp_path, monkeypatch):
     monkeypatch.setenv("KEY_REAL", "k")
     cfg = sim_cfg(tmp_path)
     cfg.brains = {"real1": dict(REAL)}
+    nocap = born(tmp_path / "n", Script(["嗯。"] * 3), "F6n", cfg=cfg)
+    nocap.set_brain("real1")
+    nocap.run(max_steps=1)                               # 没有每条命的上限：换不过去
+    failed = events(nocap, "brain_swap_failed")
+    assert failed and "life_cap_usd" in failed[0]["why"] and nocap.meta["brain"] == "default"
+    cfg.wallet.life_cap_usd = 5.0
     life = born(tmp_path, Script(["嗯。"] * 3), "F6", cfg=cfg)
     life.run(max_steps=1)
     life.set_brain("real1")
@@ -1086,8 +1155,19 @@ def test_cap_reached_in_its_sleep_still_ends_it(tmp_path):
 
 def test_no_cap_no_end(tmp_path):
     client = Paid(["嗯。"] * 10)
-    life = born(tmp_path, client, "F9", cfg=fast_cfg(tmp_path))                # 没设上限
+    life = born(tmp_path, client, "F9", cfg=sim_cfg(tmp_path, rent_usd_per_day=0.0))   # 模拟大脑的配置，没设上限
     assert life.run(max_steps=10) == "paused" and len(thoughts(client)) == 10 and not events(life, "life_cap")
+
+
+def test_the_last_words_failing_for_any_reason_still_lets_it_die_once(tmp_path):
+    cfg = fast_cfg(tmp_path, cap=0.05)
+    client = PaidFlaky(["嗯。"] * 50, fail={"letter": ValueError("大脑回了一段看不懂的东西")}, times=99)
+    life = born(tmp_path, client, "F12", cfg=cfg)
+    assert life.run(max_steps=50) == "dead" and life.status == "dead"
+    assert events(life, "dying_incomplete") and (tmp_path / "logs" / "lives" / "F12" / "走马灯.md").exists()
+    spent = life.wallet.spent_brain
+    again = Life.resume("F12", cfg, client=Paid(["嗯。"] * 5))
+    assert again.run(max_steps=5) == "dead" and again.wallet.spent_brain == spent     # 不会每次重试都再付一遍
 
 
 def test_the_fast_flag_changes_nothing_it_lives_through(tmp_path):

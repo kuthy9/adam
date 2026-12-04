@@ -71,7 +71,9 @@ adam status                                             # 看看它怎么样
 ## 加速的沙盒和一批个体
 
 想快点攒数据，就在沙盒里用真的大脑加速跑：时间是模拟的（一条命的几个星期，几个小时跑完），想的每一个念头是真的、花的钱也是真的。
-**只有沙盒可以加速**；真实世界里的一条命只按真实时间过（`world.mode: real` 配 `clock.simulated: true` 和真的大脑，会直接拒绝启动）。
+**只有沙盒里出生、并且设了花费上限的命可以加速。** 真实世界里的一条命只按真实时间过；真的大脑配模拟时钟却没有每条命的上限，也会直接拒绝启动
+（提示里会告诉你缺什么）。一条命用哪种时钟、活在哪个世界是**出生时定下**的：之后改 `config.yaml` 里的 `clock.simulated` 或 `world.mode`，
+只影响之后出生的命，已经出生的照它自己的来（`events.jsonl` 里记一条 `config_ignored`，`adam status` 里也写着）。
 
 一次跑一批、每个个体都不一样：
 
@@ -81,15 +83,21 @@ adam cohort run c1                                   # 每个个体一个进程�
 adam cohort status c1                                # 中途看一眼
 ```
 
-在 NAS 上（不用动正在按真实时间活着的那条命，它们互不相干）。`docker-compose.yml` 里有一个专门的 `cohort` 服务：
-和 `adam` 用同一个镜像、同一份数据，但跑完就停、不自动重启，`docker compose up` 也不会启动它：
+在 NAS 上，`docker-compose.yml` 里有一个专门的 `cohort` 服务：和 `adam` 用同一个镜像、同一份数据文件夹，但跑完就停、不自动重启，
+`docker compose up` 也不会启动它。（下面这些 Docker 命令还没有在 NAS 上实际验证过，第一次用时留意有没有报错。）
 
 ```bash
+docker compose build                                              # 拉了新代码以后先重建镜像，不然跑的还是旧的
 docker compose run --rm cohort adam cohort new c1 --base genomes/gen1.yaml --n 4
 docker compose run -d --name adam-c1 cohort adam cohort run c1    # 放在后台跑；docker logs -f adam-c1 看输出
-docker compose run --rm cohort adam cohort status c1
-docker rm adam-c1                                                 # 跑完以后把这个容器删掉（日志和数据都在卷里，不受影响）
+docker compose run --rm cohort adam cohort status c1              # 中途看一眼
+docker start adam-c1                                              # 中途停了（docker stop、NAS 重启）：这样接着跑
+docker rm adam-c1                                                 # 全部跑完以后把这个容器删掉（日志和数据都在卷里，不受影响）
 ```
+
+一批个体可以和按真实时间活着的那条命同时跑：各有各的状态、钱包和账号窗口，不会拿错对方的消息；共用的只有这台机器和大脑的那把密钥。
+但升级框架是另一回事——**升级到 0.3.1 之前，先让正在活着的那条命走完**（规矩：一条命活着时不改框架）：
+`docker compose stop` → 趁旧镜像还在 `docker compose run --rm adam adam end --reason "升级到 0.3.1"` → `git pull` → `docker compose up -d --build`。
 
 - **个体怎么不一样**：每个特质在底稿值上下浮动最多 0.3，心情的底色浮动最多 0.15，每个个体有自己的沙盒世界（遇到的活、运气都不同）。
   同一个批次名每次生成的都一样；想要另一批人就换个名字。五个新特质——求稳（`security`）、好胜（`ambition`）、要自由（`independence`）、
@@ -102,10 +110,18 @@ docker rm adam-c1                                                 # 跑完以后
   另外两次调用大脑之间至少隔 1 秒真实时间（`clock.min_real_gap_seconds`）。
 - **看结果**：`logs/cohorts/c1/汇总.md` 是一张对照表（活了几天、死因、念头数、花的真钱、每天睡几小时、发慌几次、
   一闪而过 / 平常 / 深想各占多少、投入和被磨的次数、最常做什么、觉得什么带劲、每个个体的特征）；同一个文件夹里的
-  `summary.json` 是同样的数据，`<个体>.out` 是那个进程的输出。每个个体自己的日志照旧在 `logs/lives/<个体>/`。
-- **中途停了没关系**：`docker stop adam-c1`（或者 NAS 重启）之后再跑一次 `adam cohort run c1`，活着的接着活，死了的不会重生，
-  花掉的额度不清零。大脑暂时出不来时，个体会等一分钟再试，连着半小时都不行就先停下。
-- 一批个体出生时不改“当前这条命”（`data/current`），每小时的 ntfy 摘要也只管当前这条命；一批停下时会单独通知你一次。
+  `summary.json` 是同样的数据，`<个体>.out` 是那个进程的输出（并排跑时才有）。每个个体自己的日志照旧在 `logs/lives/<个体>/`。
+  表头的框架版本和大脑是这一批自己活着时记下的，不是现在的代码和配置。
+- **够不着外面的世界**：一批里的个体没有“读网页”和“通用 HTTP 接口”这两样（`tools.offline`），`.env` 里给真实世界那条命的钥匙它们用不到。
+  它们照样可以递账号申请，但申请进的是这一批自己的窗口（`data/cohorts/c1/accounts/`），不出现在 `adam requests` 里，也没有人会批；
+  每递一次你的手机会收到一条“账号申请”的通知。
+- **中途停了没关系**：停下之后再跑一次 `adam cohort run c1`（Docker 里是 `docker start adam-c1`），活着的接着活，死了的不会重生，
+  花掉的额度不清零。大脑暂时出不来时，个体会等一分钟再试，连着半小时都不行就先停下；密钥不对、账户没钱这类等也没用的，马上停下。
+  停下的原因写在汇总里（“停下了，大脑出不来：……”），修好以后再跑一次就接着活。同一批不能同时跑两遍：第二个会告诉你“正在跑”。
+- **上限按你填的价格算**：框架用 `config.yaml` 里大脑的 `price_in_per_mtok` / `price_out_per_mtok` 乘以用掉的 token 来记账，价格填错了上限就不准。
+  “两次调用之间隔 1 秒”是每个个体各算各的，4 个个体并排就是每秒最多 4 次。
+- 一批个体出生时不改“当前这条命”（`data/current`）。每小时的 ntfy 摘要只读 `data/current` 指的那条命（没有这个文件时，它会去读最新的那个个体的文件夹）；
+  一批停下时会单独通知你一次，每个个体死的时候也各有一条通知。
 - 机器吃紧时加 `--serial`，一个接一个跑。
 
 “一条命活着时不改框架”对每一条命都算：一批跑完之前不要拉新代码重建镜像。

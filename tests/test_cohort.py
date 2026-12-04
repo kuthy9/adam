@@ -12,27 +12,16 @@ import adam.life
 from adam import cohort
 from adam.cli import main
 from adam.config import load_config
-from adam.genome import load_genome
+from adam.genome import Genome, load_genome
+from adam.life import CAP_CAUSE, Life
 from adam.logs import EventLog
 from adam.tools import build_toolbox
+from adam.tools.accounts import AccountDesk
 
 ROOT = Path(__file__).resolve().parent.parent
 GEN1 = str(ROOT / "genomes" / "gen1.yaml")
 PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>网页</p>", headers={"content-type": "text/html"}))
 NEW = ("security", "ambition", "independence", "resilience", "stamina")
-
-# 子进程里也不许上网：用这个小脚本代替 `python -m adam.cli`，先把工具换成离线的，再进同一个入口
-OFFLINE_CLI = '''
-import sys
-import httpx
-import adam.life
-from adam.cli import main
-from adam.tools import build_toolbox
-PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>网页</p>", headers={"content-type": "text/html"}))
-adam.life.build_toolbox = lambda cfg, desk, world=None, transport=None: build_toolbox(cfg, desk, world, PAGE)
-sys.exit(main())
-'''
-
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
@@ -72,11 +61,13 @@ def test_a_cohort_shares_a_draft_and_differs_in_person(tmp_path):
         for k, v in g.traits.items():
             lo, hi = (-1.0, 1.0) if k == "desperation" else (0.0, 1.0)
             assert lo <= v <= hi and abs(v - base.traits[k]) <= cohort.VARY + 1e-9, k
-        for k in ("joy", "anxiety"):
-            assert abs(g.emotion_baseline[k] - base.emotion_baseline[k]) <= cohort.MOOD_VARY + 1e-9
+        mood = lambda x: x.emotion_baseline["joy"] - x.emotion_baseline["anxiety"]      # noqa: E731
+        assert abs(mood(g) - mood(base)) <= cohort.MOOD_VARY + 1e-9                     # 心情的底色最多差 0.15
         assert g.emotion_baseline["boredom"] == base.emotion_baseline["boredom"]
     spread = [max(g.traits[k] for g in kids) - min(g.traits[k] for g in kids) for k in base.traits]
     assert min(spread) > 0.02 and max(spread) > 0.3                  # 每个特质都真的不一样
+    moods = {round(g.emotion_baseline["joy"] - g.emotion_baseline["anxiety"], 3) for g in kids}
+    assert len(moods) >= 2                                           # 心情的底色也不一样（两个个体碰巧一样是可以的）
     assert [g.traits for g in cohort.spawn(base, "c1", 4)] == [g.traits for g in kids]             # 同名同结果
     assert [g.world_seed for g in cohort.spawn(base, "c1", 4)] == [g.world_seed for g in kids]
     assert cohort.spawn(base, "c2", 4)[0].traits != kids[0].traits
@@ -97,17 +88,19 @@ def test_cohort_genomes_are_files_kris_can_edit_before_birth(tmp_path):
 def test_prepare_forces_the_fast_sandbox_and_the_cap(tmp_path):
     cfg = load_config(write_cfg(tmp_path))
     assert (cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd) == (False, "real", 0.0)
-    fast = cohort.prepare(cfg, 5.0)
+    fast = cohort.prepare(cfg, 5.0, "c1")
     assert (fast.clock.simulated, fast.world.mode, fast.wallet.life_cap_usd) == (True, "sandbox", 5.0)
+    assert fast.tools.offline is True and fast.paths.desk == "cohorts/c1"       # 够不着外面；有自己的账号窗口
     assert (cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd) == (False, "real", 0.0)   # 原来的配置不动
-    assert cohort.DEFAULT_CAP == 5.0
+    assert cfg.tools.offline is False and cfg.paths.desk == "" and cohort.DEFAULT_CAP == 5.0
+    for bad in (0, -1, float("nan")):
+        with pytest.raises(ValueError):
+            cohort.prepare(cfg, bad, "c1")                                      # 加速的命不能没有花费上限
 
 
 def test_a_cohort_runs_side_by_side_and_reports(tmp_path):
     cfg_path, cfg, folder = batch(tmp_path, "c1")
-    cli = tmp_path / "offline_cli.py"
-    cli.write_text(OFFLINE_CLI, encoding="utf-8")
-    s = cohort.run(cfg, "c1", folder, max_steps=40, config_path=cfg_path, child=[sys.executable, str(cli)])
+    s = cohort.run(cfg, "c1", folder, max_steps=40, config_path=cfg_path)       # 默认的启动方式：python -m adam.cli
     assert [r["id"] for r in s["individuals"]] == ["c1-a", "c1-b"] and s["version"] == adam.__version__
     assert all(r["thoughts"] == 40 and r["status"] == "alive" and not r["error"] for r in s["individuals"])
     assert s["individuals"][0]["traits"] != s["individuals"][1]["traits"]
@@ -121,6 +114,8 @@ def test_a_cohort_runs_side_by_side_and_reports(tmp_path):
     assert meta["sandbox"]["seed"] == load_genome(folder / "c1-a.yaml").world_seed   # 各自的世界
     wallet = json.loads((lives(cfg, "c1-a") / "wallet.json").read_text(encoding="utf-8"))
     assert wallet["spent_brain"] == 0.0                                         # 模拟大脑不花真钱
+    used = {d.get("tool") for d in EventLog(Path(cfg.paths.logs_dir) / "lives" / "c1-a", "c1-a").read("decisions.jsonl")}
+    assert not used & {"read_web", "http_api"}
 
 
 def test_cli_new_run_status(tmp_path, capsys, monkeypatch):
@@ -183,11 +178,14 @@ def test_one_crashed_individual_does_not_sink_the_cohort(tmp_path):
     assert rows["c4-a"]["thoughts"] == 20 and rows["c4-a"]["status"] == "alive"
     assert rows["c4-b"]["status"] == "没跑完" and rows["c4-b"]["error"]
     assert "没跑完" in (Path(cfg.paths.logs_dir) / "cohorts" / "c4" / "汇总.md").read_text(encoding="utf-8")
-    cli = tmp_path / "offline_cli.py"                                  # 并排跑的时候也一样：一个进程崩了，别的照常
-    cli.write_text(OFFLINE_CLI, encoding="utf-8")
-    s = cohort.run(cfg, "c4", folder, max_steps=20, config_path=cfg_path, child=[sys.executable, str(cli)])
+    s = cohort.run(cfg, "c4", folder, max_steps=20, config_path=cfg_path)      # 并排跑的时候也一样：一个进程崩了，别的照常
     rows = {r["id"]: r for r in s["individuals"]}
-    assert rows["c4-a"]["thoughts"] == 40 and rows["c4-b"]["status"] == "没跑完" and rows["c4-b"]["error"]
+    assert rows["c4-a"]["thoughts"] == 40 and rows["c4-b"]["status"] == "没跑完"
+    assert "c4-b 没跑完" in rows["c4-b"]["error"] and "Traceback" not in rows["c4-b"]["error"]     # 一句人话，不是半截报错
+    assert "c4-b 没跑完" in cohort.brief(s)
+    killed = [sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"]
+    s = cohort.run(cfg, "c4", folder, max_steps=1, config_path=cfg_path, child=killed)
+    assert all(r["status"] == "没跑完" and "-9" in r["error"] for r in s["individuals"])           # 被杀掉的也算没跑完
 
 
 def test_a_brain_that_is_down_is_waited_for_not_hammered(tmp_path, monkeypatch):
@@ -208,7 +206,7 @@ def test_a_brain_that_is_down_is_waited_for_not_hammered(tmp_path, monkeypatch):
         def complete(self, req):
             calls.append(req.kind)
             raise LLMUnavailable("503")
-    fast = cohort.prepare(cfg, 5.0)
+    fast = cohort.prepare(cfg, 5.0, "c6")
     monkeypatch.setattr(adam.life, "make_client", lambda brain: Down())
     assert cohort.live_one(fast, folder / "c6-a.yaml", sleep=naps.append) == "dead"
     assert naps == [cohort.PAUSE_WAIT_S] * 2                           # 出不来就等一会儿再试，不是连着猛敲
@@ -245,12 +243,17 @@ def test_stopping_the_cohort_stops_every_individual(tmp_path):
         while time.time() < deadline and not all((tmp_path / f"c7-{x}.started").exists() for x in "ab"):
             time.sleep(0.05)
         assert all((tmp_path / f"c7-{x}.started").exists() for x in "ab")
+        with pytest.raises(ValueError) as err:                         # 同一批不能同时跑两遍
+            cohort.run(load_config(cfg_path), "c7", folder, serial=True, max_steps=1)
+        assert "正在跑" in str(err.value) and not lives(load_config(cfg_path), "c7-a").exists()
         proc.send_signal(signal.SIGTERM)
         proc.wait(timeout=20)
         deadline = time.time() + 10
         while time.time() < deadline and not all((tmp_path / f"c7-{x}.stopped").exists() for x in "ab"):
             time.sleep(0.05)
         assert all((tmp_path / f"c7-{x}.stopped").exists() for x in "ab")
+        again = cohort.run(load_config(cfg_path), "c7", folder, serial=True, max_steps=1)   # 停下以后就可以再跑
+        assert [r["thoughts"] for r in again["individuals"]] == [1, 1]
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -281,3 +284,122 @@ def test_cohort_new_says_so_when_the_draft_is_missing(tmp_path, capsys, monkeypa
     assert main(["--config", write_cfg(tmp_path), "cohort", "new", "c9", "--base", "genomes/没有这份.yaml"]) == 1
     assert "找不到" in capsys.readouterr().out and not (tmp_path / "genomes" / "c9").exists()
     assert main(["--config", write_cfg(tmp_path), "cohort", "new", "../c9", "--base", GEN1]) == 1     # 名字不能带路径
+
+
+PRICED = "llm:\n  provider: mock\n  model: priced\n  price_in_per_mtok: 100\n  price_out_per_mtok: 100\n"
+
+
+def test_the_cap_given_on_the_command_line_is_the_cap_each_life_gets(tmp_path, monkeypatch, capsys):
+    """--cap 是管真钱的那个数：命令行 → cohort run → 每个个体的进程，一路都要带到。"""
+    monkeypatch.chdir(tmp_path)
+    cfg_path = write_cfg(tmp_path, PRICED)                             # 模拟大脑，但每个念头都算钱
+    assert main(["--config", cfg_path, "cohort", "new", "p1", "--base", GEN1, "--n", "2"]) == 0
+    assert main(["--config", cfg_path, "cohort", "run", "p1", "--cap", "0.4"]) == 0          # 并排
+    assert main(["--config", cfg_path, "cohort", "new", "p2", "--base", GEN1, "--n", "1"]) == 0
+    assert main(["--config", cfg_path, "cohort", "run", "p2", "--cap", "0.4", "--serial"]) == 0
+    cfg = load_config(cfg_path)
+    for name in ("p1", "p2"):
+        s = json.loads((Path(cfg.paths.logs_dir) / "cohorts" / name / "summary.json").read_text(encoding="utf-8"))
+        assert s["cap_usd"] == 0.4
+        for r in s["individuals"]:
+            assert r["status"] == "dead" and r["cause"] == CAP_CAUSE, r
+            assert 0.4 <= r["spent_brain"] < 0.4 + 0.6 and r["thoughts"] < 20       # 到 $0.4 就停，不是默认的 $5
+    capsys.readouterr()
+    for bad in ("0", "-3"):
+        assert main(["--config", cfg_path, "cohort", "run", "p1", "--cap", bad]) == 1
+        assert "上限" in capsys.readouterr().out
+
+
+def test_a_batch_cannot_reach_the_real_world_or_the_real_time_lifes_desk(tmp_path):
+    extra = "tools:\n  services:\n    stripe:\n      base_url: https://api.stripe.example\n      key_env: STRIPE_KEY\n"
+    _, cfg, folder = batch(tmp_path, "c10", n=1, extra=extra)
+    main_desk = AccountDesk(Path(cfg.paths.data_dir))                  # 按真实时间活着的那条命用的账号窗口
+    main_desk.grant("stripe", "给按真实时间活着的那条命")
+    cohort.run(cfg, "c10", folder, serial=True, max_steps=60)
+    one = Life.resume("c10-a", cfg)                                    # 用平常的配置去看它：它还是出生时的那一套
+    assert sorted(one.toolbox._tools) == ["diary", "project", "request_account", "sandbox"]   # 没有读网页，没有 HTTP 接口
+    assert one.desk.dir == Path(cfg.paths.data_dir) / "cohorts" / "c10" / "accounts"
+    assert main_desk.take_messages("真实的那条命") == ["我申请的 stripe：开通了。说明：给按真实时间活着的那条命"]
+    assert main_desk.pending() == []                                   # 批次里的申请不混进 adam requests
+    one.desk.request("c10-a", "mail", "想发邮件", "发通知")
+    assert main_desk.pending() == [] and len(one.desk.pending()) >= 1
+
+
+def test_the_summary_says_why_a_living_individual_stopped(tmp_path, monkeypatch):
+    from adam.llm import LLMUnavailable
+    _, cfg, folder = batch(tmp_path, "c11", n=1)
+    naps = []
+    monkeypatch.setattr(cohort.time, "sleep", naps.append)
+
+    class WrongKey:
+        def complete(self, req):
+            raise LLMUnavailable("HTTP 401: invalid api key", retry=False)
+    monkeypatch.setattr(adam.life, "make_client", lambda brain: WrongKey())
+    s = cohort.run(cfg, "c11", folder, serial=True)
+    r = s["individuals"][0]
+    assert naps == []                                                  # 密钥不对：等也没用，马上停下
+    assert r["status"] == "alive" and "HTTP 401" in r["stopped"] and r["thoughts"] == 0
+    assert "大脑出不来" in cohort.brief(s) and "HTTP 401" in cohort.brief(s)
+    assert "HTTP 401" in (Path(cfg.paths.logs_dir) / "cohorts" / "c11" / "汇总.md").read_text(encoding="utf-8")
+    monkeypatch.undo()
+    monkeypatch.setattr(adam.life, "build_toolbox",
+                        lambda cfg, desk, world=None, transport=None: build_toolbox(cfg, desk, world, PAGE))
+    s = cohort.run(cfg, "c11", folder, serial=True, max_steps=5)       # 修好了再跑：接着活，那句话就没有了
+    assert s["individuals"][0]["thoughts"] == 5 and s["individuals"][0]["stopped"] == ""
+
+
+def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
+    """Kris 靠这张表决定怎么改框架：每个数都钉死在它该读的那个字段上。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "x1"
+    g = Genome(id="x1-a", traits={"stamina": 0.8, "security": 0.1}, emotion_baseline={"joy": 0.6, "anxiety": 0.2},
+               world_seed=77)
+    cohort.write([g], folder)
+    data, logs = lives(cfg, "x1-a"), Path(cfg.paths.logs_dir) / "lives" / "x1-a"
+    data.mkdir(parents=True), logs.mkdir(parents=True)
+    from dataclasses import asdict
+    born = 1_000_000.0
+    (data / "life.json").write_text(json.dumps({
+        "life_id": "x1-a", "genome": asdict(g), "status": "dead", "death": {"cause": "饿死"}, "tick": 6,
+        "born_ts": born, "sim_time": born + 2 * 86400, "inner": {"vitals": {"health": 0.9}}, "version": "0.3.0",
+        "brain": "deepseek", "sandbox": {"seed": 77},
+        "gut": {"sandbox:business": {"n": 4.0, "ok": 4.0, "usd": 1.0, "mood": -1.2, "tick": 5},     # 做着没劲
+                "diary": {"n": 2.0, "ok": 2.0, "usd": 0.0, "mood": 0.9, "tick": 4},                   # 带劲
+                "project": {"n": 1.0, "ok": 1.0, "usd": 0.0, "mood": 1.0, "tick": 3}}}), encoding="utf-8")   # 做得太少，还说不上
+    (data / "wallet.json").write_text(json.dumps({"balance": 0.25, "spent_month": 9.99, "spent_brain": 1.2345,
+                                                  "month": "2026-12", "last_rent_at": born}), encoding="utf-8")
+    (data / "ledger.jsonl").write_text("\n".join(json.dumps(x) for x in (
+        {"kind": "seed", "usd": 5.0}, {"kind": "earn", "usd": 0.5}, {"kind": "earn", "usd": 0.25},
+        {"kind": "spend", "usd": 3.0}, {"kind": "rent", "usd": 0.3}, {"kind": "gift", "usd": 7.0})), encoding="utf-8")
+    (logs / "events.jsonl").write_text("\n".join(json.dumps(x) for x in (
+        {"kind": "birth"}, {"kind": "sleep", "hours": 8.0}, {"kind": "nap", "hours": 1.0}, {"kind": "wake", "hours": 8.0},
+        {"kind": "sleep", "hours": 10.0}, {"kind": "collapse", "hours": 9.0})), encoding="utf-8")
+
+    def thought(depth, strain, arousal, **more):
+        return {"kind": "thought", "depth": depth, "affect": {"strain": strain, "arousal": arousal}, "truncated": False,
+                "fallback": False, **more}
+    rows = [
+        thought("flash", 0.1, 0.9, act="do", gut={"kind": "sandbox:business"}, engage={"how": "grind"},
+                appraisal={"word": "发慌"}, fallback=True),
+        thought("normal", 0.7, 0.2, act="do", gut={"kind": "sandbox:business"}, engage={"how": "grind"},
+                appraisal={"word": "泄气"}, fallback=True),
+        thought("normal", 0.3, 0.95, act="do", gut={"kind": "diary"}, engage={"how": "absorbed"}, truncated=True),
+        thought("deep", 0.2, 0.3, act="wait", gut=None, engage=None),
+        {"kind": "something-else", "depth": "deep", "affect": {"strain": 0.99}},                 # 不是念头：不算
+    ]
+    (logs / "decisions.jsonl").write_text("\n".join(json.dumps(x) for x in rows), encoding="utf-8")
+    s = cohort.summarize(cfg, "x1", folder)
+    r = s["individuals"][0]
+    assert (r["status"], r["cause"], r["thoughts"], r["days"]) == ("dead", "饿死", 6, 2.0)
+    assert (r["spent_brain"], r["balance"], r["earned"], r["health"]) == (1.2345, 0.25, 0.75, 0.9)
+    assert (r["sleeps"], r["sleep_h_per_day"]) == (2, 9.0)
+    assert r["depth"] == {"flash": 0.25, "normal": 0.5, "deep": 0.25}
+    assert (r["panics"], r["truncated"], r["grind_acts"], r["absorbed_acts"], r["strain_max"]) == (1, 0.25, 2, 1, 0.7)
+    assert r["most_done"] == [{"what": "小市场里的生意活", "share": 0.67}, {"what": "写日记", "share": 0.33}]
+    assert r["tastes"] == {"like": ["写日记"], "dislike": ["小市场里的生意活"]}
+    assert (r["traits"]["stamina"], r["traits"]["security"], r["mood"], r["world_seed"]) == (0.8, 0.1, 0.4, 77)
+    assert (r["version"], r["brain"]) == ("0.3.0", "deepseek")
+    assert s["version"] == "0.3.0" and "deepseek" in s["brain"]        # 这一批是哪个版本、哪个大脑活出来的，不是现在的代码和配置
+    text = cohort.text(s)
+    for must in ("$1.23", "$0.75", "9.0", "饿死", "25%", "50%", "写日记", "0.3.0"):
+        assert must in text, must

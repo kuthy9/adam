@@ -160,6 +160,7 @@ def test_status_shows_the_caps_that_apply(tmp_path, capsys):
     assert main(["--config", cfg_path, "status"]) == 0
     out = capsys.readouterr().out
     assert "不设每月上限" in out and "上限 $30" not in out             # 模拟时钟：每月上限不起作用，就不要写得像起作用
+    assert "时钟：模拟" in out and "世界：沙盒" in out                   # 出生时定下的，写出来免得猜
     assert "这条命调用大脑已花：$0.00 / 上限 $5.00" in out
     (tmp_path / "r").mkdir()
     real = write_cfg(tmp_path / "r", "world:\n  mode: sandbox\n")      # 真实时钟、没设每条命的上限
@@ -190,6 +191,13 @@ def test_docs_tell_kris_how_to_run_a_cohort():
     assert "life_cap" in logs and "cohorts/" in logs
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     assert "adam/cohort.py" in claude and "沙盒" in claude and "life_cap_usd" in claude
+    assert claude.index("一批个体（0.3.1 加的）") < claude.index("`adam/cohort.py`") < claude.index("心智层（v3）")
+    # 审查之后补上的：这些都是 Kris 真的会照着做的话
+    for must in ("docker start adam-c1", "docker compose build", "升级到 0.3.1", "出生时定下",
+                 "够不着外面", "data/cohorts/", "正在跑", "config_ignored"):
+        assert must in readme + logs, must
+    assert "互不相干" not in readme
+    assert "offline" in example
 
 
 def test_compose_runs_cohorts_in_a_service_that_never_restarts():

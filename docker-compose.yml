@@ -16,7 +16,8 @@ services:
   #   docker compose run --rm cohort adam cohort new c1 --base genomes/gen1.yaml --n 4
   #   docker compose run -d --name adam-c1 cohort adam cohort run c1
   #   docker compose run --rm cohort adam cohort status c1
-  # 和上面那条命用同一个镜像、同一份数据，互不相干。跑完就停，不自动重启（restart: "no"）。
+  #   docker start adam-c1        # 中途停了，这样接着跑；全部跑完以后 docker rm adam-c1
+  # 和上面那条命用同一个镜像、同一个数据文件夹，各有各的状态、钱包和账号窗口。跑完就停，不自动重启（restart: "no"）。
   cohort:
     build: .
     image: adam:local

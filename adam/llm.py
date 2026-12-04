@@ -17,7 +17,11 @@ from .config import LLMConfig
 
 
 class LLMUnavailable(Exception):
-    """模型暂时不可用（没有密钥、网络错误、服务出错）。"""
+    """模型暂时不可用（没有密钥、网络错误、服务出错）。retry=False：等也没用（密钥不对、没钱了、配置错了），要人来修。"""
+
+    def __init__(self, message: str = "", retry: bool = True):
+        super().__init__(message)
+        self.retry = retry
 
 
 @dataclass
@@ -106,11 +110,11 @@ class _HTTPClient:
     def _key(self) -> str:
         key = os.environ.get(self.cfg.api_key_env, "").strip()
         if not key:
-            raise LLMUnavailable(f"缺少 API key：请在 .env 里填写 {self.cfg.api_key_env}")
+            raise LLMUnavailable(f"缺少 API key：请在 .env 里填写 {self.cfg.api_key_env}", retry=False)
         return key
 
     def _post(self, url: str, headers: dict, body: dict) -> dict:
-        last = None
+        last, retry = None, True
         for attempt in range(self.cfg.max_retries):
             try:
                 with httpx.Client(timeout=self.cfg.timeout_s, transport=self._transport) as http:
@@ -119,12 +123,13 @@ class _HTTPClient:
                     return resp.json()
                 last = f"HTTP {resp.status_code}: {resp.text[:200]}"
                 if resp.status_code in (400, 401, 402, 403, 404):
+                    retry = False
                     break  # 配置错误或余额不足，重试没用
             except httpx.HTTPError as exc:
                 last = str(exc)
             if attempt < self.cfg.max_retries - 1:
                 time.sleep(self.cfg.backoff_s * (2 ** attempt))
-        raise LLMUnavailable(last or "未知错误")
+        raise LLMUnavailable(last or "未知错误", retry=retry)
 
 
 class AnthropicClient(_HTTPClient):

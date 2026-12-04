@@ -29,6 +29,7 @@ import os
 import re
 import sys
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -117,6 +118,8 @@ def cmd_status(args, cfg) -> int:
                    f"热度 {affect.heat(life.inner, life.genome):.2f}  "
                    f"此刻的滋味 {f'{who}（{how:.2f}）' if who else '平常'}  投入 {a.absorbed:+.2f}  长期紧张 {a.strain:.2f}")
     print(f"个体：{life.life_id}\n状态：{STATUS_CN.get(life.status, life.status)}\n"
+          f"时钟：{'模拟（加速）' if life.cfg.clock.simulated else '真实'}  "
+          f"世界：{'沙盒' if life.cfg.world.mode == 'sandbox' else '真实世界'}（出生时定下的，改配置不会变）\n"
           f"念头：{life.tick} 个（活着的第 {life.memory.day_of(now)} 天）\n大脑：{life.meta.get('brain')}\n"
           f"余额：${w.balance:.2f}（临终预留 ${cfg.wallet.dying_reserve_usd:.2f}）  "
           f"还能撑：{f'{runway:.1f} 天' if runway is not None else '还看不出来'}\n"
@@ -285,9 +288,16 @@ def cmd_brain(args, cfg) -> int:
 
 
 def cmd_cohort(args, cfg) -> int:
-    if args.op == "_one":   # cohort run 给每个个体起的进程：出了事就让它带着错误退出，由 cohort run 记下来
-        status = cohort.live_one(cohort.prepare(cfg, args.cap), args.genome, args.max_steps)
-        _say(f"{Path(args.genome).stem}：{STATUS_CN.get(status, status)}")
+    if args.op == "_one":   # cohort run 给每个个体起的进程。出了事：先留下完整的报错，最后用一句话说清楚，再带着错误退出
+        path = Path(args.genome)
+        try:
+            status = cohort.live_one(cohort.prepare(cfg, args.cap, path.parent.name), path, args.max_steps)
+        except Exception as exc:
+            traceback.print_exc()
+            first = (str(exc).strip().splitlines() or [""])[0]
+            print(f"{path.stem} 没跑完：{type(exc).__name__}: {first}"[:400], flush=True)
+            return 1
+        _say(f"{path.stem}：{STATUS_CN.get(status, status)}")
         return 0
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name):
         print("批次名只能用字母、数字、- 和 _（它会成为文件夹名和每个个体编号的开头）。")
