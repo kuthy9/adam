@@ -300,7 +300,11 @@ def cmd_cohort(args, cfg) -> int:
         if not 1 <= args.n <= 26:
             print("一批的个数要在 1 到 26 之间。")
             return 1
-        base = load_genome(args.base)
+        try:
+            base = load_genome(args.base)
+        except OSError:
+            print(f"找不到底稿基因 {args.base}。")
+            return 1
         kids = cohort.spawn(base, args.name, args.n)
         cohort.write(kids, folder)
         print(f"从 {base.id} 生成了 {len(kids)} 个个体，基因在 {folder}/（出生前可以手改）：")

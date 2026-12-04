@@ -168,3 +168,36 @@ def test_status_shows_the_caps_that_apply(tmp_path, capsys):
     assert main(["--config", real, "status"]) == 0
     out = capsys.readouterr().out
     assert "/ 上限 $30.00" in out and "这条命调用大脑已花" not in out
+
+
+def test_the_package_and_the_framework_agree_on_the_version():
+    import tomllib
+
+    import adam as pkg
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.1"
+
+
+def test_docs_tell_kris_how_to_run_a_cohort():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for must in ("adam cohort new", "adam cohort run", "adam cohort status", "life_cap_usd", "实验额度用完",
+                 "汇总.md", "求稳", "好胜", "要自由", "韧性", "精力"):
+        assert must in readme, must
+    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
+    assert "life_cap_usd" in example and "min_real_gap_seconds" in example
+    assert load_config(str(ROOT / "config.example.yaml")).wallet.life_cap_usd == 0.0     # 例子里默认不设
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    assert "life_cap" in logs and "cohorts/" in logs
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "adam/cohort.py" in claude and "沙盒" in claude and "life_cap_usd" in claude
+
+
+def test_compose_runs_cohorts_in_a_service_that_never_restarts():
+    import yaml
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    life, batch = compose["adam"], compose["cohort"]
+    assert life["restart"] == "unless-stopped"                 # 按真实时间活着的那条命：容器挂了要自己起来
+    assert batch["restart"] == "no" and "container_name" not in batch and batch["profiles"] == ["cohort"]
+    assert batch["volumes"] == life["volumes"] and batch["image"] == life["image"]    # 同一个镜像、同一份数据
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "docker compose run -d --name adam-c1 cohort adam cohort run c1" in readme

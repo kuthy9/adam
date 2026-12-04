@@ -167,8 +167,10 @@ def test_the_dead_stay_dead_and_the_summary_tells_how_each_lived(tmp_path, notes
     assert "c5" in title + body and "汇总" in body                     # 跑完通知一声
     deaths = [e for e in EventLog(Path(cfg.paths.logs_dir) / "lives" / "c5-a", "c5-a").read("events.jsonl")
               if e["kind"] == "death"]
+    sent = len(notes.sent)
     again = cohort.run(cfg, "c5", folder, serial=True)                 # 再跑一次：已经死了的不重生、不再死一次
     assert [r["thoughts"] for r in again["individuals"]] == [r["thoughts"] for r in s["individuals"]]
+    assert len(notes.sent) == sent                                     # 没有谁还活着：什么都没发生，就不再通知一遍
     assert len([e for e in EventLog(Path(cfg.paths.logs_dir) / "lives" / "c5-a", "c5-a").read("events.jsonl")
                 if e["kind"] in ("death", "birth")]) == len(deaths) + 1
 
@@ -252,3 +254,30 @@ def test_stopping_the_cohort_stops_every_individual(tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_status_can_be_read_while_individuals_are_still_writing(tmp_path, capsys, monkeypatch):
+    """中途看一眼：别的进程正写到一半的那一行（哪怕断在一个汉字中间）不能让汇总出错。"""
+    monkeypatch.chdir(tmp_path)
+    cfg_path = write_cfg(tmp_path)
+    assert main(["--config", cfg_path, "cohort", "new", "c8", "--base", GEN1, "--n", "1"]) == 0
+    assert main(["--config", cfg_path, "cohort", "run", "c8", "--serial", "--max-steps", "12"]) == 0
+    cfg = load_config(cfg_path)
+    half = '{"tick": 13, "kind": "thought", "thought": "写到一'.encode("utf-8")[:-1]      # 断在一个汉字中间
+    for name in ("decisions.jsonl", "events.jsonl"):
+        with open(Path(cfg.paths.logs_dir) / "lives" / "c8-a" / name, "ab") as f:
+            f.write(half)
+    with open(lives(cfg, "c8-a") / "ledger.jsonl", "ab") as f:
+        f.write(half)
+    capsys.readouterr()
+    assert main(["--config", cfg_path, "cohort", "status", "c8"]) == 0
+    assert "c8-a" in capsys.readouterr().out
+    row = cohort.summarize(cfg, "c8", tmp_path / "genomes" / "c8")["individuals"][0]
+    assert row["thoughts"] == 12 and abs(sum(row["depth"].values()) - 1.0) < 0.02
+
+
+def test_cohort_new_says_so_when_the_draft_is_missing(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["--config", write_cfg(tmp_path), "cohort", "new", "c9", "--base", "genomes/没有这份.yaml"]) == 1
+    assert "找不到" in capsys.readouterr().out and not (tmp_path / "genomes" / "c9").exists()
+    assert main(["--config", write_cfg(tmp_path), "cohort", "new", "../c9", "--base", GEN1]) == 1     # 名字不能带路径

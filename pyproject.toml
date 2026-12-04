@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adam-life"
-version = "0.3.0"
+version = "0.3.1"
 description = "数字生命框架：一个在真实世界里靠自己活下去的个体"
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.27", "PyYAML>=6.0", "tzdata>=2024.1"]

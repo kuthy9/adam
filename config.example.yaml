@@ -63,13 +63,15 @@ wallet:                    # 真实世界的数；沙盒试跑有自己的种子
   monthly_cap_usd: 30.0    # 每月总上限：到了就休眠到下个月
   dying_reserve_usd: 0.3   # 临终预留：留给走马灯、尸检和传承信
   rent_usd_per_day: 0.10   # 房租 = 基础代谢，醒着睡着都按真实时间扣
+  life_cap_usd: 0          # 每条命调用大脑最多花多少真钱；到了就结束这条命并留下报告。0 = 不设。adam cohort run 自己会设成 5
 
 clock:
   timezone: America/Toronto
   min_wait_minutes: 5      # 它说"等一会儿"时最短等多久
   max_wait_hours: 24
   step_gap_seconds: 60     # 刚做完事，多久以后下一个念头（绷紧时最快到一半，低落时最慢到一倍半）
-  simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）
+  simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）。配真的大脑只能在沙盒里；这时不用每月上限
+  min_real_gap_seconds: 1  # 模拟时钟 + 真的大脑：两次调用大脑之间至少隔多少真实的秒
 
 body:                        # 困意按真实时间算；什么时候睡由它定，什么时候醒由身体定
   awake_hours_to_full: 16    # 醒满这么多小时，困意攒满

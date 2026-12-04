@@ -137,6 +137,8 @@ def run(cfg: Config, name: str, folder: str | Path, cap: float = DEFAULT_CAP, se
         raise ValueError(f"{folder} 里没有基因文件。先运行：adam cohort new {name} --base genomes/gen1.yaml")
     out_dir = Path(cfg.paths.logs_dir) / "cohorts" / name
     out_dir.mkdir(parents=True, exist_ok=True)
+    all_dead = all(_json(Path(cfg.paths.data_dir) / "lives" / p.stem / "life.json").get("status") == "dead"
+                   for p in paths)
     errors: dict[str, str] = {}
     if serial:
         fast = prepare(cfg, cap)
@@ -175,7 +177,8 @@ def run(cfg: Config, name: str, folder: str | Path, cap: float = DEFAULT_CAP, se
                 signal.signal(signal.SIGTERM, old)
     summary = summarize(cfg, name, folder, errors, cap)
     path = write_summary(cfg, summary)
-    make_notifier(cfg.notify).send(f"一批个体停下了：{name}", f"{brief(summary)}\n汇总在 {path}")
+    if not all_dead:   # 开跑之前就全都死了：这一次什么也没发生，不再通知一遍（容器被反复拉起时也不会刷屏）
+        make_notifier(cfg.notify).send(f"一批个体停下了：{name}", f"{brief(summary)}\n汇总在 {path}")
     return summary
 
 
@@ -228,10 +231,7 @@ def _row(cfg: Config, path: Path, error: str = "") -> dict:
     wallet = _json(data / "wallet.json")
     row["spent_brain"] = round(float(wallet.get("spent_brain", 0.0)), 4)
     row["balance"] = round(float(wallet.get("balance", 0.0)), 2)
-    try:
-        ledger = [json.loads(x) for x in (data / "ledger.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
-    except (OSError, ValueError):
-        ledger = []
+    ledger = EventLog(data, life_id).read("ledger.jsonl")   # 只是借它读一个逐行的 JSON 文件：写到一半的行会跳过
     row["earned"] = round(sum(float(x.get("usd", 0.0)) for x in ledger if x.get("kind") == "earn"), 2)
     log = EventLog(Path(cfg.paths.logs_dir) / "lives" / life_id, life_id)
     decisions = [d for d in log.read("decisions.jsonl") if d.get("kind") == "thought"]
