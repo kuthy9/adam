@@ -38,6 +38,7 @@ class LLMResult:
     output_tokens: int
     cost_usd: float
     reasoning: str = ""  # 思考模式下的思考过程（内心独白）
+    truncated: bool = False  # 写到一半被长度上限截断了（最后那行“→”可能没写出来）
 
 
 def parse_json(text: str) -> dict | None:
@@ -142,7 +143,8 @@ class AnthropicClient(_HTTPClient):
         reasoning = "".join(b.get("thinking", "") for b in blocks if b.get("type") == "thinking")
         usage = data.get("usage", {})
         tin, tout = int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
-        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning)
+        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning,
+                         data.get("stop_reason") == "max_tokens")
 
 
 class OpenAICompatClient(_HTTPClient):
@@ -165,7 +167,8 @@ class OpenAICompatClient(_HTTPClient):
         reasoning = message.get("reasoning_content") or ""
         usage = data.get("usage", {})
         tin, tout = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
-        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning)
+        return LLMResult(text, tin, tout, _cost(self.cfg, tin, tout), reasoning,
+                         choices[0].get("finish_reason") == "length")
 
 
 class MockClient:

@@ -253,7 +253,11 @@ def cmd_brain(args, cfg) -> int:
     if args.name not in names:
         print(f"配置里没有叫 {args.name} 的大脑。登记过的：{'、'.join(names)}。先写进 config.yaml 的 brains:，重启容器后再换。")
         return 1
-    life.set_brain(args.name)
+    try:
+        life.set_brain(args.name)
+    except KeyError as exc:
+        print(f"换不了：{exc.args[0]}。改好 config.yaml 的 brains: 那一项，重启容器后再换。")
+        return 1
     life.log.monitor(life.tick, "intervention", {"how": "brain", "to": args.name})
     _say(f"已记下：{life.life_id} 下一个念头之前换成「{args.name}」。它不会被告知；换脑会记进 events.jsonl。")
     return 0

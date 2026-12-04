@@ -97,3 +97,18 @@ def test_mock_consolidate_shape():
     assert d["day"] and d["insights"][0]["text"] and d["chapter"]["title"] and d["predict"]["most"] == 1
     d = parse_json(MockClient(1).complete(LLMRequest("consolidate", "s", "p", context={})).text)
     assert d["chapter"] is None and d["predict"]["most"] is None
+
+
+def test_truncated_output_is_reported(monkeypatch):
+    cfg = LLMConfig(provider="openai", model="m", base_url="https://example.test/v1")
+    cut = {"choices": [{"message": {"content": "想到一半"}, "finish_reason": "length"}],
+           "usage": {"prompt_tokens": 5, "completion_tokens": 9}}
+    monkeypatch.setenv("ADAM_API_KEY", "x")
+    post = lambda reply, cls, c: cls(c, transport=httpx.MockTransport(lambda r: httpx.Response(200, json=reply))
+                                     ).complete(LLMRequest("thought", "s", "p"))
+    assert post(cut, OpenAICompatClient, cfg).truncated is True
+    assert post(OPENAI_REPLY, OpenAICompatClient, cfg).truncated is False
+    acfg = LLMConfig(provider="anthropic", model="m")
+    assert post({**ANTHROPIC_REPLY, "stop_reason": "max_tokens"}, AnthropicClient, acfg).truncated is True
+    assert post({**ANTHROPIC_REPLY, "stop_reason": "end_turn"}, AnthropicClient, acfg).truncated is False
+    assert MockClient(1).complete(LLMRequest("thought", "s", "p")).truncated is False

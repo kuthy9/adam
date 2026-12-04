@@ -135,6 +135,7 @@ class Config:
 
 
 _YAML_KEYS = {"self_": "self"}
+PROVIDERS = ("mock", "anthropic", "openai")
 
 
 def _apply(obj, data: dict) -> None:
@@ -173,12 +174,20 @@ def brain_names(cfg: Config) -> list[str]:
 
 
 def brain_config(cfg: Config, name: str | None = None) -> LLMConfig:
-    """按名字取一个大脑的配置。空名或 default = llm 那一段；没登记过的名字抛 KeyError。"""
+    """按名字取一个大脑的配置。空名或 default = llm 那一段；没登记过、或者登记得不完整的名字抛 KeyError。
+
+    另外登记的大脑不能靠默认值：没写提供方会悄悄变成模拟大脑；没写密钥变量会把默认的那把密钥发到别人的地址。"""
     name = cfg.brain if name is None else name
     if name in ("", "default"):
         return cfg.llm
-    if name not in cfg.brains or not isinstance(cfg.brains[name], dict):
-        raise KeyError(name)
+    raw = cfg.brains.get(name) if isinstance(cfg.brains, dict) else None
+    if not isinstance(raw, dict):
+        raise KeyError(f"{name}（配置里没有这个大脑）")
+    provider = str(raw.get("provider") or "").strip()
+    if provider not in PROVIDERS:
+        raise KeyError(f"{name}（provider 要写 {'、'.join(PROVIDERS)} 之一）")
+    if provider != "mock" and not str(raw.get("api_key_env") or "").strip():
+        raise KeyError(f"{name}（要写 api_key_env：这个大脑自己的密钥放在 .env 的哪个变量里）")
     out = LLMConfig()
-    _apply(out, cfg.brains[name])
+    _apply(out, raw)
     return out

@@ -176,7 +176,7 @@ class Self:
         order = self.hot(len(self.concerns))
         if not cue or not order:
             return None
-        if cue.isdigit():
+        if cue.isascii() and cue.isdigit():
             return self._close(order[int(cue) - 1], "dropped") if 1 <= int(cue) <= len(order) else None
         sims = lexical_similarity(cue, [c.text for c in order])
         best = max(range(len(order)), key=lambda i: sims[i])

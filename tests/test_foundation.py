@@ -36,7 +36,7 @@ def test_effective_wallet_sandbox_vs_real():
 def test_brain_config_default_named_unknown(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text("llm:\n  provider: mock\nbrain: b2\nbrains:\n  b2:\n    provider: openai\n    model: m2\n"
-                 "    base_url: https://example.com/v1\n    price_in_per_mtok: 0.5\n", encoding="utf-8")
+                 "    base_url: https://example.com/v1\n    api_key_env: KEY_B2\n    price_in_per_mtok: 0.5\n", encoding="utf-8")
     c = load_config(p)
     assert brain_config(c, "").provider == "mock" and brain_config(c, "default").provider == "mock"
     b2 = brain_config(c)  # 没给名字：用 cfg.brain
@@ -64,3 +64,18 @@ def test_genome_gut_defaults_empty_and_loads(tmp_path):
     p = tmp_path / "g.yaml"
     p.write_text("id: g2\ngut:\n  'sandbox:business': {n: 2.0, ok: 0.5}\n", encoding="utf-8")
     assert load_genome(p).gut["sandbox:business"]["n"] == 2.0
+
+
+def test_named_brains_must_say_who_they_are_and_which_key(tmp_path):
+    # 另外登记的大脑不能靠默认值：没写提供方会悄悄变成模拟大脑；没写密钥变量会把默认的密钥发到别人的地址
+    c = Config()
+    c.brains = {"no_provider": {"model": "m"},
+                "no_key": {"provider": "openai", "model": "m", "base_url": "https://other.example/v1"},
+                "typo": {"provider": "opnai", "model": "m", "api_key_env": "K"},
+                "not_a_dict": "x",
+                "ok": {"provider": "openai", "model": "m", "base_url": "https://other.example/v1", "api_key_env": "K2"},
+                "sim": {"provider": "mock"}}
+    for bad in ("no_provider", "no_key", "typo", "not_a_dict", "missing"):
+        with pytest.raises(KeyError):
+            brain_config(c, bad)
+    assert brain_config(c, "ok").api_key_env == "K2" and brain_config(c, "sim").provider == "mock"

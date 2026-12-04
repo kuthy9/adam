@@ -301,8 +301,8 @@ class World:
             return Outcome(False, 0.0, "没有写清楚是'探测 数字'还是'答案 数字'，这次白费了力气。", ["failure"])
         verb, num = m.group(1), int(m.group(2))
         if verb == "探测":
-            if num == res["target"]:  # 要猜的那个点不能直接看：那样就不是研究了
-                return Outcome(False, 0.0, f"f({num}) 就是要猜的那个点，不能直接探测。", ["failure"])
+            if (num - res["target"]) % res["m"] == 0:  # 要猜的那个点不能直接看；规律每隔 m 重复，那些点也一样
+                return Outcome(False, 0.0, f"f({num}) 和要猜的那个点是同一个，不能直接探测。", ["failure"])
             y = self._f(res, num)
             res["probes"][str(num)] = y
             return Outcome(True, 0.0, f"探测到 f({num}) = {y}。", ["novelty"])

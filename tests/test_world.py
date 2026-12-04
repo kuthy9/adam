@@ -85,7 +85,13 @@ def test_cannot_probe_the_target_point():
     out = w.act(opp.id, f"探测 {target}", 0, judge_always)
     assert not out.success and str(target) not in w.research["probes"]
     assert f"= {answer}" not in out.observation                       # 不泄露答案
-    assert "不能" in opp.description or "不能" in out.observation
+    assert "不能" in out.observation
+    m = w.research["m"]
+    for same_point in (target + m, target - m, target + 3 * m):       # 规律每隔 m 重复一次：这些点和要猜的点是同一个
+        out = w.act(opp.id, f"探测 {same_point}", 0, judge_always)
+        assert not out.success and f"= {answer}" not in out.observation, same_point
+    assert w.research["probes"] == {}
+    assert w.act(opp.id, f"探测 {target + 1}", 0, judge_always).success
 
 
 def test_three_wrong_answers_close_the_topic_and_cooldown():

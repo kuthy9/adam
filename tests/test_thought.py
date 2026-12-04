@@ -140,3 +140,14 @@ def test_other_inner_prompts_are_first_person():
     assert all("你" not in t and "JSON" in t for t in texts)
     assert "Kris" in texts[3] and "chapter" in texts[4]
     assert "chapter" not in prompts.consolidate_prompt(2, ["我做了甲"], [], [], [], "", False)
+
+
+def test_near_miss_impulses(tmp_path):
+    s = specs(tmp_path)
+    t = parse_thought('看看。\n→ 做 sandbox {"op": "look"}', s)             # 少了冒号：还是认
+    assert (t.act, t.tool, t.fallback) == ("do", "sandbox", False)
+    assert parse_thought("→ 睡", s).act == "sleep" and parse_thought("→ 想起 第一次解题", s).cue == "第一次解题"
+    for raw in ("→ 歇", "想了想。\n→ 然后呢", "→ 去市场看看"):                 # 像是想动，但认不出来：按念头处理，记一笔
+        t = parse_thought(raw, s)
+        assert t.act is None and t.fallback, raw
+    assert not parse_thought("规律是 3 → 7。", s).fallback

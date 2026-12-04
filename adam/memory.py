@@ -42,7 +42,7 @@ def sanitize_external(text: str) -> tuple[str, bool]:
     return "\n".join(kept), flagged
 
 
-@lru_cache(maxsize=50_000)
+@lru_cache(maxsize=2048)   # 每条几十 KB，只留最近常用的
 def _bigrams(text: str) -> frozenset:
     s = _PUNCT.sub("", (text or "").lower())
     if len(s) < 2:
@@ -144,7 +144,7 @@ class Memory:
             CREATE TABLE IF NOT EXISTS episodes(
                 id INTEGER PRIMARY KEY, tick INTEGER, ts REAL, day INTEGER, kind TEXT, text TEXT,
                 valence REAL, intensity REAL, novelty REAL, source TEXT,
-                costly INTEGER DEFAULT 0, faded INTEGER DEFAULT 0);
+                costly INTEGER DEFAULT 0, faded INTEGER DEFAULT 0, obs TEXT DEFAULT '');
             CREATE TABLE IF NOT EXISTS days(day INTEGER PRIMARY KEY, ts REAL, text TEXT, valence REAL);
             CREATE TABLE IF NOT EXISTS chapters(
                 id INTEGER PRIMARY KEY, title TEXT, text TEXT, day_start INTEGER, day_end INTEGER);
@@ -152,6 +152,8 @@ class Memory:
                 id INTEGER PRIMARY KEY, text TEXT, kind_tag TEXT, type TEXT, count INTEGER DEFAULT 1, tick INTEGER);
             CREATE TABLE IF NOT EXISTS story(id INTEGER PRIMARY KEY, tick INTEGER, day INTEGER, text TEXT);
         """)
+        if "obs" not in [r[1] for r in self.conn.execute("PRAGMA table_info(episodes)")]:
+            self.conn.execute("ALTER TABLE episodes ADD COLUMN obs TEXT DEFAULT ''")
         self.conn.commit()
 
     # --- 时间 ---
@@ -163,12 +165,14 @@ class Memory:
 
     # --- 写入 ---
     def add_episode(self, text: str, ts: float, tick: int, kind: str = "", valence: float = 0.0,
-                    intensity: float = 0.0, novelty: float = 0.0, source: str = "act", costly: bool = False) -> int:
+                    intensity: float = 0.0, novelty: float = 0.0, source: str = "act", costly: bool = False,
+                    obs: str = "") -> int:
+        """obs：这件事的结果本身（不带当时的念头）。新不新奇只拿结果和以前的结果比。"""
         cur = self.conn.execute(
-            "INSERT INTO episodes(tick, ts, day, kind, text, valence, intensity, novelty, source, costly) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO episodes(tick, ts, day, kind, text, valence, intensity, novelty, source, costly, obs) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (int(tick), float(ts), self.day_of(ts), kind, text, float(valence), float(intensity), float(novelty),
-             source, 1 if costly else 0))
+             source, 1 if costly else 0, obs))
         self.conn.commit()
         return int(cur.lastrowid)
 
@@ -275,10 +279,9 @@ class Memory:
         return lexical_similarity(query, texts, *self._idf())
 
     def novelty(self, text: str) -> float:
-        """这件事和记忆有多不像：1 = 从没见过。"""
+        """这件事的结果和以前见过的结果有多不像：1 = 从没见过。只比结果本身，不比当时的念头。"""
         rows = [r[0] for r in self.conn.execute(
-            "SELECT text FROM (SELECT text, ts FROM episodes WHERE faded=0 ORDER BY ts DESC LIMIT 500) "
-            "UNION ALL SELECT text FROM days")]
+            "SELECT obs FROM episodes WHERE faded=0 AND obs != '' ORDER BY ts DESC LIMIT 500")]
         if not rows:
             return 1.0
         return max(0.0, 1.0 - max(lexical_similarity(text, rows, *self._idf())))
@@ -326,15 +329,21 @@ class Memory:
             scored.append((rel * (1.0 + intensity) * congruence / (1.0 + 0.05 * age_days), row))
         return self._pick("associate", scored, now_ts, k, list(exclude))
 
-    def by_kind(self, kinds: list[str], k: int = 2) -> list[Recall]:
-        """按事找：眼前或心里挂着哪类事，就取那一类的教训和认识；已经成为“我知道的事”的优先。"""
+    def by_kind(self, kinds: list[str], k: int = 2, cues: list[str] | tuple = ()) -> list[Recall]:
+        """按事找：眼前或心里挂着哪类事，就取那一类的教训和认识；已经成为“我知道的事”的优先。
+        没有归到哪一类的教训（比如简化整理时留下的）靠联想回来：位置有剩，就给和眼前的事最像的。"""
         kinds = [x for x in kinds if x]
-        if not kinds:
-            return []
-        rows = [r for r in self.knowledge() if r["kind_tag"] in kinds and r["type"] in ("lesson", "insight")]
-        rows.sort(key=lambda r: (r["known"], r["count"], r["tick"]), reverse=True)
+        pool = [r for r in self.knowledge() if r["type"] in ("lesson", "insight")]
+        rows = sorted((r for r in pool if r["kind_tag"] in kinds),
+                      key=lambda r: (r["known"], r["count"], r["tick"]), reverse=True)[:k] if kinds else []
+        loose = [r for r in pool if not r["kind_tag"]]
+        query = " ".join(c for c in cues if c)
+        if len(rows) < k and loose and query.strip():
+            sims = lexical_similarity(query, [r["text"] for r in loose])
+            ranked = sorted(zip(sims, loose), key=lambda x: (x[0], x[1]["known"]), reverse=True)
+            rows += [r for sim, r in ranked if sim >= RELEVANT * 2][:k - len(rows)]
         return [Recall("kind", "knowledge", r["id"], r["text"],
-                       ("我知道：" if r["known"] else "我好像学到过：") + r["text"]) for r in rows[:k]]
+                       ("我知道：" if r["known"] else "我好像学到过：") + r["text"]) for r in rows]
 
     def deliberate(self, cue: str, now_ts: float, k: int = 4) -> list[Recall]:
         """主动回想：在整个一生里找，不看远近。"""
@@ -363,7 +372,7 @@ class Memory:
     def fade(self, now_ts: float, after_days: float, keep_intensity: float) -> int:
         """细节会淡：够久以前、感觉不强烈的事件丢掉原文，只留在“这一天”的小结里。没有小结的日子先不丢。"""
         cur = self.conn.execute(
-            "UPDATE episodes SET text='', faded=1 WHERE faded=0 AND ts < ? AND intensity < ? "
+            "UPDATE episodes SET text='', obs='', faded=1 WHERE faded=0 AND ts < ? AND intensity < ? "
             "AND day IN (SELECT day FROM days)", (now_ts - after_days * 86400, keep_intensity))
         self.conn.commit()
         return cur.rowcount

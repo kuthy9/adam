@@ -17,7 +17,9 @@ from .llm import LLMRequest, LLMResult, parse_json
 from .state import clamp
 from .wallet import MonthlyCapReached, Wallet
 
-_IMPULSE = re.compile(r"^\s*(?:[-*•]\s*)?\**\s*(?:→|->|➜|=>|⇒)\s*(做|想起|放下|歇)\s*[:：]\s*(.*?)\**\s*$")
+_ARROW = r"^\s*(?:[-*•]\s*)?\**\s*(?:→|->|➜|=>|⇒)\s*"
+_IMPULSE = re.compile(_ARROW + r"(做|想起|放下|歇|睡)\s*[:：]?\s*(.*?)\**\s*$")   # 冒号写漏了也认
+_ARROW_LINE = re.compile(_ARROW)
 _TOOL = re.compile(r"^([A-Za-z_]\w*)\s*(.*)$", re.S)
 _WAIT = re.compile(r"(\d+(?:\.\d+)?)\s*(分钟|分|小时|个小时|h|min)?")
 
@@ -41,8 +43,8 @@ def parse_thought(raw: str, specs: list) -> Thought:
         return Thought(raw=raw, fallback=True)
     lines = raw.splitlines()
     hits = [(i, m) for i, m in ((i, _IMPULSE.match(line)) for i, line in enumerate(lines)) if m]
-    if not hits:
-        return Thought(text=raw[:4000], raw=raw)
+    if not hits:   # 有一行像是想动，却认不出想做什么：按念头处理，记一笔
+        return Thought(text=raw[:4000], raw=raw, fallback=any(_ARROW_LINE.match(line) for line in lines))
     first, m = hits[0]
     skip = {i for i, _ in hits}
     before = [line for i, line in enumerate(lines) if i < first]
@@ -76,8 +78,8 @@ def parse_thought(raw: str, specs: list) -> Thought:
             t.act, t.cue = ("recall" if verb == "想起" else "drop"), rest[:200]
         else:
             t.fallback = True
-    else:  # 歇
-        if rest.startswith("睡"):
+    else:  # 歇 / 睡
+        if verb == "睡" or rest.startswith("睡"):
             t.act = "sleep"
         else:
             w = _WAIT.search(rest) if rest.startswith("等") else None

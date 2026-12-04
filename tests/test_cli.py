@@ -142,3 +142,11 @@ def test_example_config_loads():
     assert cfg.world.mode == "real" and cfg.clock.simulated is False and cfg.tools.services == {}
     g = load_genome(ROOT / "genomes" / "gen1.yaml")
     assert g.id == "gen1-a" and all(r in g.red_lines for r in HARD_RULES)
+
+
+def test_cli_brain_explains_an_incomplete_entry(tmp_path, capsys):
+    cfg_path = write_cfg(tmp_path, SIM + "brains:\n  typo:\n    provider: opnai\n    api_key_env: K\n")
+    assert main(["--config", cfg_path, "birth", "--genome", GEN1]) == 0
+    capsys.readouterr()
+    assert main(["--config", cfg_path, "brain", "typo"]) == 1
+    assert "provider" in capsys.readouterr().out

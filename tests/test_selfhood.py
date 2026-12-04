@@ -102,6 +102,7 @@ def test_drop_by_cue():
     c = s.open_concern("没做成：给奶茶店写广告语", "sandbox:business", 0.5, "interrupted", 2)
     assert s.drop("毫不相干的东西") is None
     assert s.drop("奶茶店的广告语") is c and c.status == "dropped" and len(s.concerns) == 1
+    assert s.drop("②") is None and s.drop("99") is None and s.drop("0") is None   # 奇怪的编号不出错
     assert s.drop("1").kind == "sandbox:academic"   # 也可以说第几件
 
 

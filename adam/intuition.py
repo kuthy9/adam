@@ -32,7 +32,10 @@ def kind_of(tool: str, args: dict | None, activity: str = "") -> str:
     if tool == "sandbox":
         return activity if activity.startswith("sandbox:") else "sandbox:look"
     if tool == "read_web":
-        host = (urlparse(str(args.get("url") or "")).hostname or "").lower()
+        try:
+            host = (urlparse(str(args.get("url") or "")).hostname or "").lower()
+        except ValueError:   # 写坏的网址
+            host = ""
         return f"read_web:{host}" if host else "read_web"
     if tool == "http_api":
         service = str(args.get("service") or "").strip().lower()

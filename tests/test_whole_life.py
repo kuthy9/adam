@@ -31,6 +31,10 @@ def test_a_whole_sandbox_life_runs_to_death_with_evidence_fields(tmp_path):
     assert life.memory.days() and life.memory.stats()["knowledge"] > 0
     survival = [d["needs"]["survival"] for d in rows]
     assert survival[-1] > survival[0] and survival[-1] > 0.5          # 钱越来越紧，这个缺口真的张开了
+    valence = [d["affect"]["valence"] for d in rows]
+    assert min(valence[-50:]) < 0 < max(valence[:50])                 # 钱快没了的时候，心情真的是坏的
+    states = life.log.read("state.jsonl")
+    assert states[-1]["strain"] > 0 and states[-1]["health"] < 1.0    # 长期紧张真的在损耗身体
     for c in client.calls:
         if c.kind in ("thought", "consolidate", "dream", "life_review", "letter"):
             assert "你" not in c.system + c.prompt

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 from collections import Counter
 from dataclasses import asdict
@@ -93,8 +94,16 @@ class Life:
         lost_brain = None
         try:
             self.brain_cfg = brain_config(cfg, meta.get("brain") or "")
-        except KeyError:  # 配置里把它正在用的大脑删了：只能先用默认的，并且记下来
-            lost_brain, self.brain_cfg, meta["brain"] = meta.get("brain"), cfg.llm, "default"
+        except KeyError:  # 配置里把它正在用的大脑删了或改了名：跟着配置里的 brain: 走，并且记下来
+            lost_brain, name = meta.get("brain"), cfg.brain or "default"
+            try:
+                self.brain_cfg = brain_config(cfg, name)
+            except KeyError:
+                name, self.brain_cfg = "default", cfg.llm
+            if self.brain_cfg.provider == "mock" and meta.get("brain_provider", "mock") != "mock":
+                raise ValueError(f"配置里没有它正在用的大脑「{lost_brain}」了，剩下能用的只有模拟大脑：不能把真的大脑换成模拟的。"
+                                 f"把 brains: 里的 {lost_brain} 加回来，或者把 brain: 改成另一个登记过的大脑。") from None
+            meta["brain"] = name
         if cfg.clock.simulated and client is None and self.brain_cfg.provider != "mock":
             raise ValueError("模拟时钟只能配模拟大脑（provider: mock）：模拟时钟下，每月上限和念头的间隔都会失效。")
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -106,8 +115,8 @@ class Life:
         self.memory = Memory(self.data_dir / "memory.db", self.tz, meta["born_ts"])
         self.log = EventLog(self.log_dir, self.life_id)
         if lost_brain:
-            self.log.event(meta.get("tick", 0), "brain_swap", {"from": lost_brain, "to": "default",
-                                                               "model": cfg.llm.model, "why": "配置里没有了"})
+            self.log.event(meta.get("tick", 0), "brain_swap", {"from": lost_brain, "to": meta["brain"],
+                                                               "model": self.brain_cfg.model, "why": "配置里没有了"})
         self.wallet_cfg = effective_wallet(cfg)
         self.wallet = Wallet(self.data_dir / "wallet.json", self.wallet_cfg, self.clock)
         self.desk = AccountDesk(Path(cfg.paths.data_dir))
@@ -127,13 +136,14 @@ class Life:
         brain = cfg.brain or "default"
         try:
             brain_config(cfg, brain)
-        except KeyError:
-            raise ValueError(f"配置里没有叫 {brain} 的大脑（brain: 要写 brains: 里登记过的名字）。") from None
+        except KeyError as exc:
+            raise ValueError(f"配置里的 brain: 用不了：{exc.args[0]}。brain: 要写 brains: 里登记完整的名字。") from None
         born = clock.now()
         sandbox = World(cfg.world.seed, cfg.world, t0=born).to_dict() if cfg.world.mode == "sandbox" else None
         meta = {"life_id": life_id, "genome": asdict(genome), "tick": 0, "status": "alive",
                 "inner": Inner.fresh(genome).to_dict(), "gut": Gut.inherit(genome.gut).to_dict() if genome.gut else {},
-                "self": {}, "sandbox": sandbox, "brain": brain, "born_ts": born, "sim_time": born,
+                "self": {}, "sandbox": sandbox, "brain": brain, "config_brain": brain, "inbox": [],
+                "born_ts": born, "sim_time": born,
                 "asleep_until": None, "sleep": None, "last_step_at": None, "idle_until": None,
                 "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
@@ -164,6 +174,7 @@ class Life:
         self.meta["inner"] = self.inner.to_dict()
         self.meta["gut"] = self.gut.to_dict()
         self.meta["self"] = self.self_.to_dict()
+        self.meta["brain_provider"] = self.brain_cfg.provider   # 重启时用来认：它原来用的是不是真的大脑
         if self.sandbox is not None:
             self.meta["sandbox"] = self.sandbox.state()
         self.meta["sim_time"] = self.clock.now()
@@ -188,21 +199,33 @@ class Life:
     def _check_brain(self) -> None:
         """在两个念头之间换脑。它不会被告知；框架里的它原样留着。"""
         f = self.data_dir / "brain"
-        want = (f.read_text(encoding="utf-8").strip() if f.exists() else "") or self.cfg.brain or "default"
         cur = self.meta.get("brain") or "default"
+        cfg_now = self.cfg.brain or "default"
+        asked = ""
+        if f.exists():   # adam brain 留下的请求是一次性的：用过就收走，免得以后一直压着配置
+            asked = f.read_text(encoding="utf-8").strip()
+            f.unlink()
+        # 没有新的请求时：配置里的 brain 改过，就照配置；没改过，就接着用现在的
+        want = asked or (cfg_now if cfg_now != self.meta.get("config_brain", cfg_now) else cur)
+        self.meta["config_brain"] = cfg_now
         if want == cur:
             return
         try:
             new = brain_config(self.cfg, want)
+            if new.provider == "mock" and self.brain_cfg.provider != "mock":
+                raise KeyError(f"{want}（不能把真的大脑换成模拟大脑）")
             if self.cfg.clock.simulated and new.provider != "mock":
-                raise KeyError(want)
-        except KeyError:
-            self.log.event(self.tick, "brain_swap_failed", {"wanted": want, "keeping": cur})
-            self.notifier.send("换脑没有成功", f"{self.life_id}：配置里没有可用的大脑「{want}」，还在用「{cur}」。", "high")
-            f.write_text(cur, encoding="utf-8")   # 记回现在用的，免得每个念头都报一次
+                raise KeyError(f"{want}（模拟时钟只能配模拟大脑）")
+            if new.provider != "mock" and not os.environ.get(new.api_key_env, "").strip():
+                raise KeyError(f"{want}（.env 里没有 {new.api_key_env}）")   # 换过去它就想不了了：先留在现在的大脑上
+            client = make_client(new)
+        except (KeyError, ValueError) as exc:
+            why = str(exc.args[0]) if exc.args else want
+            self.log.event(self.tick, "brain_swap_failed", {"wanted": want, "keeping": cur, "why": why})
+            self.notifier.send("换脑没有成功", f"{self.life_id}：没有换成「{want}」（{why}），还在用「{cur}」。", "high")
             return
         self.brain_cfg = new
-        self.client = make_client(new)
+        self.client = client
         self.mind.client = self.client
         self.meta["brain"] = want
         self.log.event(self.tick, "brain_swap", {"from": cur, "to": want, "model": new.model})
@@ -236,6 +259,7 @@ class Life:
             self.save()
             return "hibernating"
         except LLMUnavailable as exc:
+            self.meta["last_step_at"] = None   # 大脑出不来的这段时间不算它醒着
             self.log.event(self.tick, "llm_unavailable", {"error": str(exc)[:300]})
             if not self.meta.get("paused_notified"):  # 每次暂停只通知一次
                 self.notifier.send("模型暂时不可用", f"{self.life_id}：{str(exc)[:300]}\n房租照扣，它在等模型恢复。", "high")
@@ -297,10 +321,15 @@ class Life:
 
         # 外面来的：消息、危机、卖出去的作品
         cands: list[Candidate] = []
-        messages = [sanitize_external(m)[0] for m in self.desk.take_messages(self.life_id)]
-        for m in messages:
+        fresh = [sanitize_external(m)[0] for m in self.desk.take_messages(self.life_id)]
+        for m in fresh:
             self.memory.add_episode(f"我收到一条消息：{m[:300]}", now, t, kind="message", intensity=0.5, source="world")
             self.self_.note_today(f"收到消息：{m[:80]}")
+        messages = list(self.meta.get("inbox") or []) + fresh
+        if fresh:   # 取了就记下：这一刻要是没想成（大脑出不来、进程没了），下一刻它还在心头
+            self.meta["inbox"] = messages
+            self.save()
+        for m in messages:
             cands.append(Candidate("message", f"刚收到一条消息：{m[:600]}", 1.0))
         if self.world is not None:
             crisis = self.world.crisis(self.world.slot(now))
@@ -327,7 +356,7 @@ class Life:
                                        exclude=front, mood_gain=g.gain("mood_memory")):
             cands.append(Candidate("memory", r.text, clamp(0.25 + 0.5 * r.score), r))
         kinds = list(dict.fromkeys(k for k in [last_kind] + [c.kind for c in hot[:self.cfg.self_.top_concerns]] if k))
-        for r in self.memory.by_kind(kinds, 2):
+        for r in self.memory.by_kind(kinds, 2, cues=[last_thought, last_result[:300]]):
             cands.append(Candidate("lesson", r.text, 0.7 if r.text.startswith("我知道") else 0.55, r))
         for k in kinds:
             feeling = self.gut.feeling(k, g)
@@ -374,7 +403,7 @@ class Life:
                          thinking=deep, effort="high" if deep else None)
         res = self.mind.say(req, self_chars=self_chars)
         th = parse_thought(res.text, specs)
-        self.meta["woke"], self.meta["recalled"] = "", []
+        self.meta["woke"], self.meta["recalled"], self.meta["inbox"] = "", [], []
         self.meta["paused_notified"] = False
         self.meta["tick"] = t + 1
         v.age += 1
@@ -471,7 +500,7 @@ class Life:
         eid = self.memory.add_episode(
             f"{gist}{what}{obs[:300]}", now, t, kind=kind, valence=clamp(ap.sign * (0.3 + ap.strength), -1.0, 1.0),
             intensity=clamp(0.2 + ap.strength + uneasy), novelty=novelty, source="act" if th is not None else "world",
-            costly=costly)
+            costly=costly, obs=obs[:300])
         self.self_.note_today(f"{kind_name(kind)}：{obs[:60]}")
         self.meta["recent_kinds"] = (recent + [kind])[-RECENT_KINDS:]
         return {"kind": kind, "expect": round(expected, 3), "known": round(known, 2), "surprise": round(surprise, 3),
@@ -524,24 +553,28 @@ class Life:
         full = hours >= body.consolidate_after_hours
         if forced:
             self.log.event(t, "collapse", {"hours": round(hours, 2), "overtime_h": round(v.overtime_h, 2)})
-        dream = None
-        if full:
-            since = self.meta.get("last_consolidated_ts") or self.meta["born_ts"]
+        # 先记下“已经睡下了”，再整理。整理到一半进程没了，重启后接着睡完剩下的，不在半夜重新整理；
+        # 没整理成的那一天（进程没了、大脑出不来）留到下一晚一起整理，不会丢，也不会整理两遍。
+        since = self.meta.get("last_consolidated_ts") or self.meta["born_ts"]
+        self.meta["sleep"] = {"hours": hours, "full": full, "forced": forced, "dream": None}
+        self.meta["asleep_until"] = now + hours * 3600
+        self.save()
+        if full:   # 大脑这时候出不来（服务不可用、到了每月上限）就跳过整理，身体照样睡
             rep = S.consolidate(self.mind, self.genome, self.inner, self.memory, self.self_, self.cfg, tick=t,
-                                now_ts=now, since_ts=since, system=self._system())
+                                now_ts=now, since_ts=since, system=self._system(),
+                                skip_on=(LLMUnavailable, MonthlyCapReached))
             rep.hours = hours
-            dream = rep.dream
+            self.meta["sleep"]["dream"] = rep.dream
             self._after_consolidation(t, since, rep)
-            self.meta["last_consolidated_ts"] = now
+            if rep.skipped_reason != "unavailable":
+                self.meta["last_consolidated_ts"] = now
+            self.save()
         else:   # 小睡只缓一缓情绪
             a = self.inner.affect
             a.arousal = clamp(a.arousal + (A.BASELINE_AROUSAL - a.arousal) * 0.3)
             self.log.event(t, "nap", {"hours": round(hours, 2)})
-        self.meta["sleep"] = {"hours": hours, "full": full, "forced": forced, "dream": dream}
-        self.meta["asleep_until"] = now + hours * 3600
-        self.save()
-        self.clock.sleep(hours * 3600)
-        self._wake()
+            self.save()
+        self._sleep_off()
 
     def _after_consolidation(self, t: int, since: float, rep: S.SleepReport) -> None:
         self.log.event(t, "sleep", {
@@ -640,7 +673,9 @@ class Life:
             "gut": ({"kind": kind, "expect": info["expect"], "known": info["known"]} if info else None),
             "surprise": info.get("surprise"), "appraisal": info.get("appraisal"),
             "novelty": info.get("novelty"), "costly": info.get("costly", False),
-            "brain": self.meta.get("brain"), "tokens": res.input_tokens + res.output_tokens})
+            "brain": self.meta.get("brain"), "tokens": res.input_tokens + res.output_tokens,
+            # 写到一半被长度上限截断的念头，最后那行“→”可能没写出来：算“克制”之前要先排除
+            "tokens_out": res.output_tokens, "truncated": bool(getattr(res, "truncated", False))})
 
     def _log_state(self) -> None:
         v, a = self.inner.vitals, self.inner.affect
@@ -667,8 +702,9 @@ class Life:
     def _die(self, cause: str | None = None) -> None:
         t = self.tick
         share = self.wallet.self_share()
-        cause = cause or death_cause(share, self.cfg.body.history_crush_share)
-        self.meta["status"] = "dying"
+        cause = cause or self.meta.get("dying_cause") or death_cause(share, self.cfg.body.history_crush_share)
+        self.meta["status"], self.meta["dying_cause"] = "dying", cause
+        self.save()   # 先存下来：临终走到一半进程没了，重启后接着把它走完，不会又活过来
         self.log.event(t, "dying", {"cause": cause, "self_share": round(share, 3),
                                     "balance": round(self.wallet.balance, 4)})
         self._log_state()

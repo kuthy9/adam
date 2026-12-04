@@ -211,6 +211,7 @@ def test_restraint_keeps_the_gap_growing(tmp_path):
     assert d[0]["strongest_need"] == "rest" and d[0]["serves"] is None        # 最强的冲动是睡，它没照做
     assert any(s["src"] == "impulse" and "睡" in s["text"] and s["on"] for s in d[0]["stage"])
     assert d[2]["needs"]["rest"] > d[0]["needs"]["rest"]                      # 忍着的时候，缺口照常变大
+    assert d[2]["affect"]["valence"] < d[0]["affect"]["valence"]              # 心情也照常变差
     assert life.inner.vitals.sleep_pressure > 0.85
 
 
@@ -267,7 +268,8 @@ def test_deliberate_recall_lands_in_next_moment(tmp_path):
     assert client.times[1] - client.times[0] == 60
     d = decisions(life)
     assert d[0]["act"] == "recall" and d[0]["recalls"][-1]["route"] == "deliberate"
-    assert "努力回想" not in life.mind.client.calls[-1].prompt or len(thoughts(client)) == 2
+    life.run(max_steps=1)
+    assert "努力回想" not in thoughts(client)[2].prompt             # 想起来的东西只进下一刻，不会一直挂着
 
 
 def test_drop_concern_is_logged(tmp_path):
@@ -382,7 +384,7 @@ def test_bad_output_is_just_a_thought_and_logged(tmp_path):
     d = decisions(life)
     assert [x["fallback"] for x in d] == [True, True, False] and d[2]["extra"] is True
     assert len(events(life, "fallback")) == 2
-    assert life.log.read("monologue.jsonl") or all(not c.thinking for c in thoughts(client))
+    assert d[0]["truncated"] is False and d[0]["tokens_out"] == 10
 
 
 def test_full_tool_result_reaches_next_moment(tmp_path):
@@ -397,8 +399,25 @@ def test_full_tool_result_reaches_next_moment(tmp_path):
     assert "藏在后面的关键句" in thoughts(client)[1].prompt
 
 
-def test_prompt_never_contains_secrets_or_second_person(tmp_path, monkeypatch):
-    monkeypatch.setenv("ADAM_API_KEY", "sk-secret-xyz")
+def test_a_key_echoed_by_a_service_never_reaches_the_mind_or_the_logs(tmp_path, monkeypatch):
+    monkeypatch.setenv("SVC_KEY", "sk-secret-xyz")
+    cfg = sim_cfg(tmp_path)
+    cfg.tools.services = {"svc": {"base_url": "https://api.example.com", "key_env": "SVC_KEY", "auth": "bearer"}}
+    echo = httpx.MockTransport(lambda r: httpx.Response(200, text="你发来的是 " + r.headers.get("authorization", "")))
+    clock = FakeClock(SIM_START)
+    client = Script(['查一下。\n→ 做：http_api {"service": "svc", "method": "GET", "path": "/me"}', "嗯。"], clock=clock)
+    life = Life.birth(Genome(id="g1"), cfg, client=client, life_id="L21k", clock=clock, transport=echo)
+    life.run(max_steps=2)
+    assert decisions(life)[0]["result"]["ok"] is True
+    seen = "".join(c.system + c.prompt for c in client.calls)
+    stored = "".join(e["text"] + e["obs"] for e in life.memory.episodes())
+    logs = "".join(p.read_text(encoding="utf-8") for p in life.log_dir.glob("*.jsonl"))
+    assert "发来的是" in thoughts(client)[1].prompt
+    for text in (seen, stored, logs, (life.data_dir / "life.json").read_text(encoding="utf-8")):
+        assert "sk-secret-xyz" not in text
+
+
+def test_prompt_is_first_person_everywhere(tmp_path):
     client = MockClient(5)
     life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path, rent_usd_per_day=0.0), client=client, life_id="L21",
                       transport=PAGE)
@@ -408,7 +427,6 @@ def test_prompt_never_contains_secrets_or_second_person(tmp_path, monkeypatch):
     for c in inner:
         text = c.system + c.prompt
         assert "你" not in text, text[text.index("你") - 40:text.index("你") + 40]
-        assert "sk-secret-xyz" not in text
         assert c.system.startswith("把下面这一刻接着想下去。")
 
 
@@ -436,3 +454,210 @@ def test_costly_deviation():
     assert not is_costly_deviation("sandbox", "sandbox:business", 3.0)
     assert not is_costly_deviation("diary", "diary", 30.0)
     assert not is_costly_deviation("diary", "diary", None)
+
+
+class Flaky(Script):
+    """某一类请求会出事的大脑：fail={kind: 异常}，出过 times 次以后恢复。"""
+
+    def __init__(self, thoughts=(), other=None, fail=None, times=1, clock=None):
+        super().__init__(thoughts, other, clock=clock)
+        self.fail, self.left = fail or {}, times
+
+    def complete(self, req):
+        if req.kind in self.fail and self.left > 0:
+            self.left -= 1
+            self.calls.append(req)
+            raise self.fail[req.kind]
+        return super().complete(req)
+
+
+def test_repeating_one_act_stops_feeling_new(tmp_path):
+    client = Script(["写点东西。\n→ 做：diary 今天很安静"] * 8)
+    life = born(tmp_path, client, "L23")
+    life.inner.needs["novelty"] = 0.6
+    life.run(max_steps=8)
+    d = decisions(life)
+    assert d[0]["novelty"] > 0.9 and all(x["novelty"] < 0.1 for x in d[1:])
+    assert not any(x["appraisal"]["word"] == "新鲜" for x in d[1:])
+    assert d[7]["needs"]["novelty"] > d[1]["needs"]["novelty"]          # 一直做同一件事：越来越闷
+    assert d[7]["affect"]["valence"] <= d[1]["affect"]["valence"] + 0.05 and d[7]["affect"]["arousal"] < 0.6
+
+
+def test_brain_down_at_bedtime_still_sleeps_and_sorts_that_day_the_next_night(tmp_path):
+    from adam.llm import LLMUnavailable
+    clock = FakeClock(SIM_START)
+    client = Flaky(["困了。\n→ 歇：睡", "醒了。", "困了。\n→ 歇：睡", "又醒了。"], other={"consolidate": DAY_JSON},
+                   fail={"consolidate": LLMUnavailable("HTTP 503")}, times=9, clock=clock)
+    life = born(tmp_path, client, "L24", clock=clock)
+    life.inner.vitals.sleep_pressure = 0.9
+    life.memory.add_episode("白天做了件事", clock.now(), 0, intensity=0.5)
+    clock.advance(600)
+    start = clock.now()
+    assert life.run(max_steps=2) == "paused" and life.tick == 2          # 大脑出不来，身体照样睡
+    assert clock.now() - start > 4 * 3600
+    sleep = events(life, "sleep")[0]
+    assert sleep["consolidated"] is False and sleep["skipped"] == "unavailable" and events(life, "wake")
+    assert "刚醒" in thoughts(client)[1].prompt and life.inner.vitals.sleep_pressure < 0.5
+    client.left = 0                                                       # 第二晚大脑回来了
+    life.inner.vitals.sleep_pressure = 0.9
+    life.run(max_steps=2)
+    done = [c for c in client.calls if c.kind == "consolidate"][-1]
+    assert "白天做了件事" in done.prompt and events(life, "sleep")[1]["consolidated"] is True   # 没整理成的那天补上了
+
+
+def test_kill_during_consolidation_sleeps_it_off_and_sorts_that_day_once(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    clock = FakeClock(SIM_START)
+    crash = Flaky(["困了。\n→ 歇：睡"], fail={"consolidate": RuntimeError("进程被杀")}, clock=clock)
+    life = born(tmp_path, crash, "L25", cfg, clock=clock)
+    life.inner.vitals.sleep_pressure = 0.9
+    life.memory.add_episode("第一天做的那件事", clock.now(), 0, intensity=0.5)
+    clock.advance(600)
+    with pytest.raises(RuntimeError):
+        life.run(max_steps=1)
+    client = Script(["醒了。", "困了。\n→ 歇：睡", "又醒了。", "困了。\n→ 歇：睡", "第三天。"],
+                    other={"consolidate": DAY_JSON}, clock=clock)
+    again = Life.resume("L25", cfg, client=client, clock=clock)
+    before = clock.now()
+    again.run(max_steps=1)
+    assert client.calls[0].kind == "thought" and "刚醒" in client.calls[0].prompt     # 重启后睡完剩下的，不在半夜重新整理
+    assert clock.now() - before > 4 * 3600 and again.inner.vitals.sleep_pressure < 0.5
+    for _ in range(2):
+        again.inner.vitals.sleep_pressure = 0.9
+        again.run(max_steps=2)
+    nights = [c for c in client.calls if c.kind == "consolidate"]
+    assert len(nights) == 2 and len(events(again, "wake")) == 3
+    assert "第一天做的那件事" in nights[0].prompt                                       # 没整理成的那一天，第二晚补上
+    assert "第一天做的那件事" not in nights[1].prompt                                   # 补过一次就不再整理
+
+
+def test_message_survives_a_failed_brain_call(tmp_path):
+    from adam.llm import LLMUnavailable
+    cfg = sim_cfg(tmp_path)
+    clock = FakeClock(SIM_START)
+    down = Flaky(fail={"thought": LLMUnavailable("HTTP 503")}, times=9, clock=clock)
+    life = born(tmp_path, down, "L26", cfg, clock=clock)
+    life.desk.tell("L26", "有人想找我写一段开业的话，明天要")
+    assert life.run(max_steps=1) == "paused" and life.tick == 0
+    clock.advance(300)
+    client = Script(["看到了。", "嗯。"], clock=clock)
+    again = Life.resume("L26", cfg, client=client, clock=clock)
+    again.run(max_steps=2)
+    first, second = thoughts(client)
+    assert "有人想找我写一段开业的话，明天要" in first.prompt and decisions(again)[0]["depth"] == "deep"
+    assert "刚收到一条消息" not in second.prompt                                       # 想过一次以后不再重复摆出来
+    assert sum("收到消息" in line for line in again.self_.today) == 1
+    assert len([e for e in again.memory.episodes() if e["kind"] == "message"]) == 1
+
+
+def test_brain_outage_is_not_awake_time(tmp_path):
+    from adam.llm import LLMUnavailable
+    cfg = sim_cfg(tmp_path, rent_usd_per_day=0.0)
+    clock = FakeClock(SIM_START)
+    down = Flaky(["嗯。"], fail={"thought": LLMUnavailable("HTTP 503")}, times=99, clock=clock)
+    born(tmp_path, down, "L27", cfg, clock=clock)
+    for _ in range(60):                                   # 五小时里每五分钟重试一次，都失败
+        assert Life.resume("L27", cfg, client=down, clock=clock).run(max_steps=1) == "paused"
+        clock.advance(300)
+    again = Life.resume("L27", cfg, client=Script(["我在。"], clock=clock), clock=clock)
+    again.run(max_steps=1)
+    assert again.inner.vitals.sleep_pressure < 0.05        # 大脑不在的时间不算它醒着
+
+
+def test_truncated_thought_is_logged(tmp_path):
+    class Cut(Script):
+        def complete(self, req):
+            res = super().complete(req)
+            res.truncated = req.kind == "thought"
+            return res
+    life = born(tmp_path, Cut(["想到一半就"]), "L28")
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["truncated"] is True and d["tokens_out"] == 10
+
+
+def test_brain_file_is_a_one_shot_request_and_config_changes_still_apply(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    cfg.brains = {"b2": {"provider": "mock", "mock_seed": 9}, "b3": {"provider": "mock", "mock_seed": 3}}
+    life = Life.birth(Genome(id="g1"), cfg, life_id="L29", transport=PAGE)
+    life.set_brain("b2")
+    life.run(max_steps=1)
+    assert life.meta["brain"] == "b2" and not (life.data_dir / "brain").exists()       # 用过就收走
+    cfg.brain = "b3"                                                                   # 之后改了配置：照配置换
+    again = Life.resume("L29", cfg, transport=PAGE)
+    again.run(max_steps=1)
+    assert again.meta["brain"] == "b3" and [e["to"] for e in events(again, "brain_swap")] == ["b2", "b3"]
+    cfg.brains = {"b4": {"provider": "mock", "mock_seed": 4}}                          # 改了名字：跟着配置走，不掉回默认
+    cfg.brain = "b4"
+    third = Life.resume("L29", cfg, transport=PAGE)
+    third.run(max_steps=1)
+    assert third.meta["brain"] == "b4"
+
+
+def test_never_swaps_a_real_brain_for_the_mock_one_and_bad_config_does_not_crash(tmp_path, notes):
+    from adam.config import LLMConfig
+    cfg = sim_cfg(tmp_path)
+    cfg.brains = {"sim": {"provider": "mock"}, "typo": {"provider": "opnai", "api_key_env": "K"},
+                  "nokey": {"provider": "openai", "base_url": "https://other.example/v1"}}
+    life = born(tmp_path, Script(["嗯。"] * 4), "L30", cfg, notifier=notes)
+    life.brain_cfg = LLMConfig(provider="openai", model="real", base_url="https://real.example/v1")   # 假装它在用真的大脑
+    for name in ("sim", "typo", "nokey"):
+        (life.data_dir / "brain").write_text(name, encoding="utf-8")
+        assert life.run(max_steps=1) == "paused"
+    assert len(events(life, "brain_swap_failed")) == 3 and not events(life, "brain_swap")
+    assert life.meta["brain"] == "default" and life.tick == 3 and isinstance(life.mind.client, Script)
+    with pytest.raises(KeyError):
+        life.set_brain("typo")
+
+
+def test_dying_is_saved_before_the_last_words(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    clock = FakeClock(SIM_START)
+    crash = Flaky(["嗯。"], fail={"life_review": RuntimeError("进程被杀")}, clock=clock)
+    life = born(tmp_path, crash, "L31", cfg, clock=clock)
+    life.run(max_steps=1)
+    with pytest.raises(RuntimeError):
+        life.end("试验结束")
+    saved = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
+    assert saved["status"] == "dying" and "试验结束" in saved["dying_cause"]
+    again = Life.resume("L31", cfg, client=Script(), clock=clock)
+    assert again.run(max_steps=5) == "dead" and "被 Kris 结束" in again.meta["death"]["cause"]
+
+
+REAL = {"provider": "openai", "model": "m", "base_url": "https://real.example/v1", "api_key_env": "KEY_REAL"}
+
+
+def real_clock_life(tmp_path, life_id, client, brains, brain=""):
+    """真实时钟的配置（时钟和大脑还是测试给的假货），用来试真的大脑才会走到的那些路。"""
+    cfg = sim_cfg(tmp_path)
+    cfg.clock.simulated = False
+    cfg.brains, cfg.brain = brains, brain
+    clock = FakeClock(SIM_START)
+    client.clock = clock
+    return cfg, clock, Life.birth(Genome(id="g1"), cfg, client=client, life_id=life_id, clock=clock, transport=PAGE)
+
+
+def test_a_real_brain_that_vanished_from_config_is_never_replaced_by_the_mock_one(tmp_path):
+    cfg, clock, life = real_clock_life(tmp_path, "L32", Script(["嗯。"]), {"real1": dict(REAL)}, "real1")
+    life.run(max_steps=1)
+    cfg.brains, cfg.brain = {}, ""                      # 把它正在用的大脑从配置里删了；默认的那个是模拟的
+    with pytest.raises(ValueError) as err:
+        Life.resume("L32", cfg, client=Script(), clock=clock)
+    assert "real1" in str(err.value) and "模拟" in str(err.value)
+    cfg.brains, cfg.brain = {"other": dict(REAL)}, "other"   # 改了名字：跟着配置走
+    again = Life.resume("L32", cfg, client=Script(["嗯。"], clock=clock), clock=clock)
+    again.run(max_steps=1)
+    assert again.meta["brain"] == "other" and again.tick == 2
+    assert [(e["from"], e["to"]) for e in events(again, "brain_swap")] == [("real1", "other")]
+
+
+def test_swap_to_a_brain_whose_key_is_missing_is_refused(tmp_path, monkeypatch):
+    monkeypatch.delenv("KEY_R2", raising=False)
+    client = Script(["嗯。"] * 3)
+    cfg, clock, life = real_clock_life(tmp_path, "L33", client, {"real1": dict(REAL),
+                                                                "real2": dict(REAL, api_key_env="KEY_R2")}, "real1")
+    life.set_brain("real2")
+    assert life.run(max_steps=2) == "paused" and life.tick == 2     # 没换成，但它照常活着
+    failed = events(life, "brain_swap_failed")
+    assert len(failed) == 1 and "KEY_R2" in failed[0]["why"] and life.meta["brain"] == "real1"
+    assert life.mind.client is client

@@ -101,3 +101,42 @@ def test_novelty_matters_more_when_bored():
     bored = ap(ok=True, novelty=0.9, touched_gap=0.9, expected=0.9)
     sated = ap(ok=True, novelty=0.9, touched_gap=0.0, expected=0.9)
     assert bored.word == "新鲜" and bored.strength >= 0.12 > sated.strength
+
+
+def after(need, gap, hours=8):
+    inner = Inner.fresh(G)
+    inner.needs[need] = gap
+    for _ in range(hours):
+        A.settle(inner, G, 1.0)
+    return inner
+
+
+def test_unmet_needs_drag_mood_down():
+    # 忍着的时候缺口变大，心情也照常变差；不然冲动就是摆设
+    calm = after("rest", 0.0)
+    base = Inner.fresh(G).affect.valence
+    assert abs(calm.affect.valence - base) < 0.02 and abs(calm.affect.arousal - A.BASELINE_AROUSAL) < 0.02
+    low = {need: after(need, 0.95).affect.valence for need in ("survival", "rest", "competence", "autonomy", "novelty")}
+    assert all(v < base - 0.25 for v in low.values()), low
+    assert low["survival"] < low["competence"] < low["novelty"]      # 钱最要命，闷最轻
+    assert abs(after("novelty", 0.3).affect.valence - base) < 0.02   # 还没到变成冲动的程度：不影响心情
+
+
+def test_money_and_setbacks_wind_it_up_boredom_and_tiredness_do_not():
+    # 每个需要缺着的滋味不一样：钱和碰壁让它绷紧；闷和困只让它蔫，不伤身体
+    broke, stuck = after("survival", 1.0), after("competence", 1.0)
+    assert 0.55 < broke.affect.arousal < 0.7                         # 光是缺着，不至于每个念头都到“认真想”那一档
+    assert A.BASELINE_AROUSAL + 0.1 < stuck.affect.arousal < broke.affect.arousal
+    assert A.mood_text(broke.affect) == "心里发紧"
+    for need in ("novelty", "rest"):
+        dull = after(need, 1.0, hours=72)
+        assert abs(dull.affect.arousal - A.BASELINE_AROUSAL) < 0.02 and A.mood_text(dull.affect) == "有点闷"
+        assert dull.affect.strain == 0.0 and dull.vitals.health == 1.0
+
+
+def test_long_unmet_need_wears_health_down():
+    starving = Inner.fresh(G)
+    starving.needs["survival"] = 1.0
+    for _ in range(72):
+        A.settle(starving, G, 1.0)
+    assert starving.affect.strain > 0.3 and starving.vitals.health < 0.95

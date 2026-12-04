@@ -215,7 +215,10 @@ def compose(life: str, rows: dict) -> tuple[str, str, str] | None:
         problems.append(f"· 没做成 {len(failed)} 次，例如：{examples}")
     fallbacks = sum(1 for d in decisions if d.get("fallback"))
     if fallbacks:
-        problems.append(f"· 输出出错 {fallbacks} 次（退回了默认动作）")
+        problems.append(f"· 输出出错 {fallbacks} 次（像是想动，却没写清楚想做什么）")
+    cut = sum(1 for d in decisions if d.get("truncated"))
+    if cut:   # 被截断的念头，最后那行“→”可能没写出来：次数多了就该把 mind 里的 tokens 调大
+        problems.append(f"· 念头被长度上限截断 {cut} 次（最后那行“→”可能没写出来）")
     for e in problem_events[-6:]:
         detail = e.get("message") or e.get("error") or e.get("cause") or e.get("service") or e.get("tool") or ""
         problems.append(f"· {_when(e.get('time'), multi_day)} {PROBLEM_EVENTS[e['kind']]}"

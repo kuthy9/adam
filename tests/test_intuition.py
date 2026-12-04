@@ -64,6 +64,8 @@ def test_kind_of():
     assert kind_of("sandbox", {"op": "do", "id": "job-3-0"}, "sandbox:business") == "sandbox:business"
     assert kind_of("read_web", {"url": "https://Example.com/a?b=1"}) == "read_web:example.com"
     assert kind_of("read_web", {"url": "not a url"}) == "read_web"
+    assert kind_of("read_web", {"url": "https://[example.com]/x"}) == "read_web"     # 写坏的网址不出错
+    assert kind_of("read_web", {"url": ["x"]}) == "read_web" and kind_of("http_api", "乱") == "http_api"
     assert kind_of("http_api", {"service": "stripe", "method": "post"}) == "http_api:stripe:POST"
     assert kind_of("diary", {}) == "diary"
     assert kind_of("project", {"op": "start"}, "project:小店") == "project"

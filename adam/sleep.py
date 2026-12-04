@@ -19,7 +19,7 @@ from . import prompts
 from .config import BodyConfig, Config
 from .genome import Genome
 from .intuition import kind_name
-from .llm import LLMRequest
+from .llm import LLMRequest, LLMUnavailable
 from .memory import Memory, when_text
 from .selfhood import Self
 from .state import Inner, Vitals, clamp
@@ -115,10 +115,11 @@ def _items(data: dict, key: str, limit: int) -> list:
 
 
 def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self, cfg: Config, *, tick: int,
-                now_ts: float, since_ts: float, system: str, rng=None, dream_chance: float | None = None
-                ) -> SleepReport:
+                now_ts: float, since_ts: float, system: str, rng=None, dream_chance: float | None = None,
+                skip_on: tuple = (LLMUnavailable,)) -> SleepReport:
     """睡够了才做的整理：这一天的小结、认识和教训、在乎的东西、带到明天的心事、“我是谁”的小改动、
-    对明天的预测；然后做梦、夜间疗愈、让久远的细节淡掉。大脑给不出能用的整理就跳过，命照常继续。"""
+    对明天的预测；然后做梦、夜间疗愈、让久远的细节淡掉。大脑给不出能用的整理就跳过，命照常继续。
+    skip_on：大脑这时候出不来的那几种情况（服务不可用、本月花费到上限）。遇到就跳过整理，身体照样睡。"""
     rep = SleepReport()
     rng = rng or random.Random(f"sleep-{genome.id}-{tick}")
     tz = memory.tz
@@ -142,15 +143,17 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
         prompt = prompts.consolidate_prompt(day, lines, [kind_name(k) for k in kinds],
                                             [k["text"] for k in known_rows], value_texts, memory.story(), ask_chapter)
         ctx = {"events": lines, "kinds": kinds, "ask_chapter": ask_chapter}
-        for attempt_prompt, budget in ((prompt, 1200), (prompts.consolidate_retry_prompt(day, lines), 500)):
-            got, res = mind.think(LLMRequest(kind="consolidate", system=system, prompt=attempt_prompt,
-                                             max_tokens=budget, context=ctx, thinking=False))
-            rep.tokens += res.input_tokens + res.output_tokens
-            if isinstance(got, dict) and isinstance(got.get("day"), str) and got["day"].strip():
-                data = got
-                break
-        if data is None:
-            rep.skipped_reason = "unparseable"
+        rep.skipped_reason = "unparseable"
+        try:
+            for attempt_prompt, budget in ((prompt, 1200), (prompts.consolidate_retry_prompt(day, lines), 500)):
+                got, res = mind.think(LLMRequest(kind="consolidate", system=system, prompt=attempt_prompt,
+                                                 max_tokens=budget, context=ctx, thinking=False))
+                rep.tokens += res.input_tokens + res.output_tokens
+                if isinstance(got, dict) and isinstance(got.get("day"), str) and got["day"].strip():
+                    data, rep.skipped_reason = got, ""
+                    break
+        except skip_on:
+            rep.skipped_reason = "unavailable"
 
     if data is not None:
         rep.consolidated = True
@@ -222,11 +225,15 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
     pool = memory.episodes()
     chance = (0.5 * genome.t("curiosity") + 0.2 * inner.needs.get("novelty", 0.0)) if dream_chance is None \
         else dream_chance
-    if len(pool) >= 2 and rng.random() < chance:
+    if len(pool) >= 2 and rng.random() < chance and rep.skipped_reason != "unavailable":
         a, b = rng.sample(pool, 2)
-        got, res = mind.think(LLMRequest(kind="dream", system=system, prompt=prompts.inner_dream(a["text"], b["text"]),
-                                         max_tokens=200, context={}, thinking=False))
-        rep.tokens += res.input_tokens + res.output_tokens
+        try:
+            got, res = mind.think(LLMRequest(kind="dream", system=system,
+                                             prompt=prompts.inner_dream(a["text"], b["text"]),
+                                             max_tokens=200, context={}, thinking=False))
+            rep.tokens += res.input_tokens + res.output_tokens
+        except skip_on:
+            got = None
         idea = got.get("idea") if isinstance(got, dict) else None
         if isinstance(idea, str) and idea.strip():
             rep.dream = idea.strip()[:300]
