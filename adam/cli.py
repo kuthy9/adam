@@ -13,27 +13,32 @@ Kris 用的：
   adam deny r0002 --reason "..."            拒绝一份申请
   adam revoke stripe                        收回一把钥匙
   adam end --reason "..."                   结束当前这条命（先停掉正在运行的容器）
+  adam brain [名字]                         看现在用哪个大脑；给名字就在下一个念头之前换过去（它不会被告知）
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
-from .config import load_config
+from . import affect, sleep
+from .config import brain_names, load_config
 from .genome import load_genome
+from .intuition import kind_name
 from .life import Life, OldLifeError, current_life_id
-from .physiology import feelings
 from .tools.accounts import AccountDesk
 from .tools.inner import open_projects
 
 STATUS_CN = {"alive": "活着", "dead": "已经死亡", "hibernating": "本月花费到上限，正在休眠",
              "paused": "暂停（模型暂时不可用，或到达步数上限）", "dying": "临终"}
-OLD_LIFE = "这条命是 v0.1 的：请用 v0.1 的代码让它走完，或者用 adam birth 开始 v2 的第一条命。"
+OLD_LIFE = ("这条命是旧版本（v0.1 或 v0.2）的，v3 不能接着跑。先用旧代码让它走完（升级之前：adam end --reason \"升级到 v3\"），"
+            "或者直接用 adam birth --genome <基因> 开始 v3 的第一条命。")
+NEED_CN = {"survival": "生存", "rest": "休息", "competence": "胜任", "autonomy": "自主", "novelty": "新奇"}
 
 
 def _load_env(path: str = ".env") -> None:
@@ -67,6 +72,14 @@ def _life(args, cfg) -> Life | None:
         return None
 
 
+def _old_life_is_dead(cfg, life_id: str) -> bool:
+    try:
+        meta = json.loads((Path(cfg.paths.data_dir) / "lives" / life_id / "life.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(meta, dict) and meta.get("status") == "dead"
+
+
 def cmd_birth(args, cfg) -> int:
     genome = load_genome(args.genome)
     try:
@@ -74,7 +87,8 @@ def cmd_birth(args, cfg) -> int:
     except ValueError as exc:
         print(exc)
         return 1
-    _say(f"诞生了：{life.life_id}（第 {genome.generation} 代，基因 {genome.id}，种子钱 ${cfg.wallet.seed_usd:.2f}）")
+    _say(f"诞生了：{life.life_id}（第 {genome.generation} 代，基因 {genome.id}，种子钱 ${life.wallet_cfg.seed_usd:.2f}，"
+         f"大脑 {life.meta['brain']}）")
     return 0
 
 
@@ -82,17 +96,31 @@ def cmd_status(args, cfg) -> int:
     life = _life(args, cfg)
     if life is None:
         return 1
-    w, b, e = life.wallet, life.state.body, life.state.emotion
+    w, v, a = life.wallet, life.inner.vitals, life.inner.affect
     runway = w.runway_days()
+    now = life.clock.now()
     projects = "、".join(p["name"] for p in open_projects(life.data_dir)) or "（没有）"
-    print(f"个体：{life.life_id}\n状态：{STATUS_CN.get(life.status, life.status)}\n念头：{life.tick} 个\n"
+    needs = "  ".join(f"{NEED_CN[k]} {x:.2f}" for k, x in life.inner.needs.items())
+    concerns = "；".join(f"{c.text}（热度 {c.heat:.2f}）" for c in life.self_.hot()) or "（没有）"
+    values = "；".join(f"{x.text}（分量 {x.weight:.2f}）" for x in life.self_.values) or "（还没有）"
+    gut = "；".join(f"{kind_name(k)} {life.gut.expect(k, life.genome):.2f}" for k in list(life.gut.table)[:6]) or "（还没有）"
+    m = life.memory.stats()
+    sleepy = sleep.sleepiness(v.sleep_pressure, life._hour(now))
+    who, how = affect.stance(a)
+    brain_state = (f"脑子：清醒 {affect.clarity(life.inner, life.genome, sleepy):.2f}  "
+                   f"热度 {affect.heat(life.inner, life.genome):.2f}  "
+                   f"此刻的滋味 {f'{who}（{how:.2f}）' if who else '平常'}  投入 {a.absorbed:+.2f}  长期紧张 {a.strain:.2f}")
+    print(f"个体：{life.life_id}\n状态：{STATUS_CN.get(life.status, life.status)}\n"
+          f"念头：{life.tick} 个（活着的第 {life.memory.day_of(now)} 天）\n大脑：{life.meta.get('brain')}\n"
           f"余额：${w.balance:.2f}（临终预留 ${cfg.wallet.dying_reserve_usd:.2f}）  "
           f"还能撑：{f'{runway:.1f} 天' if runway is not None else '还看不出来'}\n"
           f"本月花费：${w.spent_month:.2f} / 上限 ${cfg.wallet.monthly_cap_usd:.2f}\n"
-          f"感觉：{feelings(life.state, runway)}\n"
-          f"（数值：焦虑 {e.anxiety:.2f}  愉悦 {e.joy:.2f}  无聊 {e.boredom:.2f}  好奇 {e.curiosity:.2f}  "
-          f"健康 {b.health:.2f}  睡意 {b.sleepiness:.2f}）\n"
-          f"兴趣：{life.interests.top(3)}\n正在做的项目：{projects}\n记忆节点：{int(life.memory.weight())}\n"
+          f"心情：{affect.mood_text(a)}（好坏 {a.valence:+.2f}  唤起 {a.arousal:.2f}）  "
+          f"健康 {v.health:.2f}  困意 {sleepy:.2f}\n{brain_state}\n"
+          f"需要的缺口：{needs}\n挂在心上的事：{concerns}\n在乎的东西：{values}\n预感（各类事成的把握）：{gut}\n"
+          f"我是谁：{life.memory.story() or '（它还没写过）'}\n正在做的项目：{projects}\n"
+          f"记忆：事件 {m['episodes']}（淡掉 {m['faded']}）  日子 {m['days']}  人生阶段 {m['chapters']}  "
+          f"认识 {m['knowledge']}（已经知道的 {m['known']}）\n"
           f"待处理的账号申请：{len(life.desk.pending())} 个")
     if life.meta.get("death"):
         print(f"死亡：{life.meta['death']}")
@@ -112,6 +140,11 @@ def cmd_run(args, cfg) -> int:
                 life_id = life.life_id
             life = Life.resume(life_id, cfg)
         except OldLifeError:
+            # 升级的路：旧版本的那条命已经走完了，就用 --auto-birth 的基因开始 v3 的第一条命；还活着的旧命不动它
+            if args.auto_birth and not args.life and _old_life_is_dead(cfg, life_id):
+                life = Life.birth(load_genome(args.auto_birth), cfg)
+                _say(f"旧版本的 {life_id} 已经结束。诞生了 v3 的第一条命：{life.life_id}")
+                continue
             print(OLD_LIFE)
             return 1
         except ValueError as exc:
@@ -214,6 +247,27 @@ def cmd_end(args, cfg) -> int:
     return 0
 
 
+def cmd_brain(args, cfg) -> int:
+    life = _life(args, cfg)
+    if life is None:
+        return 1
+    names = brain_names(cfg)
+    if not args.name:
+        print(f"{life.life_id} 现在用的大脑：{life.meta.get('brain')}\n配置里登记过的：{'、'.join(names)}")
+        return 0
+    if args.name not in names:
+        print(f"配置里没有叫 {args.name} 的大脑。登记过的：{'、'.join(names)}。先写进 config.yaml 的 brains:，重启容器后再换。")
+        return 1
+    try:
+        life.set_brain(args.name)
+    except KeyError as exc:
+        print(f"换不了：{exc.args[0]}。改好 config.yaml 的 brains: 那一项，重启容器后再换。")
+        return 1
+    life.log.monitor(life.tick, "intervention", {"how": "brain", "to": args.name})
+    _say(f"已记下：{life.life_id} 下一个念头之前换成「{args.name}」。它不会被告知；换脑会记进 events.jsonl。")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="adam", description="数字生命框架")
     p.add_argument("--config", default="config.yaml", help="配置文件（默认 config.yaml）")
@@ -251,13 +305,16 @@ def main(argv: list[str] | None = None) -> int:
     en = sub.add_parser("end", help="结束当前这条命（先停掉正在运行的容器）")
     en.add_argument("--reason", required=True)
     en.add_argument("--life")
+    br = sub.add_parser("brain", help="看现在用哪个大脑，或者换一个")
+    br.add_argument("name", nargs="?")
+    br.add_argument("--life")
     args = p.parse_args(argv)
     _load_env()
     cfg = load_config(args.config)
     handlers = {"birth": cmd_birth, "run": cmd_run, "status": cmd_status,
                 "give": lambda a, c: _money(a, c, "gift"), "earn": lambda a, c: _money(a, c, "earn"),
                 "spend": lambda a, c: _money(a, c, "spend"), "requests": cmd_requests, "grant": cmd_grant,
-                "deny": cmd_deny, "revoke": cmd_revoke, "end": cmd_end}
+                "deny": cmd_deny, "revoke": cmd_revoke, "end": cmd_end, "brain": cmd_brain}
     return handlers[args.cmd](args, cfg)
 
 

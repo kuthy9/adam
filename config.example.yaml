@@ -1,8 +1,10 @@
 # 复制成 config.yaml 再修改：cp config.example.yaml config.yaml
 # 没写的项会用默认值（见 adam/config.py）。密钥只放 .env，这里只写环境变量名。
 
+# 大脑。v3 里“它”住在框架里，大脑只负责把此刻接着想下去，所以可以换。
+# llm 这一段是默认的大脑（名字叫 default）；想多登记几个，写在下面的 brains 里。
 llm:
-  # mock：不花钱的模拟模型，用来试跑和测试
+  # mock：不花钱的模拟大脑，用来试跑和测试
   # anthropic：Anthropic 官方接口
   # openai：任何兼容 OpenAI 格式的服务（OpenRouter、DeepSeek 等），需要填 base_url
   provider: mock
@@ -14,6 +16,9 @@ llm:
   price_out_per_mtok: 5.0
   # 原样附加到每个请求里的额外参数（不能覆盖 model、max_tokens、消息），不需要就保持 {}
   extra_body: {}
+  # 深度思考怎么开：auto（按提供方和地址判断）| none（没有，或不想用）| deepseek | anthropic
+  # 框架不把任何一家特有的功能当必需品：认不出来就当作没有，什么额外字段都不发，它照样能活。
+  thinking_style: auto
 
   # 例子 1：Anthropic
   # provider: anthropic
@@ -24,15 +29,36 @@ llm:
   # base_url: https://openrouter.ai/api/v1
   # model: <在 OpenRouter 上选一个便宜的模型>
   #
-  # 例子 3：DeepSeek（兼容 OpenAI 格式）。v2 每次请求都会自己决定开不开思考模式：
-  # 平时关，重要时刻和临终时开，并把思考过程记进 monologue.jsonl。不需要再在 extra_body 里关掉。
+  # 例子 3：DeepSeek（兼容 OpenAI 格式）。每次请求框架自己决定开不开思考模式：
+  # 平时关，认真想的时候和临终时开，并把思考过程记进 monologue.jsonl。不需要再在 extra_body 里关掉。
   # provider: openai
   # base_url: https://api.deepseek.com
   # model: deepseek-flash
   # price_in_per_mtok: 0.14
   # price_out_per_mtok: 0.28
 
-wallet:
+# 现在用哪个大脑：空 = 上面 llm 那一段。活着的时候想换，用 adam brain <名字>（它不会被告知，换脑会记进日志）。
+brain: ""
+# 另外登记的大脑：{名字: 和 llm 一样的那些项}。每个大脑的密钥各放 .env 里的一个变量。
+# provider 必须写；不是 mock 的还必须写 api_key_env（不写的话这个大脑用不了，免得把默认的密钥发到别人的地址）。
+brains: {}
+# 例子（取消注释并改成你的）：
+# brains:
+#   sonnet:
+#     provider: anthropic
+#     model: claude-sonnet-5-5
+#     api_key_env: ADAM_API_KEY_ANTHROPIC
+#     price_in_per_mtok: 3.0
+#     price_out_per_mtok: 15.0
+#   deepseek:
+#     provider: openai
+#     base_url: https://api.deepseek.com
+#     model: deepseek-flash
+#     api_key_env: ADAM_API_KEY
+#     price_in_per_mtok: 0.14
+#     price_out_per_mtok: 0.28
+
+wallet:                    # 真实世界的数；沙盒试跑有自己的种子钱和房租，见 world
   seed_usd: 100.0          # 出生时存入的种子钱
   monthly_cap_usd: 30.0    # 每月总上限：到了就休眠到下个月
   dying_reserve_usd: 0.3   # 临终预留：留给走马灯、尸检和传承信
@@ -42,21 +68,36 @@ clock:
   timezone: America/Toronto
   min_wait_minutes: 5      # 它说"等一会儿"时最短等多久
   max_wait_hours: 24
-  max_sleep_hours: 24
-  step_gap_seconds: 60     # 两次思考之间至少隔多久
+  step_gap_seconds: 60     # 刚做完事，多久以后下一个念头（绷紧时最快到一半，低落时最慢到一倍半）
   simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）
 
-body:
-  sleepiness_per_step: 0.002       # 每想一个念头多加的一点睡意
-  awake_hours_to_exhaustion: 16    # 睡意主要按醒着的真实时间涨：醒满这么多小时就困到极点
-  max_memory_nodes: 400      # 睡眠修剪后记忆节点的基准上限（执念越强留得越多）
+body:                        # 困意按真实时间算；什么时候睡由它定，什么时候醒由身体定
+  awake_hours_to_full: 16    # 醒满这么多小时，困意攒满
+  sleep_hours_to_clear: 8    # 睡满这么多小时，困意清空
+  collapse_after_hours: 4    # 困意满了还硬撑这么久，身体自己昏睡过去
+  min_sleep_minutes: 20
+  max_sleep_hours: 12
+  consolidate_after_hours: 2 # 睡够这么久才整理这一天；更短的只是小睡
   history_crush_share: 0.5   # 死时花在"维持自己"上的钱占比超过它，算"被自己的历史压垮"
 
-physiology:                  # 融合第一层：身体状态改变思考参数
-  base_max_tokens: 1500
-  thinking_extra_tokens: 4000  # 开思考模式时额外给的 token（DeepSeek 的上限包含思考过程）
-  base_recall_k: 5
-  base_context: 8
+mind:                        # 此刻与念头
+  slots: 7                   # “此刻”默认装得下几样东西；唤起高时变少，平静时变多
+  flash_tokens: 200          # 一闪而过的念头能写多长
+  normal_tokens: 600
+  deep_tokens: 1500          # 认真想的时候
+  thinking_extra_tokens: 4000  # 大脑支持深度思考时，认真想额外给的 token
+  min_tokens: 120            # 再慌、再困，一个念头至少能写这么长。日志里 truncated 多的话把它调大
+  idle_min_minutes: 5        # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
+  idle_max_minutes: 30       # 没事、心里平静时最多隔多久。间隔越短越像一直醒着想事，也越花钱
+
+memory:
+  fade_after_days: 3         # 这么多天以前、感觉不强烈的事件，细节会淡掉，只留在“这一天”的小结里
+  max_day_events: 25         # 一次睡眠最多整理这一天里的多少件事
+  chapter_every_days: 7      # 大约多少天写一条“人生阶段”
+
+self:
+  max_values: 5              # 在乎的东西最多同时几条（付过代价才算数）
+  top_concerns: 3            # 一直在心里的心事取最热的几件
 
 tools:
   read_web_max_chars: 6000
@@ -90,6 +131,9 @@ training:
 world:
   mode: real               # real：真实世界；sandbox：小世界当沙盒，用来试跑
   seed: 1                  # 沙盒的随机种子：同一个种子 = 同一个沙盒
+  # 沙盒试跑单独的一组数，让生存真的吃紧：什么都不做大约能活两周，认真做大致收支相抵。
+  sandbox_seed_usd: 5.0
+  sandbox_rent_usd_per_day: 0.30
 
 paths:
   data_dir: data           # 状态、记忆、钱包、账号申请、训练数据（不进仓库）

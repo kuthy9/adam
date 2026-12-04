@@ -15,12 +15,10 @@ from adam.llm import (
 
 
 def test_mock_is_deterministic():
-    req = LLMRequest(kind="decide", system="s", prompt="p", context={"tools": ["diary", "read_web"]})
+    req = LLMRequest(kind="thought", system="s", prompt="p", context={"tools": ["diary", "read_web"]})
     a = MockClient(7).complete(req)
     b = MockClient(7).complete(req)
-    assert a.text == b.text
-    d = parse_json(a.text)
-    assert "thought" in d and (d["act"] is None or d["act"]["tool"] in {"diary", "read_web"})
+    assert a.text == b.text and a.text
 
 
 def test_parse_json_extracts_block():
@@ -164,6 +162,7 @@ def test_load_config_overrides(tmp_path):
 # --- v2：按次开关思考，取回思考过程 ---
 
 def _openai_cfg(**kw):
+    kw.setdefault("thinking_style", "deepseek")  # v3：只有认得出是这一类的服务才按次开关思考
     return LLMConfig(provider="openai", base_url="https://x", **kw)
 
 

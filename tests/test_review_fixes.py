@@ -8,10 +8,10 @@ import pytest
 
 import adam.tools.web as web
 from adam.clock import FakeClock
-from adam.config import Config, ToolsConfig, WalletConfig
+from adam.config import ToolsConfig, WalletConfig
 from adam.genome import Genome
 from adam.life import Life
-from adam.llm import LLMRequest, LLMResult, LLMUnavailable, OpenAICompatClient
+from adam.llm import LLMRequest, LLMUnavailable, OpenAICompatClient
 from adam.config import LLMConfig
 from adam.prompts import outward_judge_prompt
 from adam.reports import life_review_md, next_genome_draft
@@ -21,26 +21,7 @@ from adam.tools.api import HttpApiTool
 from adam.tools.web import ReadWebTool
 from adam.wallet import Wallet
 
-from test_life import SleepNow, sim_cfg
-
-
-class Scripted:
-    """按顺序回答 decide / inner_dialogue；其他请求回答 reply_other。"""
-
-    def __init__(self, replies, other=None, reasoning=""):
-        self.replies = list(replies)
-        self.other = other or {}
-        self.reasoning = reasoning
-        self.calls = []
-
-    def complete(self, req):
-        self.calls.append(req)
-        if req.kind in ("decide", "inner_dialogue"):
-            r = self.replies.pop(0) if self.replies else {"thought": "嗯", "act": None}
-            text = r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
-        else:
-            text = json.dumps(self.other.get(req.kind, {}), ensure_ascii=False)
-        return LLMResult(text, 10, 10, 0.0, self.reasoning if req.thinking else "")
+from test_life import Script, SleepNow, born, sim_cfg, thoughts
 
 
 class Notes:
@@ -50,10 +31,6 @@ class Notes:
     def send(self, title, body, priority="default"):
         self.sent.append((title, body, priority))
         return True
-
-
-def decides(client):
-    return [c for c in client.calls if c.kind in ("decide", "inner_dialogue")]
 
 
 # 1. 生命运行时，命令行写进钱包的钱不能丢
@@ -80,42 +57,38 @@ def test_desk_messages_not_lost_under_concurrency(tmp_path):
     assert len(AccountDesk(tmp_path).take_messages("L")) == 240
 
 
-# 2. 醒来第一个念头输出坏了，不能让之后每一步都开思考模式
-def test_empty_first_thought_does_not_lock_thinking_on(tmp_path):
-    cfg = sim_cfg(tmp_path)
-    client = Scripted(["", "", ""], reasoning="想了很久")
-    life = Life.birth(Genome(id="g"), cfg, client=client, life_id="F2")
+# 2. 大脑的输出坏了（空的），这一刻只是想了想；不能因此之后每一步都开着昂贵的认真想
+def test_empty_thoughts_do_not_lock_deep_thinking_on(tmp_path):
+    client = Script(["", "", ""], reasoning="想了很久")
+    life = born(tmp_path, client, "F2")
     life.run(max_steps=3)
-    d = decides(client)
-    assert d[0].thinking is True and d[1].thinking is False and d[2].thinking is False
+    assert [c.thinking for c in thoughts(client)] == [False, False, False] and life.tick == 3
+    assert len([e for e in life.log.read("events.jsonl") if e["kind"] == "fallback"]) == 3
 
 
-# 3. 工具结果要完整地交给下一刻，不能只剩 300 字
-def test_full_tool_result_reaches_next_prompt(tmp_path):
-    cfg = sim_cfg(tmp_path)
-    page = "<p>" + "开头" * 400 + "</p><p>藏在后面的关键句</p>"
-    t = httpx.MockTransport(lambda r: httpx.Response(200, text=page, headers={"content-type": "text/html"}))
-    client = Scripted([{"thought": "读读看", "act": {"tool": "read_web", "args": {"url": "https://a.com"}}},
-                       {"thought": "嗯", "act": None}])
-    life = Life.birth(Genome(id="g"), cfg, client=client, life_id="F3", transport=t)
-    life.run(max_steps=2)
-    assert "藏在后面的关键句" in decides(client)[1].prompt
-
-
-# 4. 睡眠和临终的模型输出坏了，不能让整个进程崩溃
+# 4. 睡眠和临终时大脑的输出坏了，不能让整个进程崩溃
 def test_malformed_sleep_json_does_not_crash(tmp_path):
-    cfg = sim_cfg(tmp_path)
-    client = Scripted([{"thought": "困", "act": None, "rest": {"kind": "sleep", "minutes": 60}}],
-                      other={"sleep": {"propositions": {"a": 1}, "lessons": {"x": 1}, "question": ["q"]}})
-    life = Life.birth(Genome(id="g"), cfg, client=client, life_id="F4")
+    client = Script(["困。\n→ 歇：睡"], other={"consolidate": {"day": ["不是字符串"], "insights": {"x": 1}, "values": "乱",
+                                                           "carry": 3, "predict": [1], "self": 5}})
+    life = born(tmp_path, client, "F4")
+    life.inner.vitals.sleep_pressure = 0.9
+    life.memory.add_episode("我做了件事", life.clock.now(), 0, intensity=0.5)
     assert life.run(max_steps=1) == "paused"
+    sleep = [e for e in life.log.read("events.jsonl") if e["kind"] == "sleep"][0]
+    assert sleep["consolidated"] is False and sleep["skipped"] == "unparseable"
+    odd = Script(["困。\n→ 歇：睡"], other={"consolidate": {"day": "一天", "insights": {"x": 1}, "values": "乱",
+                                                        "carry": 3, "predict": [1], "self": 5, "betrayed": "x"}})
+    life2 = born(tmp_path / "b", odd, "F4b")
+    life2.inner.vitals.sleep_pressure = 0.9
+    life2.memory.add_episode("我做了件事", life2.clock.now(), 0, intensity=0.5)
+    assert life2.run(max_steps=1) == "paused" and life2.memory.days()[0]["text"] == "一天"
 
 
 def test_malformed_review_still_writes_reports(tmp_path):
     cfg = sim_cfg(tmp_path, seed_usd=0.31)
-    client = Scripted([{"thought": "嗯"}], other={"life_review": {"regrets": [1, 2], "joys": "一个字符串",
-                                                                  "unwilling": 3, "review": ["x"]}})
-    life = Life.birth(Genome(id="g"), cfg, client=client, life_id="F5")
+    client = Script(["嗯。"], other={"life_review": {"regrets": [1, 2], "joys": "一个字符串", "unwilling": 3,
+                                                   "review": ["x"]}, "letter": "不是 JSON", "autopsy": []})
+    life = born(tmp_path, client, "F5", cfg)
     life.wallet.spend(0.02, "x")
     assert life.run(max_steps=3) == "dead"
     assert (tmp_path / "logs" / "lives" / "F5" / "走马灯.md").exists()
@@ -128,7 +101,7 @@ def test_report_helpers_tolerate_garbage():
 
 def test_dying_status_finishes_dying_on_restart(tmp_path):
     cfg = sim_cfg(tmp_path)
-    life = Life.birth(Genome(id="g"), cfg, client=SleepNow(), life_id="F6")
+    life = born(tmp_path, SleepNow(), "F6", cfg)
     life.meta["status"] = "dying"
     life.save()
     again = Life.resume("F6", cfg, client=SleepNow(), clock=life.clock)
@@ -214,16 +187,12 @@ def test_revoke_reaches_living_life_not_dead_requester(tmp_path):
     assert any("收回" in m for m in desk.take_messages("gen2"))
 
 
-def test_revoked_only_service_still_tells_the_mind(tmp_path, ctx):
-    from test_mind import FakeModel, make
+def test_revoked_service_is_felt_as_blocked(tmp_path, ctx):
     ctx.desk.revoke("stripe")
     tool = HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, env={"STRIPE_KEY": "k"})
-    mind, wctx = make(tmp_path, reply={"thought": "收钱", "act": {"tool": "http_api", "args": {
-        "service": "stripe", "method": "GET", "path": "/v1/balance"}}}, tools=[tool])
-    wctx.tool_ctx.desk = ctx.desk
-    r = mind.step(wctx)
-    assert r.result is not None and "收回" in r.result.observation and not r.decision.fallback
-    assert any(e["kind"] == "credential_revoked" for e in wctx.tool_ctx.log.read("events.jsonl"))
+    r = Toolbox([tool]).run("http_api", {"service": "stripe", "method": "GET", "path": "/v1/balance"}, ctx)
+    assert not r.ok and "收回" in r.observation and r.tag == "blocked"      # 被收回 = 想做的事被拦下
+    assert any(e["kind"] == "credential_revoked" for e in ctx.log.read("events.jsonl"))
 
 
 def test_missing_key_logs_event(ctx):
@@ -254,11 +223,11 @@ def test_paused_notifies_once(tmp_path):
 
 def test_rent_below_reserve_starts_dying_before_thinking(tmp_path):
     cfg = sim_cfg(tmp_path, seed_usd=0.35, rent_usd_per_day=1.0)
-    client = Scripted([{"thought": "不该被问到"}])
-    life = Life.birth(Genome(id="g"), cfg, client=client, life_id="F9")
+    client = Script(["不该被问到"])
+    life = born(tmp_path, client, "F9", cfg)
     life.clock.advance(86400)
     assert life.run(max_steps=1) == "dead"
-    assert decides(client) == []
+    assert thoughts(client) == []
 
 
 def test_402_is_not_retried(monkeypatch):

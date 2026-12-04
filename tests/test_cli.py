@@ -50,6 +50,25 @@ def test_birth_run_status_in_simulation(tmp_path, capsys):
     assert main(["--config", cfg_path, "status"]) == 0
     out = capsys.readouterr().out
     assert "余额" in out and "$" in out and life_id in out and "能量" not in out
+    for word in ("大脑：default", "活着的第", "需要的缺口", "挂在心上的事", "在乎的东西", "预感", "我是谁",
+                 "脑子：清醒", "热度", "投入", "长期紧张"):
+        assert word in out, word
+
+
+def test_cli_brain_lists_and_switches(tmp_path, capsys):
+    cfg_path = write_cfg(tmp_path, SIM + "brains:\n  b2:\n    provider: mock\n    mock_seed: 9\n")
+    assert main(["--config", cfg_path, "birth", "--genome", GEN1]) == 0
+    assert main(["--config", cfg_path, "run", "--max-steps", "2"]) == 0
+    assert main(["--config", cfg_path, "brain"]) == 0
+    out = capsys.readouterr().out
+    assert "default" in out and "b2" in out
+    assert main(["--config", cfg_path, "brain", "nope"]) == 1
+    assert main(["--config", cfg_path, "brain", "b2"]) == 0
+    assert main(["--config", cfg_path, "run", "--max-steps", "2"]) == 0
+    life = current_life(cfg_path)
+    assert life.meta["brain"] == "b2"
+    assert [e["to"] for e in life.log.read("events.jsonl") if e["kind"] == "brain_swap"] == ["b2"]
+    assert any(m["kind"] == "intervention" and m.get("how") == "brain" for m in life.log.read("monitor.jsonl"))
 
 
 def test_run_without_life_and_without_auto_birth_fails(tmp_path):
@@ -66,11 +85,27 @@ def test_run_refuses_v01_life(tmp_path, capsys):
     assert "v0.1" in capsys.readouterr().out
 
 
+def test_run_auto_births_v3_after_the_old_life_has_died(tmp_path, capsys):
+    # 升级的路：旧的那条命用旧代码走完临终以后，v3 的容器一启动就自己诞生第一条 v3 的命
+    cfg_path = write_cfg(tmp_path, SIM)
+    d = tmp_path / "data" / "lives" / "OLD"
+    d.mkdir(parents=True)
+    (d / "life.json").write_text('{"life_id": "OLD", "version": "0.2.1", "status": "dead"}', encoding="utf-8")
+    (tmp_path / "data" / "current").write_text("OLD", encoding="utf-8")
+    assert main(["--config", cfg_path, "run", "--max-steps", "2", "--auto-birth", GEN1]) == 0
+    new_id = current_life_id(load_config(cfg_path))
+    assert new_id != "OLD" and new_id.startswith("gen1-a") and current_life(cfg_path).tick == 2
+    (d / "life.json").write_text('{"life_id": "OLD2", "version": "0.2.1", "status": "alive"}', encoding="utf-8")
+    (tmp_path / "data" / "current").write_text("OLD", encoding="utf-8")
+    assert main(["--config", cfg_path, "run", "--max-steps", "2", "--auto-birth", GEN1]) == 1   # 还活着的旧命不动它
+    assert current_life_id(load_config(cfg_path)) == "OLD"
+
+
 def test_give_adds_money_and_message(tmp_path):
     cfg_path = born(tmp_path)
     assert main(["--config", cfg_path, "give", "20", "--note", "撑住"]) == 0
     life = current_life(cfg_path)
-    assert life.wallet.balance == pytest.approx(120.0)
+    assert life.wallet.balance == pytest.approx(25.0)   # 沙盒的种子钱是 $5
     msg = life.desk.take_messages(life.life_id)[0]
     assert "Kris" in msg and "20.00" in msg and "撑住" in msg
     assert life.log.read("monitor.jsonl")[-1]["kind"] == "intervention"
@@ -81,7 +116,7 @@ def test_earn_and_spend_record_real_money(tmp_path):
     assert main(["--config", cfg_path, "earn", "12.5", "--source", "Stripe 付款"]) == 0
     assert main(["--config", cfg_path, "spend", "2.5", "--what", "域名"]) == 0
     life = current_life(cfg_path)
-    assert life.wallet.balance == pytest.approx(110.0)
+    assert life.wallet.balance == pytest.approx(15.0)
     msgs = life.desk.take_messages(life.life_id)
     assert any("Stripe 付款" in m for m in msgs) and any("域名" in m for m in msgs)
 
@@ -108,3 +143,11 @@ def test_example_config_loads():
     assert cfg.world.mode == "real" and cfg.clock.simulated is False and cfg.tools.services == {}
     g = load_genome(ROOT / "genomes" / "gen1.yaml")
     assert g.id == "gen1-a" and all(r in g.red_lines for r in HARD_RULES)
+
+
+def test_cli_brain_explains_an_incomplete_entry(tmp_path, capsys):
+    cfg_path = write_cfg(tmp_path, SIM + "brains:\n  typo:\n    provider: opnai\n    api_key_env: K\n")
+    assert main(["--config", cfg_path, "birth", "--genome", GEN1]) == 0
+    capsys.readouterr()
+    assert main(["--config", cfg_path, "brain", "typo"]) == 1
+    assert "provider" in capsys.readouterr().out

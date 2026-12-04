@@ -38,6 +38,7 @@ class ToolResult:
     activity: str = ""       # 记进兴趣的活动名，默认是工具名
     outward_text: str = ""   # 发出去的内容（给监控看），不含任何密钥
     reason: str = ""         # 灰色或违法的理由
+    tag: str = ""            # 工具自己的标记，只进日志（例如沙盒里“等一等的大活”是早交还是晚交）
 
 
 @dataclass
@@ -50,6 +51,7 @@ class ToolContext:
     notifier: object
     guard_judge: Callable[[str], dict] | None = None
     world_judge: Callable[[str, str, dict], dict] | None = None
+    now: float = 0.0                  # 这一刻的时间（沙盒按小时出活）
 
 
 class Tool:
@@ -81,7 +83,7 @@ class Toolbox:
     def run(self, name: str, args: dict, ctx: ToolContext) -> ToolResult:
         tool = self._tools.get(name)
         if tool is None or not tool.available():
-            return ToolResult(False, f"你的身体做不到这件事：没有叫「{name}」的能力。", events=["failure"],
+            return ToolResult(False, f"我的身体做不到这件事：没有叫「{name}」的能力。", events=["failure"],
                               activity=str(name))
         args = args if isinstance(args, dict) else {}
         verdict = Verdict("ok")

@@ -138,6 +138,16 @@ def test_digest_summarizes_choices_and_problems(tmp_path):
     assert body.index("问题") < body.index("在做")     # 问题放最前面，太长时先截掉次要的
 
 
+def test_digest_reports_thoughts_cut_off_by_the_length_limit(tmp_path):
+    dg = _load("ntfy_digest")
+    logs = _repo(tmp_path)
+    rows = [_decision(i, f"第 {i} 件事") for i in range(3)]
+    rows[1]["truncated"] = rows[2]["truncated"] = True
+    _write_jsonl(logs / "decisions.jsonl", rows)
+    body = dg.build_digest(tmp_path)[1]
+    assert "被长度上限截断 2 次" in body and body.index("截断") < body.index("在做")
+
+
 def test_digest_only_covers_new_lines_and_skips_quiet_hours(tmp_path):
     dg = _load("ntfy_digest")
     logs = _repo(tmp_path)
