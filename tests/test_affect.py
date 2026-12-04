@@ -1,4 +1,7 @@
+import pytest
+
 from adam import affect as A
+from adam.affect import Appraisal
 from adam.genome import Genome
 from adam.state import Affect, Inner
 
@@ -140,3 +143,104 @@ def test_long_unmet_need_wears_health_down():
     for _ in range(72):
         A.settle(starving, G, 1.0)
     assert starving.affect.strain > 0.3 and starving.vitals.health < 0.95
+
+
+# --- 情绪怎么改变脑子怎么转 ---
+
+def person(impulsive=0.5):
+    return Genome(id="p", traits={"impulsive": impulsive})
+
+
+def state(**kw):
+    inner = Inner.fresh(G)
+    for k, v in kw.items():
+        setattr(inner.affect if hasattr(inner.affect, k) else inner.vitals, k, v)
+    return inner
+
+
+def test_clarity_holds_until_the_knee_then_collapses():
+    assert A.knee(person(0.5)) == pytest.approx(0.7) and A.knee(person(1.0)) == pytest.approx(0.55)
+    assert A.knee(person(0.0)) == pytest.approx(0.85)
+    assert A.clarity(state(arousal=0.3), G, 0.2) == A.clarity(state(arousal=0.69), G, 0.2) == 1.0
+    assert 0.4 < A.clarity(state(arousal=0.8), G, 0.2) < 0.7
+    assert A.clarity(state(arousal=0.9), G, 0.2) == pytest.approx(0.2)
+    assert A.clarity(state(arousal=1.0), G, 0.2) == pytest.approx(0.2)
+    # 同样的慌：沉得住气的还清醒，冲动的已经不行了
+    assert A.clarity(state(arousal=0.75), person(0.0), 0.2) == 1.0 > A.clarity(state(arousal=0.75), person(1.0), 0.2)
+
+
+def test_tiredness_strain_and_health_cloud_the_mind():
+    clear = A.clarity(state(), G, 0.2)
+    assert clear == 1.0
+    assert A.clarity(state(), G, 1.0) == pytest.approx(0.5)
+    assert A.clarity(state(strain=1.0), G, 0.2) == pytest.approx(0.6)
+    assert A.clarity(state(health=0.0), G, 0.2) == pytest.approx(0.6)
+    assert A.clarity(state(absorbed=1.0), G, 1.0) == pytest.approx(0.75)           # 投入时困的折扣减半
+    assert A.clarity(state(absorbed=-1.0), G, 0.8) < A.clarity(state(), G, 0.8)    # 被磨着的时候更累
+
+
+def test_heat_comes_from_tension_strain_and_temperament():
+    assert A.heat(state(arousal=0.5), G) == 0.0 and A.heat(state(arousal=0.9), G) == pytest.approx(1.0)
+    assert A.heat(state(arousal=0.5, strain=1.0), G) == pytest.approx(0.3)
+    assert A.heat(state(arousal=0.9), person(1.0)) == pytest.approx(1.5)
+    assert A.heat(state(arousal=0.9), person(0.0)) == pytest.approx(0.5)
+
+
+def test_stance_tells_fear_from_anger_and_tints_expectations():
+    assert A.stance(Affect(valence=-0.5, arousal=0.7)) == ("怕", 0.5)
+    assert A.stance(Affect(valence=-0.5, arousal=0.3)) == ("蔫", 0.5)
+    assert A.stance(Affect(valence=0.5, arousal=0.3)) == ("顺", 0.5)
+    assert A.stance(Affect(valence=0.0, arousal=0.3)) == ("", 0.0)
+    assert A.stance(Affect(valence=-0.5, arousal=0.7, word="憋屈", felt=0.5))[0] == "气"   # 有具体的滋味时，看滋味
+    assert A.stance(Affect(valence=0.3, arousal=0.3, word="发慌", felt=0.3))[0] == "怕"
+    assert A.stance(Affect(valence=0.0, arousal=0.3, word="憋屈", felt=0.05)) == ("", 0.0)  # 退到感觉不到
+    assert A.tilt(Affect(valence=-1.0, arousal=0.8)) == pytest.approx(-0.15)
+    assert A.tilt(Affect(word="憋屈", felt=0.5)) == pytest.approx(0.15)
+    assert A.tilt(Affect(valence=-1.0, arousal=0.3)) == pytest.approx(-0.075)
+    assert A.tilt(Affect(valence=1.0, arousal=0.3)) == pytest.approx(0.075)
+    assert A.tilt(Affect(valence=0.0, arousal=0.3)) == 0.0
+
+
+def test_tempo_quick_when_wound_up_slow_when_low():
+    assert A.tempo(state(arousal=0.3), G) == 1.0
+    assert A.tempo(state(arousal=0.9), G) == pytest.approx(0.5)
+    assert A.tempo(state(arousal=0.9), person(0.0)) == pytest.approx(0.75)
+    assert A.tempo(state(valence=-1.0, arousal=0.3), G) == pytest.approx(1.5)
+
+
+def test_a_feeling_fades_in_about_an_hour():
+    inner = Inner.fresh(G)
+    A.apply(inner.affect, Appraisal(0.6, -1, "憋屈"))
+    assert inner.affect.felt == pytest.approx(0.6)
+    A.settle(inner, G, 1.0)
+    assert inner.affect.felt == pytest.approx(0.3) and inner.affect.word == "憋屈"
+    for _ in range(3):
+        A.settle(inner, G, 1.0)
+    assert inner.affect.word == "" and inner.affect.felt == 0.0
+    inner.affect.absorbed = 0.8
+    A.settle(inner, G, 1.0)
+    assert inner.affect.absorbed == pytest.approx(0.4)
+    inner.affect.absorbed = -0.8                                   # 被磨着的劲儿也一样会退
+    A.settle(inner, G, 1.0)
+    assert inner.affect.absorbed == pytest.approx(-0.4)
+
+
+def test_strain_blunts_joy():
+    kw = dict(g=G, ok=True, usd=0.1, burn_per_day=0.3, survival_gap=0.5, touched_gap=0.8, value_stake=0.0,
+              expected=0.2, novelty=0.0, blocked=False, sleepiness=0.2)
+    fresh, worn = A.appraise(**kw), A.appraise(**kw, strain=1.0)
+    assert 0.12 < fresh.strength < 1.0 and worn.strength == pytest.approx(0.6 * fresh.strength)
+    bad = dict(kw, ok=False, expected=0.9)
+    assert A.appraise(**bad, strain=1.0).strength == A.appraise(**bad).strength   # 坏事不打折
+
+
+def test_good_things_undo_strain():
+    a = Affect(valence=-0.4, arousal=0.6, strain=0.8)
+    A.apply(a, Appraisal(0.5, 1, "得意"), G)
+    assert a.strain == pytest.approx(0.8 - G.gain("undo") * 0.2 * 0.5)
+    b = Affect(strain=0.8)
+    A.apply(b, Appraisal(0.5, -1, "失望"), G)
+    assert b.strain == 0.8
+    c = Affect(strain=0.8)
+    A.apply(c, Appraisal(0.05, 1, ""), G)                          # 没感觉的小事不算
+    assert c.strain == 0.8

@@ -26,6 +26,8 @@ class Affect:
     arousal: float = 0.3   # 唤起高低：0 昏沉 … 1 绷紧
     strain: float = 0.0    # 长期紧张攒下的损耗
     word: str = ""         # 最近一次评价给出的感觉词
+    felt: float = 0.0      # 这种滋味现在有多强；大约一小时退掉一半，退到感觉不到就没有感觉词了
+    absorbed: float = 0.0  # 此刻有多投入：做带劲的事为正，被没劲又不得不做的事磨着为负；也会自己退
 
 
 @dataclass

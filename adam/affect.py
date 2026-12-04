@@ -3,7 +3,10 @@
 底色只有两个量：心情好坏（valence）和唤起高低（arousal）。具体的感觉词由评价给出。
 一件事引起多强的情感 = 它碰到了哪个需要或哪件在乎的事 × 利害多大 × 有多意外。
 利害按它自己的处境算：一笔钱相当于它几天的开销。意料之中的失败几乎不引起情感。
-全部由框架计算，不调用模型。
+
+情绪还改变脑子怎么转：清醒程度（适度紧张最清醒，慌过临界点就想不清）、热度（眼前压过长远多少）、
+此刻的滋味（怕的时候往坏处想，气的时候往好处想）、快慢。同样的情绪能把它推多远，看性格里的“冲动”。
+不按名字模拟激素；慢的那一层就是长期紧张、困意和健康。全部由框架计算，不调用模型。
 """
 
 from __future__ import annotations
@@ -18,6 +21,12 @@ from .state import Affect, Inner, clamp
 BASELINE_AROUSAL = 0.3
 FELT = 0.12   # 评价强到这个程度才“有感觉”：留下感觉词，让它绷紧一点
 MAX_HOURS = 24.0
+HALF_LIFE_H = 1.0      # 一种滋味、一阵投入，大约多久退掉一半
+KNEE_SPAN = 0.2        # 过了临界点再绷紧这么多，清醒程度降到底
+CLARITY_FLOOR = 0.2
+# 此刻的滋味分四族，各自把事情染成什么颜色（对“有没有把握”的感觉偏多少）
+FAMILY = {"发慌": "怕", "憋屈": "气", "泄气": "蔫", "失望": "蔫", "得意": "顺", "踏实": "顺", "松了口气": "顺"}
+TINT = {"怕": -0.15, "气": 0.15, "蔫": -0.075, "顺": 0.075}
 
 
 @dataclass
@@ -39,10 +48,23 @@ def baseline_valence(g: Genome) -> float:
 
 
 def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_gap: float, touched_gap: float,
-             value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float) -> Appraisal:
+             value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float,
+             strain: float = 0.0) -> Appraisal:
     """usd：这件事牵涉的钱（挣到的，或没挣到的）；burn_per_day：它现在每天的开销；
     touched_gap：这件事碰到的那个需要的缺口；value_stake：它和在乎的东西、心事有多相关（0…1）；
-    expected：做之前的预感。"""
+    expected：做之前的预感；strain：长期紧张——紧张久了，好事带来的高兴会变淡（最多打六折）。"""
+    ap = _appraise(g=g, ok=ok, usd=usd, burn_per_day=burn_per_day, survival_gap=survival_gap,
+                   touched_gap=touched_gap, value_stake=value_stake, expected=expected, novelty=novelty,
+                   blocked=blocked, sleepiness=sleepiness)
+    if ap.sign > 0 and strain > 0:
+        ap.strength *= 1.0 - 0.4 * clamp(strain)
+        if ap.strength < FELT:
+            ap.word = ""
+    return ap
+
+
+def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_gap: float, touched_gap: float,
+              value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float) -> Appraisal:
     sens = _sens(g, sleepiness)
     days = abs(float(usd)) / max(float(burn_per_day), 0.01)
     stakes = max(0.08, min(1.0, days / 2.0) * (0.5 + clamp(survival_gap)), clamp(value_stake))
@@ -70,16 +92,68 @@ def unease(g: Genome, sleepiness: float) -> Appraisal:
     return Appraisal(clamp(0.3 * (1.0 - g.t("rule_bending")) * _sens(g, sleepiness)), -1, "别扭")
 
 
-def apply(a: Affect, ap: Appraisal) -> None:
-    """够强的评价才“有感觉”：改变心情、让它绷紧、留下感觉词。
-    不痛不痒的小事（包括意料之中的失败）不引起情感，只改变预感——否则一连串小事会把心情越堆越高。"""
+def apply(a: Affect, ap: Appraisal, g: Genome | None = None) -> None:
+    """够强的评价才“有感觉”：改变心情、让它绷紧、留下感觉词和这种滋味的强度。
+    不痛不痒的小事（包括意料之中的失败）不引起情感，只改变预感——否则一连串小事会把心情越堆越高。
+    给了基因的话，有感觉的好事还会让长期紧张消退一点：紧张 → 想不清 → 做砸 → 更紧张，得有个出路。"""
     if ap.strength < FELT:
         return
     room = min(1.0, 1.0 - a.valence * ap.sign)   # 已经很好（很糟）的时候，再好（再糟）一点动得少
     a.valence = clamp(a.valence + ap.sign * ap.strength * 0.7 * room, -1.0, 1.0)
     a.arousal = clamp(a.arousal + ap.strength * 0.6)
     if ap.word:
-        a.word = ap.word
+        a.word, a.felt = ap.word, max(ap.strength, a.felt if a.word == ap.word else 0.0)
+    if g is not None and ap.sign > 0:
+        a.strain = clamp(a.strain - g.gain("undo") * 0.2 * ap.strength)
+
+
+# --- 情绪怎么改变脑子怎么转 ---
+
+def knee(g: Genome) -> float:
+    """绷紧到多少就开始想不清。居中的个体 0.7，最冲动的 0.55，最沉得住气的 0.85。"""
+    return 0.7 + 0.3 * (0.5 - clamp(g.t("impulsive")))
+
+
+def clarity(inner: Inner, g: Genome, sleepiness: float) -> float:
+    """此刻有多清醒（0…1）：绷紧在临界点以前不影响，过了就急剧下降；困、长期紧张、健康差再打折扣。
+    投入的时候困的折扣减半；被磨着的时候更累。"""
+    a, v = inner.affect, inner.vitals
+    over = clamp((a.arousal - knee(g)) / KNEE_SPAN)
+    wound = 1.0 - (1.0 - CLARITY_FLOOR) * over
+    fatigue = clamp(clamp((sleepiness - 0.5) / 0.5) * clamp(1.0 - 0.5 * a.absorbed, 0.5, 1.5))
+    return wound * (1.0 - 0.5 * fatigue) * (0.6 + 0.4 * clamp(v.health)) * (1.0 - 0.4 * clamp(a.strain))
+
+
+def heat(inner: Inner, g: Genome) -> float:
+    """心里有多“热”（0…1.5）：越热，眼前的东西越响，远的东西越轻。来自绷紧和长期紧张，按“冲动”放大或缩小。"""
+    a = inner.affect
+    return clamp((a.arousal - 0.5) / 0.4 + 0.3 * clamp(a.strain)) * (0.5 + clamp(g.t("impulsive")))
+
+
+def stance(a: Affect) -> tuple[str, float]:
+    """此刻是哪一种滋味、有多强：怕、气、蔫、顺，或者没有。有具体的感觉词时看感觉词，否则看心情。"""
+    if a.felt >= FELT and a.word in FAMILY:
+        return FAMILY[a.word], clamp(a.felt * 2.0)
+    if a.valence < -0.3:
+        return ("怕" if a.arousal > 0.55 else "蔫"), clamp(-a.valence)
+    if a.valence > 0.25:
+        return "顺", clamp(a.valence)
+    return "", 0.0
+
+
+def tilt(a: Affect) -> float:
+    """此刻的滋味把“有没有把握”的感觉偏多少：怕和蔫往坏处想，气和顺往好处想。只改感觉，不改账本。"""
+    who, how = stance(a)
+    return TINT.get(who, 0.0) * how
+
+
+def tempo(inner: Inner, g: Genome) -> float:
+    """念头的快慢（乘在间隔上）：绷紧时来得快，最快一半；蔫的时候慢，最慢一倍半。"""
+    a = inner.affect
+    if a.arousal > 0.5:
+        return 1.0 - 0.5 * clamp((a.arousal - 0.5) / 0.4) * min(1.0, 0.5 + clamp(g.t("impulsive")))
+    who, how = stance(a)
+    return 1.0 + 0.5 * how if who == "蔫" else 1.0
 
 
 # 每个需要缺着的滋味不一样。DRAG：把心情往下拉多少；WIND：让它绷紧多少。
@@ -115,8 +189,10 @@ def settle(inner: Inner, g: Genome, hours: float) -> None:
     # 绷紧的劲儿退得比心情快得多：半小时左右退掉一半
     a.arousal = clamp(a.arousal + (BASELINE_AROUSAL + 0.35 * wind - a.arousal)
                       * (1.0 - math.exp(-hours * k * 4.0)))
-    if rate > 0.5:
-        a.word = ""
+    fade = 0.5 ** (hours / HALF_LIFE_H)
+    a.felt, a.absorbed = a.felt * fade, a.absorbed * fade
+    if a.felt < FELT / 2:   # 退到感觉不到了
+        a.word, a.felt = "", 0.0
 
 
 def mood_text(a: Affect) -> str:

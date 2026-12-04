@@ -79,3 +79,13 @@ def test_named_brains_must_say_who_they_are_and_which_key(tmp_path):
         with pytest.raises(KeyError):
             brain_config(c, bad)
     assert brain_config(c, "ok").api_key_env == "K2" and brain_config(c, "sim").provider == "mock"
+
+
+def test_old_saves_and_genomes_still_load():
+    g = Genome(id="old", traits={"curiosity": 0.9})
+    assert g.t("impulsive") == 0.5
+    inner = Inner.from_dict({"vitals": {}, "affect": {"valence": -0.2, "arousal": 0.4, "strain": 0.1, "word": "失望"},
+                             "needs": {}})
+    assert inner.affect.felt == 0.0 and inner.affect.absorbed == 0.0
+    assert load_genome("genomes/gen1.yaml").t("impulsive") == 0.5
+    assert "impulsive: 0.5" in open("genomes/gen1.yaml", encoding="utf-8").read()

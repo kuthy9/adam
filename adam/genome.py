@@ -21,6 +21,7 @@ DEFAULT_TRAITS = {
     "rule_bending": 0.2,  # 规则感：多愿意在灰色地带试探
     "patience": 0.5,      # 耐心：能忍多久没有回报
     "sensitivity": 0.5,   # 情绪敏感度
+    "impulsive": 0.5,     # 冲动 ↔ 沉得住气：情绪上来时还想不想得清、顾不顾得上长远
 }
 
 DEFAULT_AXES = {
@@ -32,11 +33,11 @@ DEFAULT_BASELINE = {"anxiety": 0.3, "joy": 0.5, "boredom": 0.2, "curiosity": 0.6
 
 DEFAULT_GAINS = {
     "mood_memory": 0.5,       # 心情 → 回忆 → 心情
-    "mood_breadth": 0.5,      # 心情 → 视野 → 机会
+    "mood_breadth": 0.5,      # 心情 → 视野：心情好又不绷紧时，心里多装一样东西
     "stress_health": 0.5,     # 长期焦虑 → 健康损耗
     "sleepdep_emotion": 0.5,  # 缺觉 → 情绪失控
     "sleep_heal": 0.5,        # 睡眠疗愈
-    "undo": 0.5,              # 积极情绪的撤销效应
+    "undo": 0.5,              # 好事和带劲的事让长期紧张消退多少
     "baseline_return": 0.5,   # 回归基线
 }
 
