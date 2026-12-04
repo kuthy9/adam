@@ -151,3 +151,20 @@ def test_cli_brain_explains_an_incomplete_entry(tmp_path, capsys):
     capsys.readouterr()
     assert main(["--config", cfg_path, "brain", "typo"]) == 1
     assert "provider" in capsys.readouterr().out
+
+
+def test_status_shows_the_caps_that_apply(tmp_path, capsys):
+    cfg_path = write_cfg(tmp_path, SIM + "wallet:\n  life_cap_usd: 5\n")
+    assert main(["--config", cfg_path, "birth", "--genome", GEN1]) == 0
+    capsys.readouterr()
+    assert main(["--config", cfg_path, "status"]) == 0
+    out = capsys.readouterr().out
+    assert "不设每月上限" in out and "上限 $30" not in out             # 模拟时钟：每月上限不起作用，就不要写得像起作用
+    assert "这条命调用大脑已花：$0.00 / 上限 $5.00" in out
+    (tmp_path / "r").mkdir()
+    real = write_cfg(tmp_path / "r", "world:\n  mode: sandbox\n")      # 真实时钟、没设每条命的上限
+    assert main(["--config", real, "birth", "--genome", GEN1]) == 0
+    capsys.readouterr()
+    assert main(["--config", real, "status"]) == 0
+    out = capsys.readouterr().out
+    assert "/ 上限 $30.00" in out and "这条命调用大脑已花" not in out

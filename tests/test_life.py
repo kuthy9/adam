@@ -1,16 +1,19 @@
 import json
+from pathlib import Path
 
 import httpx
 import pytest
 
 from adam.clock import FakeClock
-from adam.config import Config
-from adam.genome import Genome
+from adam.config import Config, LLMConfig
+from adam.genome import Genome, load_genome
 from adam.life import SIM_START, Life, OldLifeError, current_life_id, death_cause, is_costly_deviation
 from adam.llm import LLMResult, MockClient
 
 PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>一个普通的网页</p>",
                                                     headers={"content-type": "text/html"}))
+GEN1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
+CAP_CAUSE = "实验额度用完（不是它自己造成的）"      # Kris 定的死因：到了每条命的花费上限
 DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [], "betrayed": [], "carry": [], "self": "",
             "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 
@@ -97,7 +100,9 @@ def test_mock_life_dies_of_rent_and_writes_reports(tmp_path):
 
 def test_monthly_cap_hibernates_then_wakes_next_month(tmp_path):
     cfg = sim_cfg(tmp_path, monthly_cap_usd=0.01, rent_usd_per_day=0.0)
-    life = Life.birth(Genome(id="g1"), cfg, client=MockClient(1, 1.0, 5.0), life_id="L2", transport=PAGE)
+    cfg.clock.simulated = False             # 每月上限是真实时钟下的保护；模拟时钟下不用它（见加速的沙盒）
+    life = Life.birth(Genome(id="g1"), cfg, client=MockClient(1, 1.0, 5.0), life_id="L2", clock=FakeClock(SIM_START),
+                      transport=PAGE)
     assert life.run(max_steps=200) == "hibernating"
     assert life.status == "hibernating"
     life.clock.advance(32 * 86400)
@@ -978,3 +983,121 @@ def test_money_means_more_to_the_one_who_worries_sooner(tmp_path):
     worried, calm = paid("L62", 1.0), paid("L63", 0.0)
     assert worried["strength"] > calm["strength"] + 0.02       # 同一笔钱，对已经开始慌的那个分量更重
     assert worried["word"] == "松了口气" != calm["word"]        # 一个是缓了一口气，另一个只是挣到了钱
+
+
+# --- 加速的沙盒：真的大脑 + 模拟时钟，每条命花的真钱有上限 ---
+
+class Paid(Script):
+    """每次调用都要花真钱的大脑。"""
+
+    def __init__(self, *a, usd=0.02, **kw):
+        super().__init__(*a, **kw)
+        self.usd = usd
+
+    def complete(self, req):
+        res = super().complete(req)
+        res.cost_usd = self.usd
+        return res
+
+
+class PaidFlaky(Flaky):
+    def complete(self, req):
+        res = super().complete(req)
+        res.cost_usd = 0.02
+        return res
+
+
+def fast_cfg(tmp_path, cap=0.0, gap=0.0):
+    cfg = sim_cfg(tmp_path, rent_usd_per_day=0.0)
+    cfg.llm = LLMConfig(provider="openai", model="m", base_url="https://real.example/v1", api_key_env="KEY_FAST")
+    cfg.wallet.life_cap_usd = cap
+    cfg.clock.min_real_gap_seconds = gap
+    return cfg
+
+
+def test_fast_clock_with_a_real_brain_is_sandbox_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("KEY_FAST", "k")
+    cfg = fast_cfg(tmp_path, gap=1.0)
+    life = Life.birth(Genome(id="g1"), cfg, life_id="F1", transport=PAGE)        # 沙盒：可以
+    assert life.mind.gap_s == 1.0 and life.wallet_cfg.monthly_cap_usd == float("inf")
+    cfg.world.mode = "real"
+    with pytest.raises(ValueError) as err:
+        Life.birth(Genome(id="g1"), cfg, life_id="F2", transport=PAGE)
+    assert "沙盒" in str(err.value) and not (tmp_path / "data" / "lives" / "F2").exists()
+    with pytest.raises(ValueError):                                              # 已经出生的也一样：改了配置就不让接着跑
+        Life.resume("F1", cfg, transport=PAGE)
+    mock = Life.birth(Genome(id="g1"), sim_cfg(tmp_path / "mock"), life_id="F3", transport=PAGE)
+    assert mock.mind.gap_s == 0.0                                                # 模拟大脑不用等
+
+
+def test_swapping_to_a_real_brain_under_the_fast_clock(tmp_path, monkeypatch):
+    monkeypatch.setenv("KEY_REAL", "k")
+    cfg = sim_cfg(tmp_path)
+    cfg.brains = {"real1": dict(REAL)}
+    life = born(tmp_path, Script(["嗯。"] * 3), "F6", cfg=cfg)
+    life.run(max_steps=1)
+    life.set_brain("real1")
+    life._check_brain()                                  # 只看换没换成：真的大脑在测试里连不上，不让它去想
+    assert events(life, "brain_swap") and life.meta["brain"] == "real1" and life.mind.gap_s == 1.0
+    cfg.world.mode = "real"                              # 不是沙盒：换不过去，留在原来的大脑上
+    other = born(tmp_path / "x", Script(["嗯。"] * 3), "F7", cfg=cfg)
+    other.set_brain("real1")
+    other.run(max_steps=1)
+    failed = events(other, "brain_swap_failed")
+    assert failed and "沙盒" in failed[0]["why"] and other.meta["brain"] == "default"
+
+
+def test_reaching_the_cap_ends_the_life_with_its_reports(tmp_path, notes):
+    cfg = fast_cfg(tmp_path, cap=0.05)
+    client = Paid(["嗯。"] * 50, other={"life_review": {"ending": "到这里了", "regrets": []}, "letter": {"letter": "信"}})
+    life = born(tmp_path, client, "F4", cfg=cfg, notifier=notes)
+    assert life.run(max_steps=50) == "dead"
+    assert life.meta["death"]["cause"] == CAP_CAUSE and len(thoughts(client)) == 3    # 0.02 × 3 ≥ 0.05
+    assert 0.05 <= life.wallet.spent_brain <= 0.06 + 0.02 * 3 + 1e-9                  # 只多出临终那三次
+    out = tmp_path / "logs" / "lives" / "F4"
+    assert (out / "走马灯.md").exists() and (out / "给下一代的信.md").exists()
+    assert "实验额度用完" in (out / "尸检.md").read_text(encoding="utf-8")
+    cap = events(life, "life_cap")
+    assert cap and cap[0]["spent"] == pytest.approx(0.06) and cap[0]["cap"] == 0.05
+    assert any("额度" in title + body for title, body, _ in notes.sent)
+    assert Life.resume("F4", cfg, client=Paid(["嗯。"])).run(max_steps=5) == "dead"   # 不会又活过来
+
+
+def test_cap_ends_the_life_once_even_if_the_brain_dies_with_it(tmp_path):
+    from adam.llm import LLMUnavailable
+    cfg = fast_cfg(tmp_path, cap=0.05)
+    gone = LLMUnavailable("503")
+    client = PaidFlaky(["嗯。"] * 50, fail={"life_review": gone, "letter": gone, "autopsy": gone}, times=99)
+    life = born(tmp_path, client, "F5", cfg=cfg)
+    assert life.run(max_steps=50) == "dead" and life.meta["death"]["cause"] == CAP_CAUSE
+    assert events(life, "dying_incomplete") and (tmp_path / "logs" / "lives" / "F5" / "尸检.md").exists()
+    spent = life.wallet.spent_brain
+    again = Life.resume("F5", cfg, client=Paid(["嗯。"] * 5))
+    assert again.run(max_steps=5) == "dead" and again.wallet.spent_brain == spent     # 没有再花一分钱
+
+
+def test_cap_reached_in_its_sleep_still_ends_it(tmp_path):
+    cfg = fast_cfg(tmp_path, cap=0.05)
+    client = Paid(["嗯。", "嗯。", "困了。\n→ 歇：睡"], other={"consolidate": dict(DAY_JSON)})
+    life = born(tmp_path, client, "F8", cfg=cfg, clock=FakeClock(SIM_START + 13 * 3600))   # 晚上十点：一觉睡到天亮
+    assert life.run(max_steps=10) == "dead" and life.meta["death"]["cause"] == CAP_CAUSE
+    assert [c.kind for c in client.calls].count("consolidate") == 0            # 额度已经用完：这一晚没有再整理
+
+
+def test_no_cap_no_end(tmp_path):
+    client = Paid(["嗯。"] * 10)
+    life = born(tmp_path, client, "F9", cfg=fast_cfg(tmp_path))                # 没设上限
+    assert life.run(max_steps=10) == "paused" and len(thoughts(client)) == 10 and not events(life, "life_cap")
+
+
+def test_the_fast_flag_changes_nothing_it_lives_through(tmp_path):
+    def live(name, simulated):
+        cfg = sim_cfg(tmp_path / name)
+        cfg.clock.simulated = simulated
+        life = Life.birth(load_genome(GEN1), cfg, client=MockClient(4), life_id=name, clock=FakeClock(SIM_START),
+                          transport=PAGE)
+        life.run(max_steps=80)
+        keep = ("thought", "act", "tool", "args", "depth", "needs", "affect", "mind", "balance_after")
+        return [{k: d.get(k) for k in keep} for d in decisions(life)]
+    fast, slow = live("fast", True), live("slow", False)
+    assert len(fast) == 80 and fast == slow            # 同一份基因、同一个世界、同一个大脑：加速不加速，经历逐条一样

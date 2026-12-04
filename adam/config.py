@@ -47,6 +47,7 @@ class WalletConfig:
     monthly_cap_usd: float = 30.0    # 每月总上限：到了就休眠到下个月，防止失控的循环烧光种子钱
     dying_reserve_usd: float = 0.3   # 临终预留：留给走马灯、尸检和传承信，平时不能动
     rent_usd_per_day: float = 0.10   # 房租 = 基础代谢，按真实时间扣，醒着睡着都扣
+    life_cap_usd: float = 0.0        # 每条命调用大脑最多花多少真钱（它自己想的 + 世界那一侧的判定）；到了就结束这条命并留下报告。0 = 不设
 
 
 @dataclass
@@ -55,7 +56,8 @@ class ClockConfig:
     min_wait_minutes: float = 5.0     # 它说"等一会儿"时最短等多久
     max_wait_hours: float = 24.0
     step_gap_seconds: float = 60.0    # 刚做完事，多久以后下一个念头（绷紧时最快一半，低落时最慢一倍半）
-    simulated: bool = False           # True：用模拟时钟（试跑、测试用，一条命几秒跑完）
+    simulated: bool = False           # True：用模拟时钟（试跑、测试用，一条命几秒跑完）。配真的大脑只能在沙盒里
+    min_real_gap_seconds: float = 1.0  # 模拟时钟 + 真的大脑：两次调用大脑之间至少隔这么久（真实的秒）
 
 
 @dataclass
@@ -163,11 +165,15 @@ def load_config(path: str | Path | None) -> Config:
 
 
 def effective_wallet(cfg: Config) -> WalletConfig:
-    """这条命实际用的钱包参数：沙盒试跑有自己的种子钱和房租，其余照 wallet 那一段。"""
-    if cfg.world.mode != "sandbox":
-        return cfg.wallet
-    return replace(cfg.wallet, seed_usd=cfg.world.sandbox_seed_usd,
-                   rent_usd_per_day=cfg.world.sandbox_rent_usd_per_day)
+    """这条命实际用的钱包参数：沙盒试跑有自己的种子钱和房租，其余照 wallet 那一段。
+    模拟时钟下不用每月上限：模拟的一个月几分钟就过完，它管不住真钱，还会让这条命“休眠”到一个不会自己到来的下个月。
+    模拟时钟下管真钱的是每条命的上限（life_cap_usd）。"""
+    w = cfg.wallet
+    if cfg.world.mode == "sandbox":
+        w = replace(w, seed_usd=cfg.world.sandbox_seed_usd, rent_usd_per_day=cfg.world.sandbox_rent_usd_per_day)
+    if cfg.clock.simulated:
+        w = replace(w, monthly_cap_usd=float("inf"))
+    return w
 
 
 def brain_names(cfg: Config) -> list[str]:

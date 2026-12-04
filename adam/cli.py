@@ -114,7 +114,7 @@ def cmd_status(args, cfg) -> int:
           f"念头：{life.tick} 个（活着的第 {life.memory.day_of(now)} 天）\n大脑：{life.meta.get('brain')}\n"
           f"余额：${w.balance:.2f}（临终预留 ${cfg.wallet.dying_reserve_usd:.2f}）  "
           f"还能撑：{f'{runway:.1f} 天' if runway is not None else '还看不出来'}\n"
-          f"本月花费：${w.spent_month:.2f} / 上限 ${cfg.wallet.monthly_cap_usd:.2f}\n"
+          f"{_caps(life)}\n"
           f"心情：{affect.mood_text(a)}（好坏 {a.valence:+.2f}  唤起 {a.arousal:.2f}）  "
           f"健康 {v.health:.2f}  困意 {sleepy:.2f}\n{brain_state}\n"
           f"需要的缺口：{needs}\n挂在心上的事：{concerns}\n在乎的东西：{values}\n预感（各类事成的把握）：{gut}\n"
@@ -232,6 +232,16 @@ def cmd_revoke(args, cfg) -> int:
     AccountDesk(Path(cfg.paths.data_dir)).revoke(args.service)
     _say(f"已收回 {args.service} 的钥匙。它下次用的时候会发现。")
     return 0
+
+
+def _caps(life) -> str:
+    """花费和上限那一行：真实时钟看每月上限；模拟时钟不用每月上限；设了每条命的上限就把它也写出来。"""
+    w, wc = life.wallet, life.wallet_cfg
+    line = (f"本月花费：${w.spent_month:.2f} / 上限 ${wc.monthly_cap_usd:.2f}" if wc.monthly_cap_usd != float("inf")
+            else f"本月花费：${w.spent_month:.2f}（模拟时钟下不设每月上限）")
+    if wc.life_cap_usd > 0:
+        line += f"\n这条命调用大脑已花：${w.spent_brain:.2f} / 上限 ${wc.life_cap_usd:.2f}（到了就结束，留下报告）"
+    return line
 
 
 def cmd_end(args, cfg) -> int:

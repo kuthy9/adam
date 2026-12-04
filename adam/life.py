@@ -40,7 +40,7 @@ from .tools import ToolContext, ToolResult, build_toolbox
 from .tools.accounts import AccountDesk
 from .tools.inner import open_projects
 from .training import write_sleep_samples
-from .wallet import MonthlyCapReached, Wallet
+from .wallet import LifeCapReached, MonthlyCapReached, Wallet
 from .workspace import Candidate, bias, compete, slots
 from .world import World
 
@@ -48,6 +48,8 @@ SIM_START = 1_796_133_600.0   # 模拟时钟从当地时间 2026-12-01 09:00 开
 MAX_AWAKE_GAP_H = 24.0        # 两个念头之间最多算多少小时醒着
 IDLE_SLACK_S = 600.0          # 超过计划醒来的时刻这么久还没动静，多出来的算机器停机，不算它醒着
 RECENT_KINDS = 10             # “最近总在做同一类事”看最近多少件
+CAP_CAUSE = "实验额度用完（不是它自己造成的）"   # 到了每条命的花费上限（wallet.life_cap_usd）
+FAST_ONLY_SANDBOX = "真的大脑配模拟时钟（加速）只能在沙盒里"
 STAGE_HEAT = 0.5              # 心事热到这个程度才去争“此刻”的位置（最热的三件本来就一直在心里）
 
 
@@ -105,8 +107,9 @@ class Life:
                 raise ValueError(f"配置里没有它正在用的大脑「{lost_brain}」了，剩下能用的只有模拟大脑：不能把真的大脑换成模拟的。"
                                  f"把 brains: 里的 {lost_brain} 加回来，或者把 brain: 改成另一个登记过的大脑。") from None
             meta["brain"] = name
-        if cfg.clock.simulated and client is None and self.brain_cfg.provider != "mock":
-            raise ValueError("模拟时钟只能配模拟大脑（provider: mock）：模拟时钟下，每月上限和念头的间隔都会失效。")
+        if client is None and self._fast(self.brain_cfg) and cfg.world.mode != "sandbox":
+            raise ValueError(f"{FAST_ONLY_SANDBOX}：把 world.mode 改成 sandbox，或者关掉 clock.simulated。"
+                             "真实世界里的一条命只按真实时间过；模拟时钟下每月上限和念头的间隔都不起作用。")
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (FakeClock(meta.get("sim_time", SIM_START)) if cfg.clock.simulated else RealClock())
         self.tz = cfg.clock.timezone
@@ -124,9 +127,17 @@ class Life:
         self.notifier = notifier or make_notifier(cfg.notify)
         self.client = client or make_client(self.brain_cfg)
         self.mind = Mind(self.client, self.wallet, cfg)
+        self.mind.gap_s = self._gap(self.brain_cfg)
         self.world = World.from_dict(meta["sandbox"], cfg.world) if meta.get("sandbox") else None
         self.toolbox = build_toolbox(cfg, self.desk, self.world, transport)
         self.sandbox = self.toolbox.get("sandbox")
+
+    def _fast(self, brain) -> bool:
+        """加速：模拟时钟配真的大脑。时间是假的，花的钱是真的。"""
+        return self.cfg.clock.simulated and brain.provider != "mock"
+
+    def _gap(self, brain) -> float:
+        return max(0.0, self.cfg.clock.min_real_gap_seconds) if self._fast(brain) else 0.0
 
     # --- 出生与恢复 ---
     @classmethod
@@ -216,8 +227,8 @@ class Life:
             new = brain_config(self.cfg, want)
             if new.provider == "mock" and self.brain_cfg.provider != "mock":
                 raise KeyError(f"{want}（不能把真的大脑换成模拟大脑）")
-            if self.cfg.clock.simulated and new.provider != "mock":
-                raise KeyError(f"{want}（模拟时钟只能配模拟大脑）")
+            if self._fast(new) and self.cfg.world.mode != "sandbox":
+                raise KeyError(f"{want}（{FAST_ONLY_SANDBOX}）")
             if new.provider != "mock" and not os.environ.get(new.api_key_env, "").strip():
                 raise KeyError(f"{want}（.env 里没有 {new.api_key_env}）")   # 换过去它就想不了了：先留在现在的大脑上
             client = make_client(new)
@@ -229,6 +240,7 @@ class Life:
         self.brain_cfg = new
         self.client = client
         self.mind.client = self.client
+        self.mind.gap_s = self._gap(new)
         self.meta["brain"] = want
         self.log.event(self.tick, "brain_swap", {"from": cur, "to": want, "model": new.model})
 
@@ -260,6 +272,11 @@ class Life:
             self.notifier.send("休眠", f"{self.life_id} 本月花费到了上限，休眠到下个月。")
             self.save()
             return "hibernating"
+        except LifeCapReached:   # 这条命的实验额度用完了：像 adam end 一样结束，照常留下走马灯、尸检和信
+            self.log.event(self.tick, "life_cap", {"spent": round(self.wallet.spent_brain, 4),
+                                                   "cap": self.wallet_cfg.life_cap_usd})
+            self._die(CAP_CAUSE)
+            return "dead"
         except LLMUnavailable as exc:
             self.meta["last_step_at"] = None   # 大脑出不来的这段时间不算它醒着
             self.log.event(self.tick, "llm_unavailable", {"error": str(exc)[:300]})

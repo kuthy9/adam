@@ -105,3 +105,14 @@ def test_old_genomes_get_middle_values():
     text = GEN1.read_text(encoding="utf-8")
     for name in ("security", "ambition", "independence", "resilience", "stamina"):
         assert load_genome(GEN1).t(name) == 0.5 and f"{name}: 0.5" in text
+
+
+def test_simulated_clock_drops_the_monthly_cap_and_keeps_the_life_cap():
+    cfg = Config()
+    cfg.world.mode = "sandbox"
+    cfg.wallet.life_cap_usd = 5.0
+    assert Config().wallet.life_cap_usd == 0.0 and cfg.clock.min_real_gap_seconds == 1.0
+    assert effective_wallet(cfg).monthly_cap_usd == 30.0           # 真实时钟：每月上限照旧
+    cfg.clock.simulated = True
+    w = effective_wallet(cfg)
+    assert w.monthly_cap_usd == float("inf") and w.life_cap_usd == 5.0   # 模拟的一个月几分钟就过完，换成每条命的上限
