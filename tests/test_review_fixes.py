@@ -8,10 +8,10 @@ import pytest
 
 import adam.tools.web as web
 from adam.clock import FakeClock
-from adam.config import Config, ToolsConfig, WalletConfig
+from adam.config import ToolsConfig, WalletConfig
 from adam.genome import Genome
 from adam.life import Life
-from adam.llm import LLMRequest, LLMResult, LLMUnavailable, OpenAICompatClient
+from adam.llm import LLMRequest, LLMUnavailable, OpenAICompatClient
 from adam.config import LLMConfig
 from adam.prompts import outward_judge_prompt
 from adam.reports import life_review_md, next_genome_draft

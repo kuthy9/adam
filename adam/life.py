@@ -346,8 +346,9 @@ class Life:
         # 想多深
         pressing = [c for c in stage if c.src in ("impulse", "message", "world", "concern")]
         unfamiliar = bool(last_result and last_kind) and self.gut.known(last_kind) < 1.5
-        depth = depth_of(arousal=a.arousal, survival_gap=needs["survival"], has_message=bool(messages),
-                         unfamiliar=unfamiliar, quiet=not pressing)
+        # 利害是跟着事情走的：钱紧而且眼前摆着一件事的结果，才认真想。光是钱紧、没事发呆，不该每个念头都开最贵的一档。
+        depth = depth_of(arousal=a.arousal, survival_gap=needs["survival"] if last_result else 0.0,
+                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing)
         deep = depth == "deep"
         max_tokens = tokens_for(depth, self.cfg.mind, sleepy, v.health)
         if deep and supports_thinking(self.brain_cfg):

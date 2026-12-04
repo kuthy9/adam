@@ -399,6 +399,19 @@ def test_prompt_never_contains_secrets_or_second_person(tmp_path, monkeypatch):
         assert c.system.startswith("把下面这一刻接着想下去。")
 
 
+def test_being_broke_alone_does_not_make_every_thought_expensive(tmp_path):
+    # 钱紧的时候，眼前有事才认真想；没事发呆的念头不该一律开着最贵的那一档，把自己更快地烧光
+    cfg = sim_cfg(tmp_path, seed_usd=0.9, rent_usd_per_day=0.30)
+    client = Script(["发呆。", "看看。\n→ 做：sandbox {\"op\": \"look\"}", "嗯。"])
+    life = born(tmp_path, client, "L22", cfg)
+    life.clock.advance(86400)                      # 过了一天：只剩两天的钱
+    life.run(max_steps=3)
+    d = decisions(life)
+    assert d[0]["needs"]["survival"] >= 0.7
+    assert d[0]["depth"] != "deep" and thoughts(client)[0].thinking is False
+    assert d[2]["depth"] == "deep"                 # 刚做了一件事，结果摆在眼前：这时候认真想
+
+
 def test_history_crush_cause():
     assert death_cause(0.7, 0.5) == "被自己的历史压垮"
     assert death_cause(0.2, 0.5) == "饿死"
