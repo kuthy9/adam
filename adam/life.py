@@ -142,7 +142,8 @@ class Life:
     # --- 出生与恢复 ---
     @classmethod
     def birth(cls, genome: Genome, cfg: Config, client=None, life_id: str | None = None, clock=None,
-              notifier=None, transport=None) -> "Life":
+              notifier=None, transport=None, make_current: bool = True) -> "Life":
+        """make_current=False：不把它记成“当前这条命”（一批并排的个体谁也不是当前的那一个）。"""
         clock = clock or (FakeClock(SIM_START) if cfg.clock.simulated else RealClock())
         life_id = life_id or f"{genome.id}-{datetime.now():%Y%m%d-%H%M%S}"
         brain = cfg.brain or "default"
@@ -166,7 +167,8 @@ class Life:
         life.log.event(0, "birth", {"genome": genome.id, "generation": genome.generation,
                                     "seed_usd": life.wallet_cfg.seed_usd, "world": cfg.world.mode, "brain": brain})
         life.save()
-        set_current(cfg, life_id)
+        if make_current:
+            set_current(cfg, life_id)
         return life
 
     @classmethod
