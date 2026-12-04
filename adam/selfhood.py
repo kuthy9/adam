@@ -39,7 +39,7 @@ class Concern:
     text: str
     kind: str
     heat: float
-    source: str          # interrupted | project | carried | regret
+    source: str          # interrupted | project | carried | regret（后悔的事不会因为别的事做成就了结）
     born_tick: int
     status: str = "open"  # open | done | dropped | faded
 
@@ -145,7 +145,8 @@ class Self:
     def open_concern(self, text: str, kind: str, heat: float, source: str, tick: int) -> Concern:
         text = (text or "").strip()[:200]
         for c in self.concerns:
-            same = (c.kind == kind and c.source != "project") if kind else (not c.kind and _norm(c.text) == _norm(text))
+            same = (c.kind == kind and c.source == source and source != "project") if kind \
+                else (not c.kind and _norm(c.text) == _norm(text))
             if same:
                 c.heat = clamp(max(c.heat, heat) + 0.15)   # 同一类事又没做成：更放不下，不重复开
                 c.text = text or c.text
@@ -163,7 +164,7 @@ class Self:
     def resolve(self, kind: str, how: str = "done") -> list[Concern]:
         """这类事做成了：挂着的同类心事了结。"""
         return [self._close(c, how) for c in list(self.concerns)
-                if kind and c.kind == kind and c.source != "project"]
+                if kind and c.kind == kind and c.source not in ("project", "regret")]
 
     def drop(self, cue: str) -> Concern | None:
         """它自己说放下：按它的说法找最像的一件（也可以说第几件）。"""
