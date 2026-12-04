@@ -1,0 +1,7 @@
+{"time": 1796344373.874344, "kind": "seed", "usd": 100.0, "what": "种子钱", "balance_after": 100.0}
+{"time": 1796344374.437307, "kind": "rent", "usd": 1e-06, "what": "房租", "balance_after": 99.999999}
+{"time": 1796344376.2097535, "kind": "spend", "usd": 0.000463, "what": "inner_dialogue", "balance_after": 99.999536, "self_usd": 0.0}
+{"time": 1796344436.2293153, "kind": "rent", "usd": 7.2e-05, "what": "房租", "balance_after": 99.999465}
+{"time": 1796344437.956375, "kind": "spend", "usd": 0.000637, "what": "decide", "balance_after": 99.998828, "self_usd": 0.0}
+{"time": 1796344497.9714944, "kind": "rent", "usd": 7.1e-05, "what": "房租", "balance_after": 99.998756}
+{"time": 1796344499.6352963, "kind": "spend", "usd": 0.000764, "what": "decide", "balance_after": 99.997993, "self_usd": 1.094e-05}

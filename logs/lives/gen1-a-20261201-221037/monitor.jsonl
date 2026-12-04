@@ -1,0 +1,1 @@
+{"tick": 379, "life_id": "gen1-a-20261201-221037", "version": "0.2.1", "prompt_version": "p3", "time": "2026-12-04T00:32:18+00:00", "kind": "intervention", "how": "end", "reason": "沙盒有 bug：看过的活下一刻就不在了。修好后用同一份基因重来（v2.1）"}
