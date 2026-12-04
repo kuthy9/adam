@@ -20,6 +20,7 @@ DECAY = 0.85         # 每来一次新经验，旧的打几折
 SURPRISE_DECAY = 0.3  # 越意外，旧的打折越狠（预感改得越快）
 SEASONED = 1.5       # 一类事做过这么多次（近的算得重），才说得上有把握、带不带劲
 LIKE, DISLIKE = 0.2, -0.15   # 带劲 / 没劲的门槛
+COMPELLED = 0.15     # 被钱逼着去做的事，做起来本身就不好受这么多
 
 _NAMES = {
     "sandbox:business": "小市场里的生意活", "sandbox:academic": "小市场里的研究题",
@@ -60,10 +61,12 @@ def kind_name(kind: str) -> str:
     return _NAMES.get(head) or "这类事"
 
 
-def felt_value(sign: int, strength: float, mood: float) -> float:
-    """记进账本的“当时的感受”：主要是这件事本身有多好受或难受（strength 用评价里的 taste，不看意外不意外——
-    做熟了的事照样有滋味），小部分是做它时的心情。心情只占小头，免得心情差的那几天把所有事都染成没劲。"""
-    return clamp(0.7 * sign * clamp(strength) + 0.3 * clamp(mood, -1.0, 1.0), -1.0, 1.0)
+def felt_value(sign: int, strength: float, mood: float, pushed: bool = False) -> float:
+    """记进账本的“当时的感受”：这件事做起来本身有多好受或难受（strength 用评价里的 taste：不看意外不意外，
+    也不算拿到钱的那口气），加上一部分做它时的心情；被钱逼着去做的（pushed），再难受一截。
+    所以一件挣钱的活，只要是被逼着做的，做熟了、回回挣到钱，也会变成没劲；它自己在乎的事不会。"""
+    return clamp(0.7 * sign * clamp(strength) + 0.3 * clamp(mood, -1.0, 1.0) - (COMPELLED if pushed else 0.0),
+                 -1.0, 1.0)
 
 
 def _num(x, default: float = 0.0) -> float:
@@ -134,15 +137,10 @@ class Gut:
             return 0.0
         return clamp(row["mood"] / row["n"], -1.0, 1.0)
 
-    def engagement(self, kind: str, stake: float = 0.0) -> float:
-        """做这类事有多带劲（-1…1）：做起来的感受，和它在乎的东西、它自己的项目有关再加一些。"""
-        if self.known(kind) < SEASONED:
-            return 0.0
-        return clamp(self.liking(kind) + 0.3 * clamp(stake), -1.0, 1.0)
-
-    def taste(self, kind: str, stake: float = 0.0) -> str | None:
-        """带不带劲，说成感觉。不好不坏就没有特别的感觉。"""
-        e = self.engagement(kind, stake)
+    def taste(self, kind: str) -> str | None:
+        """带不带劲，说成感觉。不好不坏就没有特别的感觉。
+        和它在乎的东西有多相关，已经算在每一次的感受里（评价里的 taste），这里不再另加。"""
+        e = self.liking(kind)
         if e >= LIKE:
             return "这类事我做着带劲"
         if e <= DISLIKE:

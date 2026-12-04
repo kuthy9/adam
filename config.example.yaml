@@ -68,7 +68,7 @@ clock:
   timezone: America/Toronto
   min_wait_minutes: 5      # 它说"等一会儿"时最短等多久
   max_wait_hours: 24
-  step_gap_seconds: 60     # 刚做完事，多久以后下一个念头
+  step_gap_seconds: 60     # 刚做完事，多久以后下一个念头（绷紧时最快到一半，低落时最慢到一倍半）
   simulated: false         # true：模拟时钟（试跑用，一条命几秒钟跑完）
 
 body:                        # 困意按真实时间算；什么时候睡由它定，什么时候醒由身体定
@@ -86,7 +86,8 @@ mind:                        # 此刻与念头
   normal_tokens: 600
   deep_tokens: 1500          # 认真想的时候
   thinking_extra_tokens: 4000  # 大脑支持深度思考时，认真想额外给的 token
-  idle_min_minutes: 5        # 没事时两个念头最少隔多久（越不安越接近这个数）
+  min_tokens: 120            # 再慌、再困，一个念头至少能写这么长。日志里 truncated 多的话把它调大
+  idle_min_minutes: 5        # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
   idle_max_minutes: 30       # 没事、心里平静时最多隔多久。间隔越短越像一直醒着想事，也越花钱
 
 memory:

@@ -350,7 +350,7 @@ class Life:
         # 此刻脑子的状态：有多清醒、心里有多“热”、是哪一种滋味。它们不替它选，只改变想得了多久、谁上得了台。
         clear, heat_now = A.clarity(self.inner, g, sleepy), A.heat(self.inner, g)
         who, how = A.stance(a)
-        tint = A.tilt(a)
+        tint = A.tilt(a, g)
         imps = N.impulses(needs, g, absorbed=a.absorbed, anger=how if who == "气" else 0.0)
         cands += [Candidate("impulse", i.text, i.strength, i.need) for i in imps]
         hot = self.self_.hot(len(self.self_.concerns))
@@ -367,11 +367,10 @@ class Life:
             if feeling:
                 cands.append(Candidate("gut", f"{kind_name(k)}：{feeling}",
                                        clamp(0.4 + abs(clamp(self.gut.expect(k, g) + tint) - 0.5)), k))
-            stake = self.self_.stake(kind_name(k), skip_kind=k)
-            taste = self.gut.taste(k, stake)         # 带不带劲：它自己活出来的
+            taste = self.gut.taste(k) if g.gain("passion") > 0 else None   # 带不带劲：它自己活出来的
             if taste:
                 cands.append(Candidate("gut", f"{kind_name(k)}：{taste}",
-                                       clamp(0.4 + 0.5 * abs(self.gut.engagement(k, stake))), k))
+                                       clamp(0.4 + 0.5 * abs(self.gut.liking(k))), k))
         easy = who == "顺" and a.arousal <= 0.5 and g.gain("mood_breadth") > 0   # 心情好又不绷紧：视野宽一点
         if sum(c.salience >= N.IMPULSE_AT for c in cands) < 3 or easy:   # 没有什么在抢，或者心情好：走神
             w = self.memory.wander(now, random.Random(f"wander-{self.life_id}-{t}"))
@@ -398,7 +397,7 @@ class Life:
                          has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing, clarity=clear)
         deep = depth == "deep"
         max_tokens = tokens_for(depth, self.cfg.mind, clear)
-        pushed = bool(imps) and imps[0].need == "survival"   # 这一刻最响的冲动是钱
+        urgent = needs["survival"] >= 0.6   # 钱已经逼得很紧（不一定是此刻最响的声音：它可能同时闷得慌）
         if deep and supports_thinking(self.brain_cfg):
             max_tokens += self.cfg.mind.thinking_extra_tokens
 
@@ -418,12 +417,13 @@ class Life:
                           "slot": self.world.slot(now) if self.world is not None else 0},
                          thinking=deep, effort="high" if deep else None)
         res = self.mind.say(req, self_chars=self_chars)
-        th = parse_thought(res.text, specs)
+        cut = bool(getattr(res, "truncated", False))   # 写到长度上限被截断：没写完的那一行“→”不照着做
+        th = parse_thought(res.text, specs, truncated=cut)
         self.meta["woke"], self.meta["recalled"], self.meta["inbox"] = "", [], []
         self.meta["paused_notified"] = False
         self.meta["tick"] = t + 1
         v.age += 1
-        self.meta["last_thought"] = th.text[:600]
+        self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut else "")
 
         # 想动的时候，冲动经过身体作用于世界；后果被评价，再改写框架里的那几样
         result, info = None, {}
@@ -431,7 +431,7 @@ class Life:
             tool_ctx = ToolContext(self.life_id, t, self.data_dir, self.desk, self.log, self.notifier,
                                    guard_judge=self.mind.outward_judge, world_judge=self.mind.judge, now=now)
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
-            info = self._consequence(t, now, result, th, sleepy, runway, pushed)
+            info = self._consequence(t, now, result, th, sleepy, runway, urgent)
             self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + 200]
             self.meta["last_kind"] = info["kind"]
         else:
@@ -466,10 +466,10 @@ class Life:
         self._rest(t, th)
 
     def _consequence(self, t: int, now: float, res: ToolResult, th: Thought | None, sleepy: float,
-                     runway: float | None, pushed: bool = False) -> dict:
+                     runway: float | None, urgent: bool = False) -> dict:
         """一件事的后果：钱进出钱包，然后由框架评价——有多意外、利害多大、碰到了哪个需要——
         再改写预感、情感、需要、心事和记忆。th 为 None 表示不是它这一刻做的（比如作品被人买走）。
-        pushed：做的时候最响的冲动是不是钱（没劲又是被钱逼着做的事会磨它）。"""
+        urgent：做的时候钱是不是逼得很紧。是，而且这件事本身就是为了钱，就算被钱逼着做的。"""
         g, a, needs = self.genome, self.inner.affect, self.inner.needs
         kind = kind_of(th.tool, th.args, res.activity) if th is not None else (res.activity or "world")
         if res.earned_usd > 0:
@@ -483,6 +483,7 @@ class Life:
         recent = list(self.meta.get("recent_kinds") or [])
         blocked = res.verdict == "illegal" or res.tag == "blocked"
         served = N.serves(kind)
+        pushed = urgent and th is not None and (served == "survival" or res.earned_usd > 0)
         net = res.earned_usd - res.spent_usd
         touched = "survival" if (res.earned_usd > 0 or served == "survival") else \
             (served if served in ("autonomy", "novelty") else "competence")
@@ -498,12 +499,12 @@ class Life:
             u = A.unease(g, sleepy)
             A.apply(a, u)
             uneasy = u.strength
-        surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence), g, t)
+        surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed), g, t)
         N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty, repeated=recent.count(kind),
                      self_initiated=th is not None and served == "autonomy", blocked=blocked)
         engage = None
         if th is not None:   # 这类事带不带劲：带劲就投入进去，没劲又是被钱逼着做的就磨
-            e = self.gut.engagement(kind, stake)
+            e = self.gut.liking(kind)   # 台上说的“带劲 / 没劲”和身体这边用的是同一个数
             how = A.engage(self.inner, g, e, pushed)
             engage = {"liking": round(self.gut.liking(kind), 3), "engagement": round(e, 3),
                       "absorbed": round(a.absorbed, 3), "how": how}

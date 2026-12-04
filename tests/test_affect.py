@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from adam import affect as A
@@ -255,7 +257,8 @@ def test_engaging_work_absorbs_and_eases_strain():
     plain.affect.strain = 0.5
     A.settle(inner, G, 1.0)
     A.settle(plain, G, 1.0)
-    assert inner.affect.strain == pytest.approx(plain.affect.strain - G.gain("undo") * 0.1 * 0.6)
+    hour = (1 - 0.5 ** 1.0) / math.log(2)      # 投入一小时里在退：这一小时合起来相当于 0.72 小时的满投入
+    assert inner.affect.strain == pytest.approx(plain.affect.strain - G.gain("undo") * 0.1 * 0.6 * hour)
     assert inner.needs["autonomy"] == 0.0
     inner.affect.absorbed = 0.6
     assert A.engage(inner, G, 0.3, pushed=False) == "absorbed" and inner.affect.absorbed == pytest.approx(0.6)
@@ -269,8 +272,9 @@ def test_dull_work_done_for_money_grinds():
     assert A.engage(inner, G, -0.8, pushed=True) == "grind"
     assert inner.affect.absorbed == pytest.approx(-0.8) and inner.affect.strain == 0.0
     A.settle(inner, G, 1.0)                                         # 磨是按时间算的，不是按做了几件事算的
-    assert inner.affect.strain == pytest.approx(0.15 * 0.8 - 0.05)
-    assert inner.needs["autonomy"] == pytest.approx(0.15 * 0.8)
+    hour = (1 - 0.5 ** 1.0) / math.log(2)
+    assert inner.affect.strain == pytest.approx(0.15 * 0.8 * hour - 0.05)
+    assert inner.needs["autonomy"] == pytest.approx(0.15 * 0.8 * hour)
     free = Inner.fresh(G)
     assert A.engage(free, G, -0.8, pushed=False) == "" and free.affect.absorbed == 0.0     # 没人逼着：不算磨
     A.settle(free, G, 1.0)
@@ -281,9 +285,9 @@ def test_dull_work_done_for_money_grinds():
 def test_strain_builds_with_how_tense_it_is_not_at_a_cliff():
     def after(valence, arousal, hours=10):
         inner = Inner.fresh(G)
-        for _ in range(hours):
+        for _ in range(hours * 4):
             inner.affect.valence, inner.affect.arousal = valence, arousal      # 一直处在这个状态
-            A.settle(inner, G, 1.0)
+            A.settle(inner, G, 0.25)
         return inner.affect.strain
     assert after(0.2, 0.3) == 0.0 and after(-0.2, 0.3) == 0.0          # 平静，或者只是闷：不攒
     assert after(-0.3, 0.6) == pytest.approx(0.4)                      # 紧张：攒
@@ -298,8 +302,43 @@ def test_how_a_thing_tastes_does_not_depend_on_surprise():
     sure, unsure = ap(expected=0.95, **kw), ap(expected=0.2, **kw)
     assert sure.strength < unsure.strength / 3 and sure.taste == unsure.taste > 0.3
     assert ap(ok=True, usd=0.04, expected=0.9).taste < 0.1                   # 无关紧要的小事：谈不上
-    hungry = ap(ok=False, usd=0.2, survival_gap=0.9, touched_gap=0.9, expected=0.1)
-    assert hungry.strength < 0.2 and hungry.taste > 0.3                      # 钱紧时落空：早料到了，照样难受
+    paid = ap(ok=True, usd=0.3, survival_gap=0.9, touched_gap=0.9, expected=0.3)
+    assert paid.strength > 0.5 and paid.word == "松了口气" and paid.taste < 0.15   # 快饿死时挣到钱：松了口气，但这件事本身谈不上带劲
     assert ap(blocked=True).taste >= 0.15
     assert A.appraise(**dict(g=G, burn_per_day=0.3, survival_gap=0.0, expected=0.5, novelty=0.0, blocked=False,
                              sleepiness=0.2, strain=1.0, **kw)).taste == pytest.approx(0.6 * sure.taste)
+
+
+def test_a_long_gap_is_lived_through_not_multiplied():
+    def worn(steps):
+        inner = Inner.fresh(G)
+        A.engage(inner, G, -0.8, pushed=True)
+        for h in steps:
+            A.settle(inner, G, h)
+        return inner
+    one, many = worn([8.0]), worn([0.25] * 32)
+    total = 0.15 * 0.8 * (1 - 0.5 ** 8) / math.log(2)                # 做了一件没劲的活，然后歇了一整晚
+    assert one.needs["autonomy"] == pytest.approx(total) and total < 0.2
+    assert one.needs["autonomy"] == pytest.approx(many.needs["autonomy"])
+    assert one.affect.strain == pytest.approx(many.affect.strain)
+    scared = Inner.fresh(G)
+    scared.affect.valence, scared.affect.arousal = -0.6, 0.9         # 吓了一跳，然后等了 8 小时
+    A.settle(scared, G, 8.0)
+    assert scared.affect.strain < 0.1                                # 绷紧半小时就退了大半，不按 8 小时都绷着算
+
+
+def test_every_new_lever_can_be_switched_off_in_the_genome():
+    off = Genome(id="off", loop_gains={"wound_clarity": 0, "heat": 0, "tint": 0, "tempo": 0, "strain_mind": 0})
+    s = state(arousal=0.95, valence=-0.8, strain=1.0)
+    assert A.clarity(s, G, 0.2) < 0.2 and A.heat(s, G) == 1.0 and A.tilt(s.affect, G) < -0.1 and A.tempo(s, G) == 0.5
+    assert A.clarity(s, off, 0.2) == 1.0 and A.heat(s, off) == 0.0 and A.tilt(s.affect, off) == 0.0
+    assert A.tempo(s, off) == 1.0
+    kw = dict(ok=True, usd=0.1, burn_per_day=0.3, survival_gap=0.5, touched_gap=0.8, value_stake=0.0,
+              expected=0.2, novelty=0.0, blocked=False, sleepiness=0.2)
+    assert A.appraise(g=off, strain=1.0, **kw).strength == A.appraise(g=off, **kw).strength   # 紧张不再让高兴变淡
+    gone = Genome(id="np", loop_gains={"passion": 0})
+    inner = Inner.fresh(gone)
+    assert A.engage(inner, gone, 0.9, pushed=True) == "" and A.engage(inner, gone, -0.9, pushed=True) == ""
+    assert inner.affect.absorbed == 0.0
+    for name in ("wound_clarity", "heat", "tint", "tempo", "strain_mind", "passion"):
+        assert G.gain(name) == 1.0

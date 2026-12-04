@@ -739,24 +739,6 @@ def test_absorbed_or_not_the_body_still_gives_out(tmp_path):
     assert events(life, "collapse") and decisions(life)[5]["engage"]["absorbed"] > 0.3   # 为带劲的事熬到昏睡过去
 
 
-def test_a_job_done_only_for_money_wears_it_down_even_when_it_pays(tmp_path):
-    def hour_of(name, broke):
-        thoughts_ = ['干活。\n→ 做：sandbox {"op": "look"}', "歇一下。\n→ 歇：等 60 分钟", "嗯。"]
-        life = born(tmp_path / name, Script(thoughts_), name, sim_cfg(tmp_path / name, rent_usd_per_day=0.0))
-        if broke:
-            life.wallet.runway_days = lambda: 2.0                  # 钱只够撑两天
-        for i in range(4):
-            life.gut.observe("sandbox:look", True, 0.0, -1.0, life.genome, i)   # 这类事它做着很没劲
-        life.run(max_steps=3)
-        return decisions(life), life
-    d, life = hour_of("L44", True)
-    assert d[0]["strongest_need"] == "survival" and d[0]["result"]["ok"] and d[0]["engage"]["how"] == "grind"
-    assert d[0]["engage"]["absorbed"] < -0.5 and life.inner.affect.strain > 0.03
-    e, easy = hour_of("L44b", False)
-    assert e[0]["engage"]["how"] == "" and easy.inner.affect.strain == 0     # 没人逼着：不算磨
-    assert d[2]["needs"]["autonomy"] > e[2]["needs"]["autonomy"] + 0.05      # 做成了，“自主”的缺口照样变大
-
-
 def test_fear_makes_a_sure_thing_feel_less_sure(tmp_path):
     def feeling(valence, arousal):
         client = Script(["嗯。"])
@@ -778,3 +760,175 @@ def test_sleep_clears_the_passing_feeling(tmp_path):
     life.inner.affect.word, life.inner.affect.felt, life.inner.affect.absorbed = "憋屈", 0.6, 0.7
     life.run(max_steps=2)
     assert life.inner.affect.word == "" and life.inner.affect.felt == 0.0 and life.inner.affect.absorbed == 0.0
+
+
+# --- 独立审查后补的：这些接线和后果，原来删掉了测试也不会发现 ---
+
+from adam.tools import Tool, ToolResult, ToolSpec  # noqa: E402
+
+
+class Gig(Tool):
+    """一个每次都做得成、每次都给钱的现成小活。"""
+    spec = ToolSpec("gig", "接一个现成的小活", {})
+
+    def __init__(self, usd=0.05):
+        self.usd = usd
+
+    def run(self, args, ctx):
+        return ToolResult(True, "做完了，收到一点钱。", earned_usd=self.usd, activity="sandbox:business")
+
+
+def with_gig(tmp_path, name, script, usd=0.05, broke=False, genome=None, **kw):
+    cfg = sim_cfg(tmp_path / name, rent_usd_per_day=0.0)
+    clock = FakeClock(SIM_START)
+    client = Script(script, clock=clock, **kw)
+    life = Life.birth(genome or Genome(id="g1"), cfg, client=client, life_id=name, clock=clock, transport=PAGE)
+    life.toolbox._tools["gig"] = Gig(usd)
+    if broke:
+        life.wallet.runway_days = lambda: 2.0                  # 钱只够撑两天
+    return life, client
+
+
+def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
+    day = ["干活。\n→ 做：gig {}", "歇一下。\n→ 歇：等 60 分钟"] * 10
+    life, client = with_gig(tmp_path, "L48", day, broke=True)
+    life.run(max_steps=20)
+    acts = [d for d in decisions(life) if d["act"] == "do"]
+    assert all(d["result"]["ok"] and d["result"]["earned_usd"] > 0 for d in acts)      # 每一次都做成了、挣到了钱
+    hows = [d["engage"]["how"] for d in acts]
+    assert hows[0] == "" and hows[-1] == "grind" and acts[-1]["engage"]["liking"] < -0.15   # 做着做着，成了磨
+    assert acts[-1]["strongest_need"] == "novelty"            # 这时它最想要的是新鲜东西，可还是在为钱干这个活
+    assert any("这类事做着没劲" in c.prompt for c in thoughts(client))
+    assert life.inner.affect.absorbed < -0.1
+    easy, _ = with_gig(tmp_path, "L48b", day)
+    easy.run(max_steps=20)
+    assert all(d["engage"]["how"] == "" for d in decisions(easy) if d["act"] == "do")  # 不缺钱时做同样的活：不算磨
+    assert easy.inner.affect.strain == 0 < life.inner.affect.strain
+    assert easy.inner.needs["autonomy"] < life.inner.needs["autonomy"]
+
+
+def test_doing_what_it_loves_while_broke_is_not_being_ground(tmp_path):
+    life = born(tmp_path, Script(["写点东西。\n→ 做：diary 记一笔"]), "L49")
+    life.wallet.runway_days = lambda: 2.0
+    for i in range(4):
+        life.gut.observe("diary", True, 0.0, -1.0, life.genome, i)        # 就算这类事它做着没劲
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["needs"]["survival"] > 0.6 and d["engage"]["how"] == ""        # 写日记不是钱逼着它做的事
+
+
+def test_a_reply_cut_off_in_its_action_line_does_nothing_and_is_noticed(tmp_path):
+    class Cut(Script):
+        def complete(self, req):
+            res = super().complete(req)
+            res.truncated = req.kind == "thought" and len(thoughts(self)) == 1
+            return res
+    hits = []
+
+    def page(request):
+        hits.append(str(request.url))
+        return httpx.Response(200, text="页面")
+    client = Cut(["得去查一下。\n→ 做：read_web https://example.com/search?q=", "嗯。"])
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=client, life_id="L50",
+                      transport=httpx.MockTransport(page))
+    life.run(max_steps=2)
+    d = decisions(life)
+    assert hits == [] and d[0]["act"] is None and d[0]["tool"] is None and d[0]["result"] is None
+    assert d[0]["truncated"] and d[0]["fallback"] and events(life, "fallback")
+    assert "得去查一下" in thoughts(client)[1].prompt and "没想完就断了" in thoughts(client)[1].prompt
+
+
+def test_passion_can_be_switched_off_for_a_whole_life(tmp_path):
+    def taste_line(gain):
+        client = Script(["写点东西。\n→ 做：diary 记一笔", "嗯。"])
+        g = Genome(id="g1", loop_gains={"passion": gain})
+        life = Life.birth(g, sim_cfg(tmp_path / str(gain)), client=client, life_id=f"L51{int(gain)}", transport=PAGE)
+        for i in range(3):
+            life.gut.observe("diary", True, 0.0, 1.0, g, i)
+        life.run(max_steps=2)
+        return decisions(life)[0]["engage"]["how"], "带劲" in thoughts(client)[1].prompt
+    assert taste_line(1.0) == ("absorbed", True) and taste_line(0.0) == ("", False)
+
+
+def one_moment(tmp_path, name, genome=None, **inner):
+    life = Life.birth(genome or Genome(id="g1"), sim_cfg(tmp_path / name), client=Script(["嗯。"]), life_id=name,
+                      transport=PAGE)
+    for k, v in inner.items():
+        setattr(life.inner.affect, k, v)
+    return life
+
+
+def test_fear_narrows_the_stage_by_one(tmp_path):
+    def slots_at(name, valence):
+        life = one_moment(tmp_path, name, valence=valence, arousal=0.7)
+        life.run(max_steps=1)
+        return decisions(life)[0]["slots"]
+    assert slots_at("L52a", 0.1) == 6 and slots_at("L52b", -0.6) == 5
+
+
+def test_good_mood_widens_the_stage_and_lets_the_mind_wander(tmp_path):
+    def stage(name, valence, breadth=0.5):
+        life = one_moment(tmp_path, name, Genome(id="g1", loop_gains={"mood_breadth": breadth}), valence=valence)
+        life.memory.add_episode("很久以前在河边看到的那只鸟", SIM_START - 3 * 86400, 0, intensity=0.8)
+        life.inner.needs.update(novelty=0.9, competence=0.8, autonomy=0.7)      # 有三样东西在抢，本来轮不到走神
+        life.run(max_steps=1)
+        d = decisions(life)[0]
+        return d["slots"], any(c["src"] == "wander" for c in d["stage"])
+    assert stage("L53a", 0.1) == (7, False)
+    assert stage("L53b", 0.6) == (8, True)
+    assert stage("L53c", 0.6, breadth=0.0) == (7, False)                      # 基因里把“心情 → 视野”关掉
+
+
+def test_anger_makes_wanting_its_own_way_louder(tmp_path):
+    def autonomy(name, **inner):
+        life = one_moment(tmp_path, name, **inner)
+        life.inner.needs["autonomy"] = 0.5
+        life.run(max_steps=1)
+        return {i["need"]: i["strength"] for i in decisions(life)[0]["impulses"]}["autonomy"]
+    assert autonomy("L54a") == 0.5 and autonomy("L54b", word="憋屈", felt=0.5) == 0.65
+
+
+def test_long_strain_dulls_joy_and_a_good_thing_eases_it(tmp_path):
+    def paid(name, strain):
+        life, _ = with_gig(tmp_path, name, ["干活。\n→ 做：gig {}"], usd=3.0, broke=True)
+        life.inner.affect.strain = strain
+        life.run(max_steps=1)
+        return decisions(life)[0]["appraisal"], life.inner.affect.strain
+    fresh, _ = paid("L55a", 0.0)
+    worn, left = paid("L55b", 1.0)
+    assert fresh["word"] == "松了口气" and fresh["strength"] > 0.3
+    assert worn["strength"] == pytest.approx(0.6 * fresh["strength"], abs=0.002)        # 紧张久了，高兴变淡
+    assert left == pytest.approx(1.0 - 0.5 * 0.1 * worn["strength"], abs=0.002)        # 这件好事让紧张退了一点
+
+
+def test_idle_thoughts_also_speed_up_and_slow_down(tmp_path):
+    def gap(name, **inner):
+        clock = FakeClock(SIM_START)
+        client = Script(["嗯。", "嗯。"], clock=clock)
+        life = born(tmp_path / name, client, name, clock=clock)
+        for k, v in inner.items():
+            setattr(life.inner.affect, k, v)
+        life.run(max_steps=2)
+        return client.times[1] - client.times[0]
+    assert gap("L56a", arousal=0.95) == pytest.approx((5 + 25 * 0.05) * 60 * 0.5)       # 绷紧：快一倍
+    assert gap("L56b", valence=-0.8, arousal=0.3) == pytest.approx((5 + 25 * 0.7) * 60 * 1.4)   # 蔫：慢
+
+
+def test_relief_at_being_paid_is_not_liking_the_work(tmp_path):
+    life, _ = with_gig(tmp_path, "L57", ["干活。\n→ 做：gig {}"], usd=3.0, broke=True)
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["appraisal"]["strength"] > 0.3 and d["appraisal"]["taste"] < 0.15
+    assert life.gut.table["gig"]["mood"] < 0.1          # 记进“带不带劲”的是这件事本身，不是拿到钱的那口气
+
+
+def test_the_feeling_shown_and_the_wear_on_the_body_agree(tmp_path):
+    # 台上说“这类事做着没劲”，身体那边就该算它在被磨；不能一个按这类事的名字算、一个按这一次的念头算
+    life, client = with_gig(tmp_path, "L58", ["这回是为了我在乎的那个项目。\n→ 做：gig {}", "嗯。"], broke=True)
+    life.self_.open_concern("我在乎的那个项目", "", 0.9, "carried", 0)
+    for i in range(4):
+        life.gut.observe("gig", True, 0.0, -0.5, life.genome, i)
+    life.run(max_steps=2)
+    d = decisions(life)[0]
+    assert d["engage"]["how"] == "grind" and d["engage"]["engagement"] == d["engage"]["liking"]
+    assert "这类事做着没劲" in thoughts(client)[1].prompt

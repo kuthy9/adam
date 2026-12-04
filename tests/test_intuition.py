@@ -92,21 +92,31 @@ def test_liking_grows_out_of_how_things_felt():
     assert lived("project", [0.4, 0.4, 0.4]).taste("project") == "这类事我做着带劲"
     assert lived("sandbox:business", [-0.3, -0.3, -0.3], ok=False).taste("sandbox:business") == "这类事做着没劲"
     assert lived("diary", [0.4]).taste("diary") is None                    # 只做过一次：还说不上
-    assert Gut().taste("never") is None and Gut().liking("never") == 0.0 and Gut().engagement("never", 0.9) == 0.0
+    assert Gut().taste("never") is None and Gut().liking("never") == 0.0
     mild = lived("project", [0.1, 0.1, 0.1])
     assert mild.liking("project") == pytest.approx(0.1) and mild.taste("project") is None
-    assert mild.taste("project", stake=0.6) == "这类事我做着带劲"            # 和在乎的东西有关，再加一些
-    assert mild.engagement("project", 0.6) == pytest.approx(0.28)
+    with pytest.raises(TypeError):
+        mild.taste("project", stake=0.6)      # 和在乎的东西有多相关已经算在每次的感受里了，不再另加一遍
 
 
 def test_routine_work_in_a_bad_mood_is_not_dull():
     v = felt_value(1, 0.05, -0.4)          # 平平常常做成了，只是当时心情很差
     gut = lived("sandbox:business", [v] * 8)
-    assert gut.taste("sandbox:business") is None and gut.engagement("sandbox:business") > -0.15
+    assert gut.taste("sandbox:business") is None and gut.liking("sandbox:business") > -0.15
 
 
 def test_felt_value_is_mostly_the_thing_itself():
     assert felt_value(1, 0.5, 0.0) == pytest.approx(0.35) and felt_value(-1, 0.5, 0.2) == pytest.approx(-0.29)
+    assert felt_value(1, 0.06, -0.3, pushed=True) == pytest.approx(0.042 - 0.09 - 0.15)   # 被钱逼着做的，本身就不好受
+
+
+def test_paid_drudgery_turns_dull_but_work_it_chose_or_cares_about_does_not():
+    forced = felt_value(1, 0.06, -0.3, pushed=True)           # 做成了、也挣到了钱，但是被钱逼着做的
+    assert lived("sandbox:business", [forced] * 4).taste("sandbox:business") == "这类事做着没劲"
+    chosen = felt_value(1, 0.06, -0.3)                        # 同样的活，不是被逼着做的
+    assert lived("sandbox:business", [chosen] * 4).taste("sandbox:business") is None
+    cared = felt_value(1, 0.35, -0.3, pushed=True)            # 被钱逼着，但这件事它在乎
+    assert lived("craft", [cared] * 4).taste("craft") is None
 
 
 def test_mood_tints_the_feeling_but_not_the_ledger():

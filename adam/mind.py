@@ -37,7 +37,9 @@ class Thought:
     extra: bool = False          # 写了不止一行冲动：只认第一行
 
 
-def parse_thought(raw: str, specs: list) -> Thought:
+def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
+    """truncated：这段话是写到长度上限被截断的。这时最后一行可能没写完——如果那正好是“→”那一行，
+    不能照着半句话去做（半个网址、少了一位的分钟数）：按念头处理，记一笔。"""
     raw = (raw or "").strip()
     if not raw:
         return Thought(raw=raw, fallback=True)
@@ -46,6 +48,8 @@ def parse_thought(raw: str, specs: list) -> Thought:
     if not hits:   # 有一行像是想动，却认不出想做什么：按念头处理，记一笔
         return Thought(text=raw[:4000], raw=raw, fallback=any(_ARROW_LINE.match(line) for line in lines))
     first, m = hits[0]
+    if truncated and first == len(lines) - 1:
+        return Thought(text="\n".join(lines[:first]).strip()[:4000] or raw[:4000], raw=raw, fallback=True)
     skip = {i for i, _ in hits}
     before = [line for i, line in enumerate(lines) if i < first]
     after = [line for i, line in enumerate(lines) if i > first and i not in skip]
@@ -94,7 +98,6 @@ def parse_thought(raw: str, specs: list) -> Thought:
 
 CLEAR = 0.6        # 清醒到这个程度，值得认真想的事才想得了“认真”这一档
 FOGGY = 0.35       # 不清醒到这个程度，只剩一闪念
-MIN_TOKENS = 120   # 再慌，也够写完一个念头加一行“→”
 
 
 def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamiliar: bool, quiet: bool,
@@ -113,7 +116,7 @@ def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamili
 def tokens_for(depth: str, cfg: MindConfig, clarity: float) -> int:
     """这一刻能写多长：越不清醒（慌、困、长期紧张、身体差）想得越短。"""
     base = {"flash": cfg.flash_tokens, "deep": cfg.deep_tokens}.get(depth, cfg.normal_tokens)
-    return max(MIN_TOKENS, round(base * clamp(clarity)))
+    return max(cfg.min_tokens, round(base * clamp(clarity)))
 
 
 class Mind:

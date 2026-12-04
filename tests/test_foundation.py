@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from adam.config import (Config, brain_config, brain_names, effective_wallet, load_config)
+from adam.config import (Config, MindConfig, brain_config, brain_names, effective_wallet, load_config)
 from adam.genome import Genome, load_genome
 from adam.state import NEEDS, Affect, Inner, Vitals
 
@@ -87,5 +89,6 @@ def test_old_saves_and_genomes_still_load():
     inner = Inner.from_dict({"vitals": {}, "affect": {"valence": -0.2, "arousal": 0.4, "strain": 0.1, "word": "失望"},
                              "needs": {}})
     assert inner.affect.felt == 0.0 and inner.affect.absorbed == 0.0
-    assert load_genome("genomes/gen1.yaml").t("impulsive") == 0.5
-    assert "impulsive: 0.5" in open("genomes/gen1.yaml", encoding="utf-8").read()
+    gen1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
+    assert load_genome(gen1).t("impulsive") == 0.5 and "impulsive: 0.5" in gen1.read_text(encoding="utf-8")
+    assert MindConfig().min_tokens == 120

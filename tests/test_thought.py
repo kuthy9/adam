@@ -1,7 +1,7 @@
 from adam import prompts
 from adam.config import Config, MindConfig
 from adam.genome import HARD_RULES, Genome
-from adam.mind import MIN_TOKENS, Thought, depth_of, parse_thought, tokens_for
+from adam.mind import Thought, depth_of, parse_thought, tokens_for
 from adam.selfhood import Concern, Value
 from adam.tools import build_toolbox
 from adam.tools.accounts import AccountDesk
@@ -96,8 +96,9 @@ def test_length_follows_clarity_but_never_too_short_to_act():
     cfg = MindConfig()
     assert tokens_for("flash", cfg, 1.0) == 200 and tokens_for("deep", cfg, 1.0) == 1500
     assert tokens_for("normal", cfg, 1.0) == 600 and tokens_for("normal", cfg, 0.5) == 300
-    assert tokens_for("flash", cfg, 0.2) == MIN_TOKENS == 120 < tokens_for("flash", cfg, 1.0)
-    assert tokens_for("deep", cfg, 0.0) == MIN_TOKENS and tokens_for("deep", cfg, 3.0) == 1500
+    assert tokens_for("flash", cfg, 0.2) == cfg.min_tokens == 120 < tokens_for("flash", cfg, 1.0)
+    assert tokens_for("deep", cfg, 0.0) == 120 and tokens_for("deep", cfg, 3.0) == 1500
+    assert tokens_for("flash", MindConfig(min_tokens=300), 0.2) == 300      # 最短能写多长可以在配置里调
 
 
 def test_system_is_first_person_has_hard_rules_and_no_you(tmp_path):
@@ -153,3 +154,14 @@ def test_near_miss_impulses(tmp_path):
         t = parse_thought(raw, s)
         assert t.act is None and t.fallback, raw
     assert not parse_thought("规律是 3 → 7。", s).fallback
+
+
+def test_a_cut_off_impulse_is_not_acted_on(tmp_path):
+    cut = parse_thought("得去看看。\n→ 做：read_web https://example.com/search?q=", specs(tmp_path), truncated=True)
+    assert cut.act is None and cut.tool is None and cut.fallback and "得去看看" in cut.text
+    for raw in ("先歇会儿。\n→ 歇：等 4", "→ 想起：上次那个", "→ 放下：1", "→ 歇：睡"):
+        t = parse_thought(raw, specs(tmp_path), truncated=True)
+        assert t.act is None and t.fallback, raw                         # 最后一行可能没写完：不照着做
+    whole = parse_thought("→ 做：diary 记一笔\n然后我又想了很多，想到一半", specs(tmp_path), truncated=True)
+    assert whole.act == "do" and whole.tool == "diary" and not whole.fallback   # 那一行写完了，后面才断
+    assert parse_thought("→ 做：diary 记一笔", specs(tmp_path)).act == "do"      # 没被截断：照常

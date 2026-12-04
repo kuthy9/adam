@@ -59,8 +59,9 @@ def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_g
                    touched_gap=touched_gap, value_stake=value_stake, expected=expected, novelty=novelty,
                    blocked=blocked, sleepiness=sleepiness)
     if ap.sign > 0 and strain > 0:
-        ap.strength *= 1.0 - 0.4 * clamp(strain)
-        ap.taste *= 1.0 - 0.4 * clamp(strain)
+        dull = 1.0 - 0.4 * clamp(strain) * g.gain("strain_mind")
+        ap.strength *= dull
+        ap.taste *= dull
         if ap.strength < FELT:
             ap.word = ""
     return ap
@@ -73,8 +74,11 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
     stakes = max(0.08, min(1.0, days / 2.0) * (0.5 + clamp(survival_gap)), clamp(value_stake))
     relevance = 0.4 + 0.6 * clamp(touched_gap)
     surprise = abs(clamp(expected) - (1.0 if ok else 0.0))
-    taste = clamp(sens * relevance * stakes)   # 这件事本身的分量；情感的强度还要再乘上“有多意外”
-    strength = clamp(taste * (0.1 + 0.9 * surprise) * 2.2)
+    # 情感的强度：利害（钱、在乎的东西）× 有多意外。
+    strength = clamp(sens * relevance * stakes * (0.1 + 0.9 * surprise) * 2.2)
+    # 这件事做起来本身的滋味：只看它和在乎的东西有多相关，不看意外不意外，也不算钱——
+    # 拿到钱松的那口气是另一回事，不等于喜欢这份活。
+    taste = clamp(sens * relevance * max(0.08, clamp(value_stake)))
     sign = 1 if ok else -1
     if blocked:
         sting = clamp(0.35 * sens * relevance)
@@ -123,16 +127,18 @@ def clarity(inner: Inner, g: Genome, sleepiness: float) -> float:
     """此刻有多清醒（0…1）：绷紧在临界点以前不影响，过了就急剧下降；困、长期紧张、健康差再打折扣。
     投入的时候困的折扣减半；被磨着的时候更累。"""
     a, v = inner.affect, inner.vitals
-    over = clamp((a.arousal - knee(g)) / KNEE_SPAN)
-    wound = 1.0 - (1.0 - CLARITY_FLOOR) * over
+    over = clamp((a.arousal - knee(g)) / KNEE_SPAN) * g.gain("wound_clarity")
+    wound = 1.0 - (1.0 - CLARITY_FLOOR) * clamp(over)
     fatigue = clamp(clamp((sleepiness - 0.5) / 0.5) * clamp(1.0 - 0.5 * a.absorbed, 0.5, 1.5))
-    return wound * (1.0 - 0.5 * fatigue) * (0.6 + 0.4 * clamp(v.health)) * (1.0 - 0.4 * clamp(a.strain))
+    worn = 1.0 - 0.4 * clamp(a.strain) * g.gain("strain_mind")
+    return wound * (1.0 - 0.5 * fatigue) * (0.6 + 0.4 * clamp(v.health)) * worn
 
 
 def heat(inner: Inner, g: Genome) -> float:
     """心里有多“热”（0…1.5）：越热，眼前的东西越响，远的东西越轻。来自绷紧和长期紧张，按“冲动”放大或缩小。"""
     a = inner.affect
-    return clamp((a.arousal - 0.5) / 0.4 + 0.3 * clamp(a.strain)) * (0.5 + clamp(g.t("impulsive")))
+    raw = clamp((a.arousal - 0.5) / 0.4 + 0.3 * clamp(a.strain) * g.gain("strain_mind"))
+    return raw * (0.5 + clamp(g.t("impulsive"))) * g.gain("heat")
 
 
 def stance(a: Affect) -> tuple[str, float]:
@@ -146,19 +152,21 @@ def stance(a: Affect) -> tuple[str, float]:
     return "", 0.0
 
 
-def tilt(a: Affect) -> float:
+def tilt(a: Affect, g: Genome | None = None) -> float:
     """此刻的滋味把“有没有把握”的感觉偏多少：怕和蔫往坏处想，气和顺往好处想。只改感觉，不改账本。"""
     who, how = stance(a)
-    return TINT.get(who, 0.0) * how
+    return TINT.get(who, 0.0) * how * (g.gain("tint") if g is not None else 1.0)
 
 
 def tempo(inner: Inner, g: Genome) -> float:
     """念头的快慢（乘在间隔上）：绷紧时来得快，最快一半；蔫的时候慢，最慢一倍半。"""
     a = inner.affect
-    if a.arousal > 0.5:
-        return 1.0 - 0.5 * clamp((a.arousal - 0.5) / 0.4) * min(1.0, 0.5 + clamp(g.t("impulsive")))
     who, how = stance(a)
-    return 1.0 + 0.5 * how if who == "蔫" else 1.0
+    if a.arousal > 0.5:
+        pace = 1.0 - 0.5 * clamp((a.arousal - 0.5) / 0.4) * min(1.0, 0.5 + clamp(g.t("impulsive")))
+    else:
+        pace = 1.0 + 0.5 * how if who == "蔫" else 1.0
+    return 1.0 + (pace - 1.0) * g.gain("tempo")
 
 
 def engage(inner: Inner, g: Genome, e: float, pushed: bool) -> str:
@@ -168,6 +176,7 @@ def engage(inner: Inner, g: Genome, e: float, pushed: bool) -> str:
     不算磨。这里只记下“此刻有多投入”；投入和磨对长期紧张、对“自主”的缺口的影响按时间算（见 settle），
     不按做了几件事算——不然念头越密，影响越大。返回 "absorbed" | "grind" | ""。"""
     a = inner.affect
+    e *= g.gain("passion")
     if e >= LIKE:
         a.absorbed = clamp(max(a.absorbed, e), -1.0, 1.0)
         return "absorbed"
@@ -196,22 +205,35 @@ def tension(a: Affect) -> float:
     return clamp((a.arousal - 0.4) / 0.25) * clamp(-a.valence / 0.4)
 
 
+STEP_H = 0.25   # 长的间隔按一刻钟一段地过
+
+
 def settle(inner: Inner, g: Genome, hours: float) -> None:
     """时间流逝：心情和唤起慢慢回到底色；长期紧张损耗健康，健康差时恢复得慢。
 
     底色不是固定的：有一个需要一直缺着（缺到成了冲动），心情就往下走；缺的是钱、是做不成事、是被拦着，
-    人还会绷着。所以忍着是有代价的——缺口照常变大，心情照常变差。"""
+    人还会绷着。所以忍着是有代价的——缺口照常变大，心情照常变差。
+
+    长的间隔一小段一小段地过：吓了一跳之后等 8 小时，是绷紧半小时再平静七个半小时，不是绷紧 8 小时。"""
     hours = max(0.0, min(float(hours), MAX_HOURS))
+    steps = max(1, math.ceil(hours / STEP_H - 1e-9))
+    for _ in range(steps):
+        _settle(inner, g, hours / steps)
+
+
+def _settle(inner: Inner, g: Genome, hours: float) -> None:
     a, v = inner.affect, inner.vitals
+    fade = 0.5 ** (hours / HALF_LIFE_H)
+    lived = (1.0 - fade) * HALF_LIFE_H / math.log(2.0)   # 投入（或被磨）在这一段里一边退一边起作用：合起来相当于多少小时
     drag, wind = need_pressure(inner.needs)
     tense = tension(a)
-    wear = 0.1 * tense - 0.05 * (1.0 - tense)   # 越紧张攒得越快；不紧张时慢慢消退
+    wear = hours * (0.1 * tense - 0.05 * (1.0 - tense))   # 越紧张攒得越快；不紧张时慢慢消退
     if a.absorbed > 0:      # 投入在带劲的事里：紧张消退得更快
-        wear -= g.gain("undo") * 0.1 * a.absorbed
+        wear -= g.gain("undo") * 0.1 * a.absorbed * lived
     elif a.absorbed < 0:    # 被没劲又不得不做的事磨着：紧张上升，“自主”的缺口变大
-        wear += 0.15 * -a.absorbed
-        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0) + 0.15 * -a.absorbed * hours)
-    a.strain = clamp(a.strain + hours * wear)
+        wear += 0.15 * -a.absorbed * lived
+        inner.needs["autonomy"] = clamp(inner.needs.get("autonomy", 0.0) + 0.15 * -a.absorbed * lived)
+    a.strain = clamp(a.strain + wear)
     if a.strain > 0.3:
         v.health = clamp(v.health - g.gain("stress_health") * 0.01 * hours * a.strain)
     elif a.valence > 0 and a.strain < 0.1:
@@ -222,7 +244,6 @@ def settle(inner: Inner, g: Genome, hours: float) -> None:
     # 绷紧的劲儿退得比心情快得多：半小时左右退掉一半
     a.arousal = clamp(a.arousal + (BASELINE_AROUSAL + 0.35 * wind - a.arousal)
                       * (1.0 - math.exp(-hours * k * 4.0)))
-    fade = 0.5 ** (hours / HALF_LIFE_H)
     a.felt, a.absorbed = a.felt * fade, a.absorbed * fade
     if a.felt < FELT / 2:   # 退到感觉不到了
         a.word, a.felt = "", 0.0
