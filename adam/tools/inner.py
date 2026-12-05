@@ -38,7 +38,8 @@ def open_projects(data_dir: Path) -> list[dict]:
 
 class ProjectTool(Tool):
     spec = ToolSpec("project", "开始、记录、完成或放弃一个我自己的项目。项目会一直挂在心上，直到我完成或放弃它。",
-                    {"op": "start / note / done / abandon", "name": "项目名", "note": "目标或进展（可选）"})
+                    {"op": "start / note / done / abandon", "name": "项目名", "note": "目标或进展（可选）"},
+                    ops=("start", "note", "done", "abandon"))
 
     def run(self, args, ctx):
         op = str(args.get("op") or "").strip()

@@ -25,6 +25,7 @@ _ARROW_LINE = re.compile(_ARROW + r"(.*?)\**\s*$", re.S)     # 单独一行、�
 _VERB = re.compile(r"^(做|想起|放下|歇|睡)\s*[:：]?\s*(.*)$", re.S)   # 冒号写漏了也认
 _TOOL = re.compile(r"^([A-Za-z_]\w*)\s*([:：]?)\s*(.*)$", re.S)     # 能力名，后面可以跟一个冒号
 _WAIT = re.compile(r"(\d+(?:\.\d+)?)\s*(分钟|分|个小时|小时|(?:hours?|hrs?|h|minutes?|mins?)(?![A-Za-z]))?")
+_OPWORD = re.compile(r"^([A-Za-z_]+)\s*[:：]?\s*(.*)$", re.S)   # 能力名后面的第一个词：也许是 op
 _CLOSERS = " \t*。.；;，,！!）)」』”\"'"   # 参数写完以后，这一行还可以剩下的东西
 LINE_KEEP = 2000   # 它写的那一行，留给日志的最多多长（给它自己看的另外截短，见 prompts.LINE_MAX）
 
@@ -71,6 +72,7 @@ class Thought:
     missed: str = ""             # 没动成（或者后面那行没做）的原因，一句第一人称的话；下一刻让它知道
     line: str = ""               # 它写的那一行（全文，留给日志；给它看的时候会截短）
     more: int = 0                # 那一行后面还有几行“→”也没有做
+    hint: str = ""               # 没动成、又看得出它想用哪样能力时：那样能力身体认得的写法
 
 
 def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
@@ -84,6 +86,8 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
     → 歇：N 分钟 / → 歇：睡。
     不猜：参数是紧跟在能力名后面的一个 JSON 对象（可以写到下一行），对象后面这一行只能剩收尾的标点——
     前面夹着半句话（op=do {…}）、后面跟着话（{…} 不对，先别）、要参数却没写，都不做。
+    一处例外：能力自己声明了 op 的取值（ToolSpec.ops）时，能力名后面紧跟着的那一个词如果是其中之一，就是 op
+    （→ project start {…}、→ sandbox look）；它后面仍然只能是一个对象或什么都没有。
     只有一个参数的能力可以直接写内容（省了“做：”时要有冒号）。
     truncated：这段话是写到长度上限被截断的。没写完的那一行“→”（或者没写完的参数）不照着半句话去做。"""
     raw = (raw or "").strip()
@@ -99,7 +103,7 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
     after = [line for i, line in enumerate(lines) if i > first and i not in skip]
     t = Thought(raw=raw, extra=len(arrows) > 1)
     names = {s.name for s in specs}
-    why = ""
+    why = hint = ""
     if truncated and first == len(lines) - 1:
         why = prompts.MISSED_CUT
     else:
@@ -120,6 +124,12 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
                 why = prompts.MISSED_NO_SUCH.format(name=tm.group(1)[:40])
             else:
                 colon, arg_text = bool(tm.group(2)), tm.group(3).strip()
+                op = ""
+                wm = _OPWORD.match(arg_text) if spec.ops else None
+                if wm and wm.group(1) in spec.ops:   # op 写成了能力名后面的一个词（→ project start {…}）
+                    op, arg_text = wm.group(1), wm.group(2).strip()
+                    if not arg_text.strip(_CLOSERS):
+                        arg_text = ""
                 args = None
                 if arg_text.startswith("{"):
                     joined, used = arg_text, 0
@@ -129,20 +139,29 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
                         used += 1
                         obj, end = _object_at_start(joined)
                     if obj is not None and not joined[end:].strip(_CLOSERS):   # 对象后面只剩收尾的标点
-                        args, after = obj, after[used:]                        # 拼进参数的那几行不算念头
+                        if not op:
+                            args = obj
+                        elif obj.get("op", op) == op:                          # 花括号里又写了 op：得和前面那个词一样
+                            args = {"op": op, **obj}
+                        if args is not None:
+                            after = after[used:]                               # 拼进参数的那几行不算念头
                     elif end < 0 and truncated:                                # 参数没写完，话就断了
                         why, after = prompts.MISSED_CUT, []
                 elif not arg_text:
-                    if spec.args:
+                    if op:
+                        args = {"op": op}
+                    elif spec.args:
                         why = prompts.MISSED_NO_ARGS
                     else:
                         args = {}
-                elif len(spec.args) == 1 and (colon or not bare):   # 只有一个参数的能力，可以直接写内容
+                elif not op and len(spec.args) == 1 and (colon or not bare):   # 只有一个参数的能力，可以直接写内容
                     args = {next(iter(spec.args)): arg_text}
                 if isinstance(args, dict):
                     t.act, t.tool, t.args = "do", spec.name, args
                 else:
                     why = why or prompts.MISSED_UNREADABLE
+                    if why in (prompts.MISSED_UNREADABLE, prompts.MISSED_NO_ARGS):   # 写法的事：告诉它这样能力怎么写才认得
+                        hint = prompts.usage(spec)
         elif verb in ("想起", "放下"):
             if rest:
                 t.act, t.cue = ("recall" if verb == "想起" else "drop"), rest[:200]
@@ -163,7 +182,7 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
     t.text = "\n".join(before + after).strip()[:4000]
     mine = lines[first].strip()
     if why:   # 没动成：这一刻只是想了想，下一刻要让它知道
-        t.fallback, t.missed, t.line = True, why, mine[:LINE_KEEP]
+        t.fallback, t.missed, t.line, t.hint = True, why, mine[:LINE_KEEP], hint
     else:     # 动了一下。后面要是还写了别的“→”（同一行写两遍不算），那些没有做
         others = list(dict.fromkeys(x for x in (lines[i].strip() for i, _ in arrows[1:]) if x != mine))
         if others:

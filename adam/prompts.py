@@ -74,6 +74,12 @@ MISSED_EXTRA = "身体一刻只动一下"
 LINE_MAX = 160   # “我写的是：……”里最多带回多少字；长了截短，并且标出来
 
 
+def usage(spec) -> str:
+    """这样能力，身体认得的写法（没动成而且看得出它想用哪样能力时，跟在那句话后面）。"""
+    return (f"身体认得的写法是：→ 做：{spec.name} {{…}}，参数（{'、'.join(spec.args)}）都写在花括号里，"
+            "花括号前后不带别的字。")
+
+
 def _shown(line: str) -> str:
     return line if len(line) <= LINE_MAX else line[:LINE_MAX] + "……"
 
@@ -83,7 +89,8 @@ def missed_text(th) -> str:
     if not th.missed:
         return ""
     if th.act is None:
-        return f"我刚才想动，但没动成——{th.missed}，什么都没发生。我写的是：{_shown(th.line)}"
+        said = f"我刚才想动，但没动成——{th.missed}，什么都没发生。我写的是：{_shown(th.line)}"
+        return said + (f"\n{th.hint}" if th.hint else "")   # 认得的写法放在最后：它照着最后看到的那一行写
     more = f"（它后面还有 {th.more} 行，也没有做）" if th.more else ""
     return f"我刚才一刻里写了不止一行“→”。{th.missed}：只做了第一行，后面这一行没有做：{_shown(th.line)}{more}"
 

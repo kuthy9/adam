@@ -24,6 +24,7 @@ class ToolSpec:
     does: str
     args: dict
     outward: bool = False
+    ops: tuple = ()   # 有“op”这个参数的能力：它认哪几个取值。身体靠这个认“能力 op {…}”的写法
 
 
 @dataclass
