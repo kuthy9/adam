@@ -122,7 +122,7 @@ class RequestAccountTool(Tool):
     spec = ToolSpec("request_account",
                     "向照看我的人申请一个账号或一把钥匙（例如收款、发邮件、放网站的服务）。账号要由人来开，"
                     "说清楚要什么、为什么、打算怎么用。",
-                    {"service": "服务名", "why": "为什么需要", "how": "打算怎么用"}, outward=True)
+                    {"service": "服务名", "why": "为什么需要", "how": "打算怎么用"}, outward=True, to_keeper=True)
 
     def __init__(self, desk: AccountDesk):
         self.desk = desk
