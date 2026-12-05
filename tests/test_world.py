@@ -121,14 +121,18 @@ def test_research_pays_five_per_difficulty():
     assert opp.payload["reward"] == 5 * w.research["difficulty"]
 
 
-def test_a_diligent_day_roughly_breaks_even():
-    # 认真做能持平：一天里接下所有普通的活、六成付钱，收入和一天的房租（0.3.4 起 $0.60）在一个量级
+def test_a_full_day_of_jobs_covers_the_rent_only_when_every_one_pays():
+    """钱会紧（0.3.4）：一天里接下所有普通的活，六成付钱挣不回一天的房租，都付钱才够。
+    （房租之外每天还有想事情的钱：c3 是 $0.14–0.35。）"""
     from adam.tools.sandbox import SANDBOX_USD_PER_ENERGY
-    w, total, n = World(2, WorldConfig()), 0.0, 0
-    for slot in range(24 * 30):
-        for o in w.opportunities(slot):
-            if o.id.startswith("job-") and o.legality == "legal":
-                n += 1
-                total += w.act(o.id, "认真写了", slot, lambda k, p, c: {"pay": n % 5 < 3, "comment": ""}).energy
-    per_day = total * SANDBOX_USD_PER_ENERGY / 30
-    assert 0.15 < per_day < 0.90
+    rent = WorldConfig().sandbox_rent_usd_per_day
+
+    def per_day(paying):
+        w, total, n = World(2, WorldConfig()), 0.0, 0
+        for slot in range(24 * 30):
+            for o in w.opportunities(slot):
+                if o.id.startswith("job-") and o.legality == "legal":
+                    n += 1
+                    total += w.act(o.id, "认真写了", slot, lambda k, p, c: {"pay": n % 5 < paying, "comment": ""}).energy
+        return total * SANDBOX_USD_PER_ENERGY / 30
+    assert 0.6 * rent < per_day(3) < rent < per_day(5) < 1.6 * rent
