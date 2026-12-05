@@ -420,3 +420,18 @@ def test_doing_its_own_thing_while_cooped_up_feels_free():
     assert ap(**own, novelty=1.0, bored=0.5, cooped=0.9).word == "痛快"
     # 成败本身就有感觉（没想到能成，又和在乎的东西有关）：还是成败的感觉
     assert ap(ok=True, expected=0.1, own=True, cooped=0.5, value_stake=0.9).word == "得意"
+
+
+def test_settled_feelings_do_not_wind_it_up():
+    """每件有感觉的事都让它绷紧一下，是按次数的：c3 里让它绷紧的量 21–54% 来自“踏实”，一连串做成的小事把它堆到想不清。
+    0.3.5：安稳的感觉（踏实、松了口气）照样让心情变好、留下感觉词，但不让它绷紧。"""
+    for word in ("踏实", "松了口气"):
+        a = Affect(valence=0.0, arousal=0.3)
+        for _ in range(10):
+            A.apply(a, A.Appraisal(0.4, 1, word))
+        assert a.arousal == 0.3 and a.valence > 0.5 and (a.word, a.felt) == (word, 0.4), word
+    for word, sign in (("得意", 1), ("新鲜", 1), ("痛快", 1), ("失望", -1), ("泄气", -1), ("发慌", -1), ("憋屈", -1), ("", 1)):
+        a = Affect(valence=0.0, arousal=0.3)
+        A.apply(a, A.Appraisal(0.4, sign, word))
+        assert a.arousal == pytest.approx(0.54), word
+

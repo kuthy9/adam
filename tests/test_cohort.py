@@ -738,6 +738,22 @@ def test_the_checkup_sees_a_concern_pinned_on_stage_and_a_list_looked_at_again_a
     assert "| h-a | 70% | 30% | 0% | 0% | 0% | 0% | 70% |" in who and "| h-d | — | — | — | — | — | — | — |" in who
 
 
+def test_settled_feelings_stop_counting_as_winding_from_0_3_5(tmp_path):
+    """0.3.5 起“踏实”“松了口气”不再让它绷紧：汇总里“让它绷紧的是什么”对新的日志不再算它们，旧日志照旧。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "w"
+
+    def life(version):
+        return [{**did(f"第{i}件", f"第 {i} 回的结果。", tool="diary", args=json.dumps({"n": i}), kind=("diary", "project", "x")[i % 3],
+                       word=("踏实", "失望", "松了口气", "踏实")[i % 4], strength=0.2), "version": version} for i in range(400)]
+    fake_life(cfg, folder, "w-a", life("0.3.4"))
+    fake_life(cfg, folder, "w-b", life("0.3.5"))
+    a, b = cohort.summarize(cfg, "w", folder)["individuals"]
+    assert a["wound_by"] == {"踏实": 0.5, "失望": 0.25, "松了口气": 0.25} and b["wound_by"] == {"失望": 1.0}
+    assert a["felt_acts"] == b["felt_acts"] == 400
+    assert check(a, "踏实")["ok"] is True and (check(b, "踏实")["ok"], check(b, "踏实")["seen"]) == (True, "踏实占 0%")
+
+
 def test_the_checkup_says_when_a_need_never_speaks_or_never_stops(tmp_path):
     """审查查出来的：换了账以后求新可能从一直响变成几乎不响——缺口在 0 到 0.3 之间来回，
     “贴在 0 上”“顶着”两条线都不沾，体检报了“正常”。设计里事先定的线（求新 10%–70%，至少一条命胜任超过 5%）要自己报出来。"""

@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
-from .affect import FELT
+from .affect import FELT, SETTLED
 from .config import Config, brain_config
 from .filelock import Busy, locked
 from .genome import Genome, load_genome, save_genome
@@ -362,13 +362,15 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             if fails:
                 said, k = fails.most_common(1)[0]
                 row["fail_most"] = {"said": said, "n": k, "share": round(k / row["acts"], 3)}
-        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分
+        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分。0.3.5 起安稳的感觉（踏实、松了口气）不再让它绷紧
         wound = Counter()
+        calm_winds = _version(decisions[0].get("version")) < (0, 3, 5)
         for d in decisions:
             ap = d.get("appraisal") or {}
             if d.get("act") == "do" and float(ap.get("strength") or 0.0) >= FELT:
                 row["felt_acts"] += 1
-                wound[ap.get("word") or "（说不上来）"] += 0.6 * float(ap["strength"])
+                if calm_winds or ap.get("word") not in SETTLED:
+                    wound[ap.get("word") or "（说不上来）"] += 0.6 * float(ap["strength"])
         total = sum(wound.values())
         row["wound_by"] = {w: round(v / total, 2) for w, v in wound.most_common(5)} if total > 0 else {}
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
@@ -650,8 +652,8 @@ def text(summary: dict) -> str:
              _table(["个体", "心事", "预感", "冲动", "记忆", "教训", "别的", "心事顶着"],
                     [[r["id"]] + _stage_row(r) for r in rows]), "",
              "## 让它绷紧的是什么", "",
-             "每件有感觉的事都让它绷紧一下。下面是绷紧的量按感觉词分的份额：大半来自“踏实”的话，"
-             "它是被一连串小事堆得静不下来的，不是被压力逼的。", ""]
+             "每件有感觉的事都让它绷紧一下（0.3.5 起“踏实”和“松了口气”除外）。下面是绷紧的量按感觉词分的份额。"
+             "0.3.4 以前的日志里大半来自“踏实”的话，它是被一连串小事堆得静不下来的，不是被压力逼的。", ""]
     for r in rows:
         by = "、".join(f"{w} {_pct(v)}" for w, v in r.get("wound_by", {}).items())
         parts.append(f"- **{r['id']}**：{by}（有感觉的事 {r.get('felt_acts', 0)} 件）" if by else f"- **{r['id']}**：—")

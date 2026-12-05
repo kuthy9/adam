@@ -254,3 +254,23 @@ def test_a_page_that_came_back_only_in_part_is_not_bookmarked_or_kept(ctx):
     assert not (ctx.data_dir / MARKS).exists() and tool._pages == {}
     tool.run({"url": "https://a.com/slow"}, ctx)
     assert len(seen) == 2                                       # 没取全的不留着：下次重新取
+
+
+def test_a_sandbox_id_is_not_a_web_address(monkeypatch):
+    """c4：它拿读网页的能力去读小市场里的东西（read-0、sandbox://research-2、https://sandbox.local/market/research-4），
+    每条命 5–18 次打不开。身体多说半句事实。"""
+    from adam.tools import web
+    plain = "这不是能打开的网址（只能是 http 或 https）。"
+    hint = "小市场里的编号（read-0、research-2 这类）不是网址。"
+    for url in ("read-0", "sandbox://research-2", "sandbox", "research-3", "hold-12"):
+        assert web.check_url(url) == plain + hint, url
+    for url in ("noop", "ftp://files.example/x", "", "read"):
+        assert web.check_url(url) == plain, url
+
+    def nowhere(host):
+        raise OSError("no such host")
+    monkeypatch.setattr(web, "_resolve", nowhere)
+    assert web.check_url("https://sandbox.local/market/research-4") == "打不开：找不到这个地址。" + hint
+    assert web.check_url("https://api.zhihu.com/market/research-3") == "打不开：找不到这个地址。" + hint
+    assert web.check_url("https://www.freecycle.org/posts") == "打不开：找不到这个地址。"
+

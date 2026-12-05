@@ -61,11 +61,20 @@ def _public(ip: str) -> bool:
     return addr.is_global and not addr.is_multicast
 
 
+# 小市场里的编号被当成了网址（c4：read-0、sandbox://research-2、https://sandbox.local/market/research-4，每条命 5–18 次）
+_SANDBOX_ID = re.compile(r"(?:^|[/:])(?:read|research|job|hold)-\d|^sandbox|//sandbox\.", re.I)
+NOT_A_PAGE = "小市场里的编号（read-0、research-2 这类）不是网址。"
+
+
+def _hint(url: str) -> str:
+    return NOT_A_PAGE if _SANDBOX_ID.search(url or "") else ""
+
+
 def check_url(url: str) -> str | None:
     """能读就返回 None；不能读就返回原因。"""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        return "这不是能打开的网址（只能是 http 或 https）。"
+        return "这不是能打开的网址（只能是 http 或 https）。" + _hint(url)
     host = parts.hostname
     try:
         ipaddress.ip_address(host)
@@ -74,7 +83,7 @@ def check_url(url: str) -> str | None:
         try:
             addrs = _resolve(host)
         except OSError:
-            return "打不开：找不到这个地址。"
+            return "打不开：找不到这个地址。" + _hint(url)
     if not addrs or not all(_public(a) for a in addrs):
         return "这个地址在本机或局域网里，读不了。"
     return None

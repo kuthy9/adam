@@ -29,6 +29,7 @@ CLARITY_FLOOR = 0.2
 FAMILY = {"发慌": "怕", "憋屈": "气", "泄气": "蔫", "失望": "蔫", "得意": "顺", "踏实": "顺", "松了口气": "顺",
           "痛快": "顺"}
 TINT = {"怕": -0.15, "气": 0.15, "蔫": -0.075, "顺": 0.075}
+SETTLED = ("踏实", "松了口气")   # 安稳的感觉：心情变好，但不让它绷紧
 
 
 @dataclass
@@ -118,14 +119,17 @@ def unease(g: Genome, sleepiness: float) -> Appraisal:
 
 
 def apply(a: Affect, ap: Appraisal, g: Genome | None = None) -> None:
-    """够强的评价才“有感觉”：改变心情、让它绷紧、留下感觉词和这种滋味的强度。
+    """够强的评价才“有感觉”：改变心情、让它绷紧（踏实和松了口气除外）、留下感觉词和这种滋味的强度。
     不痛不痒的小事（包括意料之中的失败）不引起情感，只改变预感——否则一连串小事会把心情越堆越高。
     给了基因的话，有感觉的好事还会让长期紧张消退一点：紧张 → 想不清 → 做砸 → 更紧张，得有个出路。"""
     if ap.strength < FELT:
         return
     room = min(1.0, 1.0 - a.valence * ap.sign)   # 已经很好（很糟）的时候，再好（再糟）一点动得少
     a.valence = clamp(a.valence + ap.sign * ap.strength * 0.7 * room, -1.0, 1.0)
-    a.arousal = clamp(a.arousal + ap.strength * 0.6)
+    # 让它绷紧一下——安稳的感觉除外（0.3.5）。这一笔是按次数的：c3 里让它绷紧的量 21–54% 来自“踏实”，
+    # 一连串做成的小事把它堆到想不清；钱紧以后每单做成的活都有感觉，会更甚。
+    if ap.word not in SETTLED:
+        a.arousal = clamp(a.arousal + ap.strength * 0.6)
     if ap.word:
         a.word, a.felt = ap.word, max(ap.strength, a.felt if a.word == ap.word else 0.0)
     if g is not None and ap.sign > 0:
