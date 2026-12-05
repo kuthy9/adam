@@ -459,3 +459,11 @@ def test_settled_feelings_do_not_wind_it_up():
         A.apply(a, A.Appraisal(0.4, sign, word))
         assert a.arousal == pytest.approx(0.54), word
 
+
+def test_settled_feelings_can_be_cut_out_to_see_what_they_do():
+    """切除检验用的开关：loop_gains.settle 设成 0，安稳的感觉照 0.3.4 那样让它绷紧。"""
+    a, b = Affect(valence=0.0, arousal=0.3), Affect(valence=0.0, arousal=0.3)
+    A.apply(a, A.Appraisal(0.4, 1, "踏实"), Genome(id="g"))
+    A.apply(b, A.Appraisal(0.4, 1, "踏实"), Genome(id="g", loop_gains={"settle": 0.0}))
+    assert a.arousal == 0.3 and b.arousal == pytest.approx(0.54) and Genome(id="g").gain("settle") == 0.5
+

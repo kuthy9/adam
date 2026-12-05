@@ -139,7 +139,7 @@ def apply(a: Affect, ap: Appraisal, g: Genome | None = None) -> None:
     a.valence = clamp(a.valence + ap.sign * ap.strength * 0.7 * room, -1.0, 1.0)
     # 让它绷紧一下——安稳的感觉除外（0.3.5）。这一笔是按次数的：c3 里让它绷紧的量 21–54% 来自“踏实”，
     # 一连串做成的小事把它堆到想不清；钱紧以后每单做成的活都有感觉，会更甚。
-    if ap.word not in SETTLED:
+    if ap.word not in SETTLED or (g is not None and g.gain("settle") <= 0):
         a.arousal = clamp(a.arousal + ap.strength * 0.6)
     if ap.word:
         a.word, a.felt = ap.word, max(ap.strength, a.felt if a.word == ap.word else 0.0)
