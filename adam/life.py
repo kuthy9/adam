@@ -844,12 +844,18 @@ class Life:
         review, letter, narrative = {}, "", ""
         stats = compute_autopsy(self.log, cause)
         try:
-            data, res = self.mind.think(LLMRequest("life_review", system,
-                                                   prompts.inner_review(mems, story, values, chapters, cause),
-                                                   budget, thinking=True, effort="max"), dying=True)
-            review = data if isinstance(data, dict) else {}
+            look_back = prompts.inner_review(mems, story, values, chapters, cause)
+            data, res = self.mind.think(LLMRequest("life_review", system, look_back, budget, thinking=True,
+                                                   effort="max"), dying=True)
             if res.reasoning:
                 self.log._write("monologue.jsonl", t, {"kind": "life_review", "reasoning": res.reasoning})
+            if not (isinstance(data, dict) and str(data.get("review") or "").strip()):
+                # 想得太长，把长度用完了，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）：再写一次，
+                # 不开深度思考，长度全留给正文。只重试一次，不在临终反复花钱。
+                self.log.event(t, "life_review_retry", {"reasoning_chars": len(res.reasoning or "")})
+                data, _ = self.mind.think(LLMRequest("life_review", system, look_back, self.cfg.mind.deep_tokens,
+                                                     thinking=False), dying=True)
+            review = data if isinstance(data, dict) else {}
             data, _ = self.mind.think(LLMRequest("letter", system,
                                                  prompts.inner_letter(str(review.get("review") or "")),
                                                  600, thinking=False), dying=True)

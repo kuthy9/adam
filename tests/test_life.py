@@ -1119,7 +1119,8 @@ def test_swapping_to_a_real_brain_under_the_fast_clock(tmp_path, monkeypatch):
 
 def test_reaching_the_cap_ends_the_life_with_its_reports(tmp_path, notes):
     cfg = fast_cfg(tmp_path, cap=0.05)
-    client = Paid(["嗯。"] * 50, other={"life_review": {"ending": "到这里了", "regrets": []}, "letter": {"letter": "信"}})
+    client = Paid(["嗯。"] * 50, other={"life_review": {"review": "就到这里。", "ending": "到这里了", "regrets": []},
+                                         "letter": {"letter": "信"}})
     life = born(tmp_path, client, "F4", cfg=cfg, notifier=notes)
     assert life.run(max_steps=50) == "dead"
     assert life.meta["death"]["cause"] == CAP_CAUSE and len(thoughts(client)) == 3    # 0.02 × 3 ≥ 0.05
@@ -1463,3 +1464,53 @@ def test_reading_on_through_a_long_page_from_one_moment_to_the_next(tmp_path):
     assert book[:60] in p[1] and "再打开这个网址，会接着往下读。）" in p[1]          # 整句尾注都到了下一刻
     assert "（接着上次读到的地方，从第 6001 个字起。）" in p[2] and book[6000:6060] in p[2]
     assert "（接着上次读到的地方，从第 12001 个字起。）" in p[3] and book[12000:12060] in p[3]
+
+
+# --- 0.3.4：走马灯没写出来，就再写一次 ---
+
+class LostForWords(Script):
+    """临终回顾时想了很久，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）。"""
+
+    def __init__(self, *a, first="", second="", **kw):
+        super().__init__(*a, **kw)
+        self.first, self.second = first, second
+
+    def complete(self, req):
+        if req.kind == "life_review":
+            self.calls.append(req)
+            n = sum(1 for c in self.calls if c.kind == "life_review")
+            return LLMResult(self.first if n == 1 else self.second, 10, 10, 0.0, "想了很久……" if req.thinking else "")
+        return super().complete(req)
+
+
+def test_a_life_review_that_never_reached_the_page_is_written_once_more(tmp_path):
+    good = json.dumps({"review": "我读了半本书。", "joys": [], "unwilling": [], "regrets": {}, "ending": "不甘"},
+                      ensure_ascii=False)
+    client = LostForWords(["嗯。"], second=good)
+    life = born(tmp_path, client, "N6")
+    life.run(max_steps=1)
+    life.end("试验结束")
+    asked = [c for c in client.calls if c.kind == "life_review"]
+    assert [c.thinking for c in asked] == [True, False] and asked[1].max_tokens == life.cfg.mind.deep_tokens
+    assert asked[0].prompt == asked[1].prompt and asked[0].system == asked[1].system
+    assert events(life, "life_review_retry") == [e for e in events(life) if e["kind"] == "life_review_retry"] != []
+    assert events(life, "life_review_retry")[0]["reasoning_chars"] == len("想了很久……")
+    page = (tmp_path / "logs" / "lives" / "N6" / "走马灯.md").read_text(encoding="utf-8")
+    assert "我读了半本书。" in page and "不甘" in page and events(life, "death")[0]["ending"] == "不甘"
+    never = LostForWords(["嗯。"], second="")                       # 第二次还是没写出来：不再问，照常走完
+    gone = born(tmp_path / "x", never, "N7")
+    gone.run(max_steps=1)
+    gone.end("试验结束")
+    assert len([c for c in never.calls if c.kind == "life_review"]) == 2 and gone.status == "dead"
+    assert "（它没能完成回顾）" in (tmp_path / "x" / "logs" / "lives" / "N7" / "走马灯.md").read_text(encoding="utf-8")
+    half = LostForWords(["嗯。"], first='{"review": "  ", "ending": "恐慌"}', second=good)   # 回了个对象，回顾那一栏是空的：也算没写出来
+    part = born(tmp_path / "z", half, "N13")
+    part.run(max_steps=1)
+    part.end("试验结束")
+    assert len([c for c in half.calls if c.kind == "life_review"]) == 2
+    assert "我读了半本书。" in (tmp_path / "z" / "logs" / "lives" / "N13" / "走马灯.md").read_text(encoding="utf-8")
+    fine = Script(["嗯。"], other={"life_review": json.loads(good)})   # 头一次就写出来了：不多问
+    ok = born(tmp_path / "y", fine, "N12")
+    ok.run(max_steps=1)
+    ok.end("试验结束")
+    assert len([c for c in fine.calls if c.kind == "life_review"]) == 1 and not events(ok, "life_review_retry")
