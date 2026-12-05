@@ -248,6 +248,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
            "account_requests": {}, "missed": 0.0, "unread": 0.0, "cut_short": 0.0, "missed_run": 0,
            "flash_cap": None, "flash_floor": None,
+           "seed_usd": None, "rent_usd_per_day": None,
            "sleep_h_per_day": 0.0, "nap_h_per_day": 0.0,
            "loud": {}, "novelty_pinned": None, "survival_over": None, "relieved": 0, "felt_acts": 0, "wound_by": {},
            "strain_max": 0.0, "health": None, "most_done": []}
@@ -280,6 +281,11 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     log = EventLog(Path(cfg.paths.logs_dir) / "lives" / life_id, life_id)
     decisions = [d for d in log.read("decisions.jsonl") if d.get("kind") == "thought"]
     events = log.read("events.jsonl")
+    # 这条命出生时带的种子钱和房租：配置文件里要是还压着旧的数（它盖过默认值），在这里看得出来
+    born = next((e for e in events if e.get("kind") == "birth" and e.get("seed_usd") is not None), None)
+    row["seed_usd"] = float(born["seed_usd"]) if born else None
+    rent = (meta.get("own") or {}).get("rent_usd_per_day")
+    row["rent_usd_per_day"] = float(rent) if rent is not None else None
     slept = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "sleep"]
     naps = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "nap"]   # 小睡另记（c3：每天还有 3–4 小时）
     row["sleeps"] = len(slept)
@@ -353,6 +359,8 @@ def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = 
     floors = [r["flash_floor"] for r in rows if r["flash_floor"]]
     return {"name": name, "version": "、".join(versions), "cap_usd": cap, "brain": "、".join(brains),
             "flash_cap": max(caps) if caps else None, "flash_floor": min(floors) if floors else None,
+            "seed_usd": sorted({r["seed_usd"] for r in rows if r["seed_usd"] is not None}),
+            "rent_usd_per_day": sorted({r["rent_usd_per_day"] for r in rows if r["rent_usd_per_day"] is not None}),
             "at": datetime.now().isoformat(timespec="seconds"), "individuals": rows}
 
 
@@ -395,9 +403,12 @@ def text(summary: dict) -> str:
         return f"{full} + {nap}" if full or nap else "—"
     flash = (f"一闪而过的念头最长 {summary['flash_cap']}、最短 {summary.get('flash_floor') or summary['flash_cap']} token · "
              if summary.get("flash_cap") else "")   # 这一批实际用到的：看得出配置文件里是不是还压着旧的数
+    usd = lambda xs: " / ".join(f"${x:.2f}" for x in xs)   # noqa: E731
+    seeds, rents = summary.get("seed_usd") or [], summary.get("rent_usd_per_day") or []
+    born = (f"种子钱 {usd(seeds)}、房租每天 {usd(rents)} · " if seeds and rents else "")   # 这一批出生时实际带的：同上
     parts = [f"# 一批个体：{summary['name']}", "",
              f"框架 {summary['version']} · 大脑 {summary['brain']} · 每条命调用大脑的花费上限 ${summary['cap_usd']:.2f} · "
-             f"{flash}汇总于 {summary['at']}", "",
+             f"{born}{flash}汇总于 {summary['at']}", "",
              "同一份底稿基因、同一个大脑；不同的是个体特征和各自的沙盒世界。时间是加速的（模拟时钟），“天”是它过的日子。", "",
              "## 活得怎么样", "",
              _table(["个体", "状态", "活了几天", "死因", "念头", "花的真钱", "余额", "挣到", "每天睡几小时（整觉 + 小睡）",

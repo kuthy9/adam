@@ -103,7 +103,7 @@ def test_config_has_v2_sections():
 
 def test_version_bumped():
     import adam
-    assert adam.__version__ == "0.3.3" and adam.PROMPT_VERSION == "p7"
+    assert adam.__version__ == "0.3.4" and adam.PROMPT_VERSION == "p8"
 
 
 def test_life_cap_counts_only_what_the_brain_cost(tmp_path):

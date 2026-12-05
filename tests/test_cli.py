@@ -176,7 +176,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["version"] == pkg.__version__ == "0.3.3"
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.4"
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():
@@ -253,3 +253,19 @@ def test_the_example_config_and_readme_carry_the_longer_flash_thought():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for must in ("一闪而过的念头最长 400、最短 240 token", "mind.flash_tokens", "mind.min_tokens", "低于 240"):
         assert must in readme, must          # 告诉 Kris 怎么看出 NAS 上的旧配置还压着新的数
+
+
+def test_docs_after_the_third_real_batch():
+    """0.3.4：没感觉的事不动缺口；世界把话说清楚；读网页接着读；沙盒的钱会紧。"""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
+    for must in ("需要响没响", "$0.60", "$8", "接着往下读", "--max-steps 500", "这个窗口眼下没有人", "让它绷紧的是什么"):
+        assert must in readme, must
+    for must in ("没感觉的事不动缺口", "按次数", "to_keeper", "房租", "需要响没响", "--max-steps 500", "prompts.shapes"):
+        assert must in claude, must
+    for must in ("`nap_h_per_day`", "`loud`", "`wound_by`", "`life_review_retry`", "reading.json", "`seed_usd`"):
+        assert must in logs, must
+    for gone in ("什么都不做大约能活两周", "认真做大致收支相抵", "默认 $5；", "默认 $0.30"):
+        assert gone not in readme + example, gone

@@ -566,3 +566,19 @@ def test_the_summary_says_how_long_a_flash_thought_could_be(tmp_path):
     fake_life(cfg, old, "x5-a", [{"act": "do", "depth": "flash"}, {"act": "do"}])        # 更早的日志没记上限
     s = cohort.summarize(cfg, "x5", old)
     assert s["flash_cap"] is None and s["flash_floor"] is None and "一闪而过的念头最长" not in cohort.text(s)
+
+
+def test_the_summary_says_what_money_this_batch_was_born_with(tmp_path):
+    """配置文件里要是还压着旧的种子钱和房租（它盖过默认值），汇总的第一行看得出来。"""
+    _, cfg, folder = batch(tmp_path, "c12", n=2)
+    cohort.run(cfg, "c12", folder, serial=True, max_steps=3)
+    s = cohort.summarize(cfg, "c12", folder)
+    assert [(r["seed_usd"], r["rent_usd_per_day"]) for r in s["individuals"]] == [(8.0, 0.6), (8.0, 0.6)]
+    assert (s["seed_usd"], s["rent_usd_per_day"]) == ([8.0], [0.6]) and "种子钱 $8.00、房租每天 $0.60 · " in cohort.text(s)
+    old = tmp_path / "old"
+    old.mkdir()
+    before = load_config(write_cfg(old))
+    fake_life(before, old / "genomes" / "o", "o-a", [{"act": None}])                        # 没记这两样的旧日志：不写
+    t = cohort.summarize(before, "o", old / "genomes" / "o")
+    assert (t["seed_usd"], t["rent_usd_per_day"], t["individuals"][0]["seed_usd"]) == ([], [], None)
+    assert "种子钱" not in cohort.text(t)
