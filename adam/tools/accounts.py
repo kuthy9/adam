@@ -20,6 +20,8 @@ from ..filelock import locked
 from . import Tool, ToolResult, ToolSpec
 
 ANY = "*"  # 交给下一条来取消息的命：同一时间只有一条命活着，死去的命不会再来取
+SENT = "申请递出去了，要等对方处理。"
+NOBODY = "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"   # 没有人值守的窗口照实说（c3：34 张申请都在空等）
 
 
 class AccountDesk:
@@ -134,4 +136,4 @@ class RequestAccountTool(Tool):
         rid = self.desk.request(ctx.life_id, service, why, how)
         if self.desk.staffed:   # 没有人值守的窗口（一批加速的个体）：记下来就好，汇总里看得到
             ctx.notifier.send("账号申请", f"{ctx.life_id} 申请 {service}（编号 {rid}）\n为什么：{why}\n怎么用：{how}")
-        return ToolResult(True, "申请递出去了，要等对方处理。")
+        return ToolResult(True, SENT if self.desk.staffed else NOBODY)

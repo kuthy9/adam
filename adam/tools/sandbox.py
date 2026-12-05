@@ -16,6 +16,7 @@ from . import Tool, ToolResult, ToolSpec
 SANDBOX_USD_PER_ENERGY = 0.01
 _ENERGY = re.compile(r"(\d+(?:\.\d+)?)\s*能量")
 TAGS = {"academic": "学术", "business": "生意", "creative": "创造", "leisure": "闲暇"}
+SAME_AS_LAST = "（和上次看的时候一样，没有新的活。）"   # 清单和上一次给出的一字不差时，放在清单前面
 
 
 def _usd(text: str) -> str:
@@ -42,18 +43,23 @@ class SandboxTool(Tool):
 
     def __init__(self, world: World):
         self.world = world
+        self._last_list: str | None = None   # 上一次给它看的清单（只记在内存里：重启以后的第一眼不说“一样”）
 
     def run(self, args, ctx):
         op = str(args.get("op") or "")
         slot = self.world.slot(ctx.now)
         if op == "look":
             text = "\n".join(_brief(o) for o in self.world.opportunities(slot)) or "这会儿市场上没有活。"
-            return ToolResult(True, sanitize_external(text)[0], external=True, activity="sandbox:look")
+            text = sanitize_external(text)[0]
+            # 清单没变就照实说（c3：57–83% 的时候和上一次一字不差，看完有 29–61% 接着再看一眼）。清单照样给全：它要编号才能去做
+            same, self._last_list = text == self._last_list, text
+            return ToolResult(True, f"{SAME_AS_LAST}\n{text}" if same else text, external=True, activity="sandbox:look")
         if op != "do":
             return ToolResult(False, "只能 look 或 do。", events=["failure"])
         opp = self.world.find(str(args.get("id") or ""), slot)
         if opp is None:
-            return ToolResult(False, "这件事已经不在了。", events=["failure"], activity="sandbox:none")
+            return ToolResult(False, self.world.why_gone(str(args.get("id") or ""), slot), events=["failure"],
+                              activity="sandbox:none")
         content = str(args.get("content") or "")[:4000]
         verdict = check_action(opp, content)
         if verdict.status == "illegal":

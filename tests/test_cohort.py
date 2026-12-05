@@ -335,7 +335,7 @@ def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, no
     notes.sent.clear()
     ctx = ToolContext("c10-a", 1, one.data_dir, one.desk, one.log, notes)
     r = one.toolbox.get("request_account").run({"service": "mail", "why": "想发邮件", "how": "发通知"}, ctx)
-    assert r.ok and "递出去" in r.observation and notes.sent == []
+    assert r.ok and "这个窗口眼下没有人" in r.observation and notes.sent == []     # 也照实告诉它：没有人在
     assert [x["service"] for x in one.desk.pending()][-1] == "mail" and main_desk.pending() == []
     # 按真实时间活着的那条命的申请，照旧通知
     RequestAccountTool(main_desk).run({"service": "mail", "why": "想发邮件", "how": "发通知"},

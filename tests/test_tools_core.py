@@ -1,7 +1,7 @@
 from conftest import last_monitor
 
 from adam.tools import Tool, Toolbox, ToolResult, ToolSpec
-from adam.tools.accounts import RequestAccountTool
+from adam.tools.accounts import NOBODY, AccountDesk, RequestAccountTool
 from adam.tools.inner import DiaryTool, ProjectTool, open_projects
 
 
@@ -119,3 +119,14 @@ def test_request_grant_deny_revoke(ctx, notes):
 def test_failed_result_counts_as_failure(ctx):
     r = Toolbox([DiaryTool()]).run("diary", {"text": ""}, ctx)
     assert not r.ok and "failure" in r.events
+
+
+def test_an_unstaffed_desk_says_nobody_is_there(ctx, tmp_path, notes):
+    """c3：一批个体的窗口没有人，34 张申请得到的都是“要等对方处理”。"""
+    main = AccountDesk(tmp_path / "desk")
+    side = AccountDesk(tmp_path / "desk" / "cohorts" / "c9", parent=main)
+    args = {"service": "mail", "why": "发信", "how": "一天一封"}
+    r = RequestAccountTool(side).run(args, ctx)
+    assert r.ok and r.observation == NOBODY == "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"
+    assert len(side.pending()) == 1 and notes.sent == []
+    assert RequestAccountTool(main).run(args, ctx).observation == "申请递出去了，要等对方处理。"

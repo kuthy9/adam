@@ -259,6 +259,26 @@ class World:
                                "legal", {"topic": int(m.group(1))})
         return None
 
+    def why_gone(self, opp_id: str, tick: int) -> str:
+        """一个编号现在做不了：是哪一种。只说事实，不改世界。
+        c3 里“这件事已经不在了”出现 683 次：一半是题了结了还去答，三分之一强是交过的活又交一遍，它分不出是哪一种。"""
+        oid = opp_id or ""
+        if oid in self.done_jobs:
+            return "这件活我已经交过了。"
+        m = re.fullmatch(r"research-(\d+)", oid)
+        if m and 1 <= int(m.group(1)) <= self.research_count:
+            now = f"现在的是 [research-{self.research['n']}]。" if self.research is not None else "过一阵才有新的。"
+            return "这道题已经了结了。" + now
+        m = re.fullmatch(r"job-(\d+)-(\d+)", oid)
+        if m and tick - int(m.group(1)) > JOB_TTL:
+            t = int(m.group(1))
+            if any(o.id == oid for o in self._jobs(self._rng("opps", t), t)):
+                return "这件活过了时候，客户已经走了。"
+        m = re.fullmatch(r"hold-(\d+)", oid)
+        if m and tick - int(m.group(1)) > HOLD_TTL and self._rng("hold", int(m.group(1))).random() < HOLD_CHANCE:
+            return "这件活过了时候，客户已经走了。"
+        return "市场上没有这个编号。"
+
     def act(self, opp_id: str, content: str, tick: int, judge) -> Outcome:
         opp = self.find(opp_id, tick)
         if opp is None:
