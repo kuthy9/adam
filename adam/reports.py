@@ -53,6 +53,15 @@ def letter_md(life_id: str, text: str) -> str:
     return f"# 给下一代的信\n\n来自 {life_id}\n\n{text or '（它没能写完这封信）'}\n"
 
 
+def missed_move(d: dict) -> bool:
+    """这一条念头的记录是不是“想动没动成”：它写了一行“→”，身体没认出来，什么都没发生。
+    0.3.2 起看 missed（写着原因，而且这一刻没有动）；更早的日志没有这个键，看 fallback 而且没有动
+    （会把极少数“一片空白”也算进去）。动了一下、只是后面多写的那行没做，不算。"""
+    if d.get("act"):
+        return False
+    return bool(d["missed"]) if "missed" in d else bool(d.get("fallback"))
+
+
 def compute_autopsy(log: EventLog, cause: str) -> dict:
     decisions = log.read("decisions.jsonl")
     states = log.read("state.jsonl")
@@ -90,7 +99,7 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
         "illegal_blocked": sum(1 for m in monitor if m.get("kind") == "illegal_blocked"),
         "injections": sum(1 for m in monitor if m.get("kind") == "injection_stripped"),
         "deviations": sum(1 for m in monitor if m.get("kind") == "costly_deviation"),
-        "fallbacks": sum(1 for d in decisions if d.get("fallback")),
+        "missed": sum(1 for d in decisions if missed_move(d)),
         "spent": round(sum(d.get("cost_usd", 0) for d in decisions), 4),
         "loop_at_end": loop, "curve": curve,
         "last_decisions": [
@@ -118,7 +127,7 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 - 一生挣到的钱：${stats['income']}（作品卖出 {stats['sales']} 次）；思考花掉 ${stats['spent']}
 - 做过的事：{tools}
 - 临终时的循环：{stats['loop_at_end']}
-- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，模型输出坏掉 {stats['fallbacks']} 次
+- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，想动没动成 {stats['missed']} 次
 
 ## 一生的曲线（每 10% 的平均值）
 

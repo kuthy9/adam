@@ -190,7 +190,7 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
         assert sum(s["on"] for s in d["stage"]) <= d["slots"]
     acted = [d for d in rows if d["tool"]]
     assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
-    assert all(d["version"] == "0.3.1" and d["prompt_version"] == "p5" for d in rows)
+    assert all(d["version"] == "0.3.2" and d["prompt_version"] == "p6" for d in rows)
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
@@ -1253,3 +1253,12 @@ def test_a_life_saved_before_this_resumes(tmp_path):
     client = Script(["嗯。"])
     again = Life.resume("M6", cfg, client=client)
     assert again.run(max_steps=1) == "paused" and "没动成" not in thoughts(client)[0].prompt
+
+
+def test_the_autopsy_counts_moves_that_did_not_happen(tmp_path):
+    client = Script(["→ sandbox look", '看。\n→ sandbox {"op":"look"}\n→ diary：记一笔。', "→ sandbox：op=look", "   ", "嗯。"])
+    life = born(tmp_path, client, "M8")
+    life.run(max_steps=5)
+    life.end("试验结束")
+    autopsy = (tmp_path / "logs" / "lives" / "M8" / "尸检.md").read_text(encoding="utf-8")
+    assert "想动没动成 2 次" in autopsy and "模型输出坏掉" not in autopsy       # 多写的那一行、一片空白都不算

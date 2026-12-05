@@ -431,3 +431,40 @@ def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
     text = cohort.text(s)
     for must in ("$1.23", "$0.75", "9.0", "饿死", "25%", "50%", "写日记", "0.3.0", "递过账号申请 3 次（stripe ×2、mail ×1）"):
         assert must in text, must
+
+
+def fake_life(cfg, folder, life_id, rows):
+    """手写一条命留下的最少的东西：一份基因、一份存档、一份念头的日志。"""
+    from dataclasses import asdict
+    g = Genome(id=life_id)
+    cohort.write([g], folder)
+    data, logs = lives(cfg, life_id), Path(cfg.paths.logs_dir) / "lives" / life_id
+    data.mkdir(parents=True), logs.mkdir(parents=True)
+    (data / "life.json").write_text(json.dumps({"life_id": life_id, "genome": asdict(g), "status": "dead", "tick": len(rows),
+                                                "born_ts": 0.0, "sim_time": 86400.0, "sandbox": {"seed": 1}}),
+                                    encoding="utf-8")
+    (logs / "decisions.jsonl").write_text("\n".join(json.dumps({"kind": "thought", "depth": "normal", **r}) for r in rows),
+                                          encoding="utf-8")
+
+
+def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
+    """第一批真脑个体的教训：想动没动成有多少，汇总里要一眼看得到。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "x2"
+    moved, lost, thinking = {"act": "do", "fallback": False}, {"act": None, "fallback": True}, {"act": None, "fallback": False}
+    # 0.3.1 留下的日志没有 missed 这个键：想动（fallback）而没有动（act 为空）就是没动成
+    fake_life(cfg, folder, "x2-a", [moved, lost, lost, lost, moved, lost, thinking, lost])
+    # 0.3.2 起的日志：missed 里写着原因。一片空白不算想动；动了一下、只是后面多写的那行没做，也不算没动成
+    fake_life(cfg, folder, "x2-b", [{"act": "do", "fallback": False, "missed": "身体一刻只动一下"},
+                                    {"act": None, "fallback": True, "missed": "那一行我没写成身体认得的样子"},
+                                    {"act": None, "fallback": True, "missed": ""},
+                                    {"act": None, "fallback": False, "missed": ""}])
+    s = cohort.summarize(cfg, "x2", folder)
+    a, b = s["individuals"]
+    assert (a["missed"], a["missed_run"]) == (0.625, 3) and (b["missed"], b["missed_run"]) == (0.25, 1)
+    text = cohort.text(s)
+    line = next(x for x in text.splitlines() if x.startswith("| x2-a") and "%" in x)
+    assert "想动没动成" in text and "最长连着几次" in text and "| 62% | 3 |" in line
+    assert "x2-a 62%" in cohort.brief(s) or "想动没动成 62%" in cohort.brief(s)      # 命令行和通知里也看得到
+    unborn = cohort._row(cfg, tmp_path / "genomes" / "x2" / "没有这个.yaml")
+    assert (unborn["missed"], unborn["missed_run"]) == (0.0, 0)
