@@ -42,6 +42,19 @@ MOOD_VARY = 0.15      # 心情的底色（joy、anxiety）上下最多浮动多�
 DEFAULT_CAP = 5.0     # 每条命调用大脑最多花多少真钱（美元）
 PINNED_AT = 0.95      # 求新的缺口到这里算“顶着”
 PANIC_AT = 0.6        # 生存的缺口到这里是发慌的线
+# 体检的线。前三批真脑个体的毛病都是同一种形状：某件事重复得离谱，或者某个量卡在边上
+# （c3：看市场 2,041 次、清单一字不差、同一句失败 683 次、胜任的缺口贴在 0、求新的顶在 1）。
+# 这种形状不用事先知道毛病是什么就查得出来。“要看”不一定是毛病，是该停下来看一眼的地方。
+CHECK_MIN = 300                    # 念头不到这么多，卡没卡住还看不出
+MOVES_MAX, RUN_MAX = 0.2, 5        # 写法不认加话被掐断；连着没能动
+FLAT_AT, FLAT_MAX = 0.02, 0.8      # 缺口在 0.02 以下算“贴在 0 上”；八成以上的时刻贴着就要看
+PIN_MAX = 0.2                      # 顶在 PINNED_AT 以上的时刻超过两成就要看
+STALE_MAX = 0.15                   # 同一个动作、一字不差的结果，占全部动作的多少
+FAIL_MAX, FAIL_MIN_N = 0.05, 20    # 同一句失败的话：占全部动作的多少，而且至少多少次
+ONE_KIND_MAX = 0.4                 # 一类事占全部动作的多少
+CALM_WOUND_MAX = 0.5               # 让它绷紧的量里，“踏实”占多少
+GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   # 记账会出毛病的那三个（生存和休息跟着身体走）
+STARVED = ("饿死", "被自己的历史压垮")   # 钱用完的死因
 PAUSE_WAIT_S = 60.0   # 大脑暂时出不来：等这么久（真实的秒）再试
 MAX_PAUSES = 30       # 连着这么多次都出不来，就先停下；下次 cohort run 接着活
 
@@ -251,6 +264,8 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "seed_usd": None, "rent_usd_per_day": None,
            "sleep_h_per_day": 0.0, "nap_h_per_day": 0.0,
            "loud": {}, "novelty_pinned": None, "survival_over": None, "relieved": 0, "felt_acts": 0, "wound_by": {},
+           "flat": {}, "pinned": {}, "acts": 0, "stale_share": 0.0, "stale_most": None, "fail_most": None,
+           "kw_blocked": 0, "review_ok": None, "checks": [],
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -302,6 +317,33 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             share = lambda k, line: round(sum(1 for x in gaps if float(x.get(k) or 0.0) >= line) / len(gaps), 3)   # noqa: E731
             row["loud"] = {k: share(k, IMPULSE_AT) for k in NEEDS}
             row["novelty_pinned"], row["survival_over"] = share("novelty", PINNED_AT), share("survival", PANIC_AT)
+            row["pinned"] = {k: share(k, PINNED_AT) for k in GAP_CN}
+            row["flat"] = {k: round(sum(1 for x in gaps if float(x.get(k) or 0.0) <= FLAT_AT) / len(gaps), 3)
+                           for k in GAP_CN}
+        # 卡住的迹象：同一个动作（同样的能力、同样的参数）又得到一字不差的结果；同一句失败的话反复出现
+        last, stale, fails = {}, Counter(), Counter()
+        for d in decisions:
+            res = d.get("result")
+            if d.get("act") != "do" or not isinstance(res, dict):
+                continue
+            row["acts"] += 1
+            obs = str(res.get("observation") or "")
+            if not res.get("ok"):
+                fails[obs[:40]] += 1
+                continue
+            a = d.get("args")
+            key = (str(d.get("tool")), a if isinstance(a, str) else json.dumps(a, ensure_ascii=False, sort_keys=True))
+            if obs and last.get(key) == obs:
+                stale[str(d.get("intent") or d.get("tool"))] += 1
+            last[key] = obs
+        if row["acts"]:
+            row["stale_share"] = round(sum(stale.values()) / row["acts"], 3)
+            if stale:
+                what, k = stale.most_common(1)[0]
+                row["stale_most"] = {"what": what, "n": k}
+            if fails:
+                said, k = fails.most_common(1)[0]
+                row["fail_most"] = {"said": said, "n": k, "share": round(k / row["acts"], 3)}
         # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分
         wound = Counter()
         for d in decisions:
@@ -340,7 +382,81 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         side = "like" if e >= LIKE else ("dislike" if e <= DISLIKE else "")
         if side and kind_name(kind) not in row["tastes"][side]:
             row["tastes"][side].append(kind_name(kind))
+    # 申请被关键词拦下几次（0.3.4 起申请不按关键词拦，应该是 0）；结束了的，走马灯有没有正文
+    row["kw_blocked"] = sum(1 for m in log.read("monitor.jsonl") if m.get("kind") == "illegal_blocked"
+                            and m.get("tool") == "request_account" and "硬规则" in str(m.get("reason") or ""))
+    if row["status"] == "dead":
+        try:
+            page = (Path(cfg.paths.logs_dir) / "lives" / life_id / "走马灯.md").read_text(encoding="utf-8")
+        except OSError:
+            page = ""
+        row["review_ok"] = bool(page) and "（它没能完成回顾）" not in page
+    row["checks"] = _checks(row)
     return row
+
+
+def _checks(r: dict) -> list[dict]:
+    """一个个体的体检。每条：{"what": 这条线, "ok": True 正常 / False 要看 / None 还看不出, "seen": 看到的}。"""
+    n = r["thoughts"]
+    enough = n >= CHECK_MIN
+    out: list[dict] = []
+
+    def add(what: str, ok, seen: str) -> None:
+        out.append({"what": what, "ok": ok, "seen": seen})
+    moved = r["unread"] + r["cut_short"]
+    add("写法不认加话被掐断在两成以内", moved <= MOVES_MAX if n else None, _pct(moved))
+    add(f"连着没能动不超过 {RUN_MAX} 次", r["missed_run"] <= RUN_MAX if n else None, f"{r['missed_run']} 次")
+    for k, name in GAP_CN.items():
+        flat, pin = r["flat"].get(k), r["pinned"].get(k)
+        known = enough and flat is not None and pin is not None
+        said = [] if flat is None else [f"贴在 0 上的时刻 {_pct(flat)}", f"顶在 {PINNED_AT} 以上的时刻 {_pct(pin or 0.0)}"]
+        if known and (flat > FLAT_MAX) != (pin > PIN_MAX):   # 只有一头出了毛病：只说那一头
+            said = said[:1] if flat > FLAT_MAX else said[1:]
+        add(f"{name}的缺口没有贴在 0 上，也没有顶着", (flat <= FLAT_MAX and pin <= PIN_MAX) if known else None,
+            "，".join(said) or "—")
+    most = r["stale_most"]
+    add("同一个动作、一字不差的结果不到一成半", r["stale_share"] <= STALE_MAX if enough else None,
+        _pct(r["stale_share"]) + (f"（{most['what']} {most['n']} 次）" if most else ""))
+    fail = r["fail_most"]
+    add("没有同一句失败的话反复出现",
+        not (fail and fail["share"] >= FAIL_MAX and fail["n"] >= FAIL_MIN_N) if enough else None,
+        f"“{fail['said']}”{fail['n']} 次（{_pct(fail['share'])}）" if fail else "—")
+    top = r["most_done"][0] if r["most_done"] else None
+    add("没有哪一类事占了四成以上的动作", top["share"] <= ONE_KIND_MAX if (enough and top) else None,
+        f"{top['what']} {_pct(top['share'])}" if top else "—")
+    calm = r["wound_by"].get("踏实", 0.0)
+    add("让它绷紧的不主要是“踏实”", calm <= CALM_WOUND_MAX if (enough and r["wound_by"]) else None,
+        f"踏实占 {_pct(calm)}" if r["wound_by"] else "—")
+    add("申请没有被关键词拦下", r["kw_blocked"] == 0, f"{r['kw_blocked']} 次")
+    add("走马灯有正文", r["review_ok"], {True: "有", False: "没有", None: "—"}[r["review_ok"]])
+    return out
+
+
+def _batch_checks(rows: list[dict]) -> list[dict]:
+    """整批的线（设计里事先定的）：要每条命都走完才看得出。"""
+    done = bool(rows) and all(r["status"] == "dead" for r in rows)
+    tight = sum(1 for r in rows if (r["survival_over"] or 0.0) > 0)
+    kept = sum(1 for r in rows if r["status"] == "dead" and r["cause"] not in STARVED)
+    panics, relieved = sum(r["panics"] for r in rows), sum(r["relieved"] for r in rows)
+    return [{"what": "至少两条命钱紧到过发慌的线", "ok": tight >= 2 if done else None, "seen": f"{tight} 条"},
+            {"what": "至少一条命没把钱用完", "ok": kept >= 1 if done else None, "seen": f"{kept} 条"},
+            {"what": "“发慌”和“松了口气”都出现过", "ok": (panics > 0 and relieved > 0) if done else None,
+             "seen": f"发慌 {panics} 次，松了口气 {relieved} 次"}]
+
+
+def _checkup(summary: dict) -> tuple[list[tuple[str, str, str]], int, int]:
+    """（要看的每一条：谁、哪条线、看到的；正常的条数；还看不出的条数）。"""
+    bad, good, unknown = [], 0, 0
+    groups = [(r["id"], r.get("checks") or []) for r in summary["individuals"]] + [("整批", summary.get("checks") or [])]
+    for who, checks in groups:
+        for c in checks:
+            if c["ok"] is False:
+                bad.append((who, c["what"], c["seen"]))
+            elif c["ok"] is None:
+                unknown += 1
+            else:
+                good += 1
+    return bad, good, unknown
 
 
 def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = None,
@@ -359,6 +475,7 @@ def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = 
     floors = [r["flash_floor"] for r in rows if r["flash_floor"]]
     return {"name": name, "version": "、".join(versions), "cap_usd": cap, "brain": "、".join(brains),
             "flash_cap": max(caps) if caps else None, "flash_floor": min(floors) if floors else None,
+            "checks": _batch_checks(rows),
             "seed_usd": sorted({r["seed_usd"] for r in rows if r["seed_usd"] is not None}),
             "rent_usd_per_day": sorted({r["rent_usd_per_day"] for r in rows if r["rent_usd_per_day"] is not None}),
             "at": datetime.now().isoformat(timespec="seconds"), "individuals": rows}
@@ -380,6 +497,13 @@ def brief(summary: dict) -> str:
             err += f"（停下了，{r['stopped'][:200]}。修好以后再跑一次 cohort run，它接着活）"
         lines.append(f"  {r['id']}：{_status(r)}{tail}；活了 {r['days']} 天，{r['thoughts']} 个念头，"
                      f"写法不认 {_pct(r['unread'])}，话被掐断 {_pct(r['cut_short'])}，花的真钱 ${r['spent_brain']:.2f}{err}")
+    bad, good, unknown = _checkup(summary)
+    if bad:   # 放在最后一行：通知里一眼看得到。细节在汇总最上面
+        per = Counter(who for who, _, _ in bad)
+        lines.append(f"体检：{len(bad)} 处要看（" + "、".join(f"{who} {k} 处" for who, k in per.items())
+                     + "）。先别放开跑，看汇总最上面的“体检”。")
+    elif good or unknown:
+        lines.append(f"体检：都正常（{good} 条" + (f"，还看不出的 {unknown} 条" if unknown else "") + "）")
     return "\n".join(lines)
 
 
@@ -403,6 +527,12 @@ def text(summary: dict) -> str:
         return f"{full} + {nap}" if full or nap else "—"
     flash = (f"一闪而过的念头最长 {summary['flash_cap']}、最短 {summary.get('flash_floor') or summary['flash_cap']} token · "
              if summary.get("flash_cap") else "")   # 这一批实际用到的：看得出配置文件里是不是还压着旧的数
+    bad, good, unknown = _checkup(summary)
+    by_line: dict[str, list[str]] = {}
+    for who, what, seen in bad:   # 同一条线出毛病的个体写在一行里
+        by_line.setdefault(what, []).append(f"{who} {seen}")
+    checkup = [f"- 要看 · {what}——{'；'.join(who)}" for what, who in by_line.items()] + [f"- 正常的 {good} 条"] + (
+        [f"- 还看不出的 {unknown} 条（念头太少，或者要等这条命走完）"] if unknown else [])
     usd = lambda xs: " / ".join(f"${x:.2f}" for x in xs)   # noqa: E731
     seeds, rents = summary.get("seed_usd") or [], summary.get("rent_usd_per_day") or []
     born = (f"种子钱 {usd(seeds)}、房租每天 {usd(rents)} · " if seeds and rents else "")   # 这一批出生时实际带的：同上
@@ -410,6 +540,11 @@ def text(summary: dict) -> str:
              f"框架 {summary['version']} · 大脑 {summary['brain']} · 每条命调用大脑的花费上限 ${summary['cap_usd']:.2f} · "
              f"{born}{flash}汇总于 {summary['at']}", "",
              "同一份底稿基因、同一个大脑；不同的是个体特征和各自的沙盒世界。时间是加速的（模拟时钟），“天”是它过的日子。", "",
+             "## 体检", "",
+             "先看这里。每一条是事先定好的一条线，或者“有什么东西卡住了”的迹象：某件事重复得离谱，或者某个量卡在边上。"
+             "“要看”不一定是毛病，但别的数先别信：停下来，把日志推上去告诉 Claude。"
+             f"念头不到 {CHECK_MIN} 个的个体，大多数线还看不出。", "",
+             *checkup, "",
              "## 活得怎么样", "",
              _table(["个体", "状态", "活了几天", "死因", "念头", "花的真钱", "余额", "挣到", "每天睡几小时（整觉 + 小睡）",
                      "发慌", "松了口气", "最紧张时", "健康"],

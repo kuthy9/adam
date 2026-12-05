@@ -261,11 +261,15 @@ def test_docs_after_the_third_real_batch():
     logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
-    for must in ("需要响没响", "$0.60", "$8", "接着往下读", "--max-steps 500", "这个窗口眼下没有人", "让它绷紧的是什么"):
+    for must in ("需要响没响", "$0.60", "$8", "接着往下读", "--max-steps 1000", "这个窗口眼下没有人", "让它绷紧的是什么",
+                 "体检", "不要用 `--cap 1`"):
         assert must in readme, must
-    for must in ("没感觉的事不动缺口", "按次数", "to_keeper", "房租", "需要响没响", "--max-steps 500", "prompts.shapes"):
+    for must in ("没感觉的事不动缺口", "按次数", "to_keeper", "房租", "需要响没响", "--max-steps 1000", "prompts.shapes",
+                 "体检", "cohort._checks"):
         assert must in claude, must
-    for must in ("`nap_h_per_day`", "`loud`", "`wound_by`", "`life_review_retry`", "reading.json", "`seed_usd`"):
+    for must in ("`nap_h_per_day`", "`loud`", "`wound_by`", "`life_review_retry`", "reading.json", "`seed_usd`", "`checks`",
+                 "`stale_share`", "`fail_most`", "`flat`", "`pinned`"):
         assert must in logs, must
+    assert "--max-steps 500" not in readme + claude
     for gone in ("什么都不做大约能活两周", "认真做大致收支相抵", "默认 $5；", "默认 $0.30"):
         assert gone not in readme + example, gone
