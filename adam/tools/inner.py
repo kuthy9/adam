@@ -51,13 +51,13 @@ class ProjectTool(Tool):
         p = projects.get(name)
         if op == "start":
             if p and p["status"] == "open":
-                return ToolResult(False, f"「{name}」已经在做了。")
+                return ToolResult(False, f"「{name}」已经在做了。", void=True)
             projects[name] = {"name": name, "goal": note, "notes": [], "status": "open",
                               "started_tick": ctx.tick, "updated_tick": ctx.tick}
             msg = f"我开始了一个项目：「{name}」。"
         elif op in ("note", "done", "abandon"):
             if not p or p["status"] != "open":
-                return ToolResult(False, f"没有正在做的「{name}」。")
+                return ToolResult(False, f"没有正在做的「{name}」。", void=True)
             if note:
                 p["notes"] = (p["notes"] + [f"第{ctx.tick}步：{note}"])[-30:]
             p["updated_tick"] = ctx.tick

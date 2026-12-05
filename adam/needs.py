@@ -78,13 +78,14 @@ def passive(needs: dict, g: Genome, hours: float, runway_days: float | None, sle
 
 
 def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: float, same: float,
-               self_initiated: bool, blocked: bool, felt: bool, fresh: bool, free: bool = False) -> None:
+               self_initiated: bool, blocked: bool, felt: bool, fresh: bool, free: bool = False, sure: bool = False) -> None:
     """做了一件事之后，缺口怎么变。没感觉的事不动缺口。
 
     expected：做之前框架对这类事的预感（0…1）；novelty：这件事和记忆有多不像；
     same：最近做的事里，同一类占多少（0…1）；self_initiated：是不是它自己起意的事；blocked：是不是被拦下或收回；
-    felt：这次成败有没有感觉（评价够强，而且那感觉不是“新鲜”或“痛快”）；fresh：是不是感到了“新鲜”；
-    free：是不是感到了“痛快”（憋着的时候按自己的意思做成了一件事，0.3.5）。
+    felt：这次成败有没有感觉（评价够强，而且那感觉不是“新鲜”“痛快”“底气”）；fresh：是不是感到了“新鲜”；
+    free：是不是感到了“痛快”（憋着的时候按自己的意思做成了一件事）；sure：是不是有了“底气”
+    （想做成一件像样的事的时候做成了一件有人认的）。后两样 0.3.5 起。
 
     缺口随时间慢慢涨（见 passive）。这里的每一笔都是按次数记的，所以只记有感觉的：它一天动一两百下，
     看一眼、记一笔都算数的话，缺口就只跟着次数走了——c3 的四条命里，胜任和自主一生没响过，求新一直顶着。
@@ -108,6 +109,8 @@ def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: fl
         a += 0.25 * weight(g, "independence")
     if free:    # 憋着的时候按自己的意思做成了一件事（“痛快”）：只解自主，不算做成了什么
         a -= 0.3
+    if sure:    # 想做成一件像样的事的时候做成了一件有人认的（“底气”）：只解胜任
+        c -= 0.3
     if fresh:
         n -= 0.5 * clamp(novelty) * (1.0 - clamp(same))
     needs["competence"], needs["autonomy"], needs["novelty"] = clamp(c), clamp(a), clamp(n)

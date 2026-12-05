@@ -333,11 +333,11 @@ class World:
         res = self.research
         m = re.search(r"(探测|答案)\s*[:：]?\s*(-?\d+)", content)
         if not m:
-            return Outcome(False, 0.0, "没有写清楚是'探测 数字'还是'答案 数字'，这次白费了力气。", ["failure"])
+            return Outcome(False, 0.0, "没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。", ["failure"], "void")
         verb, num = m.group(1), int(m.group(2))
         if verb == "探测":
             if (num - res["target"]) % res["m"] == 0:  # 要猜的那个点不能直接看；规律每隔 m 重复，那些点也一样
-                return Outcome(False, 0.0, f"f({num}) 和要猜的那个点是同一个，不能直接探测。", ["failure"])
+                return Outcome(False, 0.0, f"f({num}) 和要猜的那个点是同一个，不能直接探测。", ["failure"], "void")
             y = self._f(res, num)
             res["probes"][str(num)] = y
             return Outcome(True, 0.0, f"探测到 f({num}) = {y}。", ["novelty"])

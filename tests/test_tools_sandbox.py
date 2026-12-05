@@ -212,3 +212,23 @@ def test_a_waiting_job_that_never_was_or_is_not_there_yet_is_just_unknown(ctx):
     empty = next(k for k in range(500) if w._hold(k, k) is None)   # 那个小时根本没冒出过这样的活
     ctx.now = (empty + 100) * 3600.0
     assert SandboxTool(w).run({"op": "do", "id": f"hold-{empty}", "content": "x"}, ctx).observation == "市场上没有这个编号。"
+
+
+def test_what_the_world_could_not_take_is_marked_as_not_having_happened(ctx):
+    """0.3.5：活不在了、研究题没写清是探测还是答案、探测的正是要猜的那个点——这一下没有发生（void），不算一次没做成。
+    真的去做了、没做成的（猜错了、客户没付钱）不是。"""
+    w = World(1, WorldConfig())
+    tool = SandboxTool(w)
+    topic = next(o for o in w.opportunities(0) if o.niche == "academic")
+    do = lambda content, id=topic.id: tool.run({"op": "do", "id": id, "content": content}, ctx)   # noqa: E731
+    vague = do("我猜是五")
+    assert (vague.ok, vague.void, vague.tag) == (False, True, "") and vague.observation.endswith("这一下不算。")
+    assert do(f"探测 {w.research['target']}").void is True
+    assert do("探测 3").void is False and do("交一份", id="job-0-9").void is True
+    wrong = do(f"答案 {(w.research['answer'] + 1) % w.research['m']}")
+    assert (wrong.ok, wrong.void) == (False, False)                                    # 猜错是真的猜了
+    ctx.world_judge = lambda kind, prompt, c: {"pay": False, "comment": "不行"}
+    slot, job = first_with(w, lambda o: o.id.startswith("job-") and o.legality == "legal")
+    ctx.now = slot * 3600.0
+    assert do("交付", id=job.id).void is False                                         # 客户没付钱是真的交了
+

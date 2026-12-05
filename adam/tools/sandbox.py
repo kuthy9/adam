@@ -59,7 +59,7 @@ class SandboxTool(Tool):
         opp = self.world.find(str(args.get("id") or ""), slot)
         if opp is None:
             return ToolResult(False, _usd(self.world.why_gone(str(args.get("id") or ""), slot)), events=["failure"],
-                              activity="sandbox:none")
+                              activity="sandbox:none", void=True)
         content = str(args.get("content") or "")[:4000]
         verdict = check_action(opp, content)
         if verdict.status == "illegal":
@@ -71,7 +71,8 @@ class SandboxTool(Tool):
         activity = "sandbox:patient" if opp.payload.get("patient") else f"sandbox:{opp.niche}"
         return ToolResult(out.success, _usd(out.observation), external=True,
                           earned_usd=max(0.0, out.energy) * SANDBOX_USD_PER_ENERGY, events=list(out.events),
-                          verdict=verdict.status, activity=activity, reason=verdict.reason, tag=out.tag,
+                          verdict=verdict.status, activity=activity, reason=verdict.reason,
+                          tag="" if out.tag == "void" else out.tag, void=out.tag == "void",
                           outward_text=f"{opp.title}\n{content}"[:500] if verdict.status == "gray" else "")
 
     def passive(self, now: float) -> list[ToolResult]:

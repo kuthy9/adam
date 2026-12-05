@@ -178,3 +178,12 @@ def test_feeling_free_eases_autonomy_and_leaves_competence():
     N.on_outcome(d, g, **kw)                                 # 没有“痛快”：没感觉的事照旧不动
     assert d["autonomy"] == 0.6
 
+
+def test_footing_eases_competence_and_leaves_autonomy():
+    """0.3.5：“底气”只解胜任。"""
+    g = Genome(id="g")
+    d = {**fresh(), "autonomy": 0.6, "competence": 0.7, "novelty": 0.4}
+    kw = dict(ok=True, expected=0.9, novelty=0.9, same=0.0, self_initiated=False, blocked=False, felt=False, fresh=False)
+    N.on_outcome(d, g, **kw, sure=True)
+    assert d["competence"] == pytest.approx(0.4) and d["autonomy"] == 0.6 and d["novelty"] == 0.4
+

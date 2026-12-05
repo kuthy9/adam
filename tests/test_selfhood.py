@@ -118,7 +118,8 @@ def test_failing_the_same_kind_again_takes_the_larger_heat():
 
 
 def test_a_project_touched_many_times_does_not_keep_heating_up():
-    """c4：项目每动一次热度加 0.1，一小时只退 4–6%，它一小时动几十下——55–86% 的时刻顶在 0.95 以上。"""
+    """c4：项目每动一次热度加 0.1，一小时只退 4–6%，它一小时动几十下——55–86% 的时刻顶在 0.95 以上。
+    动一下回到 0.6：比上台的线（0.5）高一点，刚动过的项目在心上留几个钟头，再退下去。"""
     s = Self()
     proj = [{"name": "小店", "goal": "卖手写卡片", "status": "open", "updated_tick": 1, "notes": []}]
     s.sync_projects(proj, 1)
@@ -126,13 +127,15 @@ def test_a_project_touched_many_times_does_not_keep_heating_up():
         proj[0]["updated_tick"] = tick
         s.sync_projects(proj, tick)
     c = s.concerns[0]
-    assert c.heat == 0.5
+    assert c.heat == 0.6
+    s.cool(1.0, G)
+    assert 0.5 < c.heat < 0.6                       # 一个钟头以后还在心上
     for _ in range(50):
         s.cool(6.0, G)
     assert c.heat == 0.3                            # 很久没动：淡到底
     proj[0]["updated_tick"] = 30
     s.sync_projects(proj, 30)
-    assert c.heat == 0.5                            # 动一下，回到 0.5
+    assert c.heat == 0.6                            # 动一下，回到 0.6
     c.heat = 0.8                                    # 别的缘故更热的时候，动一下不会把它降下来
     proj[0]["updated_tick"] = 31
     s.sync_projects(proj, 31)

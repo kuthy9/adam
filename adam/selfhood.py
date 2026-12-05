@@ -218,7 +218,8 @@ class Self:
                 self._next += 1
                 self.concerns.append(c)
             elif int(p.get("updated_tick") or 0) >= self._synced:
-                c.heat = max(c.heat, 0.5)   # 刚动过它：回到心上。动一下是 0.5，动几十下也是 0.5
+                # 刚动过它：回到心上。动一下是 0.6，动几十下也是 0.6——比上台的线（0.5）高一点，留几个钟头再退下去
+                c.heat = max(c.heat, 0.6)
         self._synced = int(tick)
         return closed
 
