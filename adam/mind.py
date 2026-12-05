@@ -19,10 +19,11 @@ from .state import clamp
 from .wallet import LifeCapReached, MonthlyCapReached, Wallet
 
 _ARROW = r"^\s*(?:[-*•]\s*)?\**\s*(?:→|->|➜|=>|⇒)\s*"
-_IMPULSE = re.compile(_ARROW + r"(做|想起|放下|歇|睡)\s*[:：]?\s*(.*?)\**\s*$")   # 冒号写漏了也认
-_ARROW_LINE = re.compile(_ARROW)
-_TOOL = re.compile(r"^([A-Za-z_]\w*)\s*(.*)$", re.S)
+_ARROW_LINE = re.compile(_ARROW + r"(.*?)\**\s*$", re.S)     # 单独一行、以“→”开头：这一行是想动
+_VERB = re.compile(r"^(做|想起|放下|歇|睡)\s*[:：]?\s*(.*)$", re.S)   # 冒号写漏了也认
+_TOOL = re.compile(r"^([A-Za-z_]\w*)\s*([:：]?)\s*(.*)$", re.S)     # 能力名，后面可以跟一个冒号
 _WAIT = re.compile(r"(\d+(?:\.\d+)?)\s*(分钟|分|小时|个小时|h|min)?")
+LINE_MAX = 160   # “我写的是：……”里最多带回多少字
 
 
 @dataclass
@@ -34,66 +35,90 @@ class Thought:
     cue: str = ""
     minutes: float = 0.0
     raw: str = ""
-    fallback: bool = False       # 格式不对，或者想用一个它没有的能力：这一刻只是想了想
-    extra: bool = False          # 写了不止一行冲动：只认第一行
+    fallback: bool = False       # 想动但没动成（写法身体认不出、没有这样能力、没写完就断了），或者一片空白：这一刻只是想了想
+    extra: bool = False          # 写了不止一行“→”：只看第一行
+    missed: str = ""             # 没动成（或者后面那行没做）的原因，一句第一人称的话；下一刻让它知道
+    line: str = ""               # 它写的那一行
 
 
 def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
-    """truncated：这段话是写到长度上限被截断的。这时最后一行可能没写完——如果那正好是“→”那一行，
-    不能照着半句话去做（半个网址、少了一位的分钟数）：按念头处理，记一笔。"""
+    """把大脑接着想出来的这段话，分成念头和（最多一个）冲动。
+
+    只看第一行以“→”开头的：认得出就是这一刻的冲动，认不出这一刻就没动成——不去后面找一行认得出的来做，
+    免得前一件悄悄没做、后一件做了。认不出、没动成的，都在 missed 里说明原因，line 里留着它写的那一行，
+    下一刻要让它知道。念头的文字里不带任何“→”行。
+
+    认得的写法：→ 做：能力 参数 / → 能力 参数（省了“做：”）/ → 想起：线索 / → 放下：哪件事 / → 歇：等 N 分钟 /
+    → 歇：N 分钟 / → 歇：睡。不猜：参数只认 JSON；只有一个参数的能力可以直接写内容（省了“做：”时要有冒号）。
+    truncated：这段话是写到长度上限被截断的。最后一行可能没写完——如果那正好是“→”那一行，不照着半句话去做。"""
     raw = (raw or "").strip()
     if not raw:
         return Thought(raw=raw, fallback=True)
     lines = raw.splitlines()
-    hits = [(i, m) for i, m in ((i, _IMPULSE.match(line)) for i, line in enumerate(lines)) if m]
-    if not hits:   # 有一行像是想动，却认不出想做什么：按念头处理，记一笔
-        return Thought(text=raw[:4000], raw=raw, fallback=any(_ARROW_LINE.match(line) for line in lines))
-    first, m = hits[0]
-    if truncated and first == len(lines) - 1:
-        return Thought(text="\n".join(lines[:first]).strip()[:4000] or raw[:4000], raw=raw, fallback=True)
-    skip = {i for i, _ in hits}
+    arrows = [(i, m.group(1).strip()) for i, m in ((i, _ARROW_LINE.match(line)) for i, line in enumerate(lines)) if m]
+    if not arrows:   # 只是想想
+        return Thought(text=raw[:4000], raw=raw)
+    first, body = arrows[0]
+    skip = {i for i, _ in arrows}
     before = [line for i, line in enumerate(lines) if i < first]
     after = [line for i, line in enumerate(lines) if i > first and i not in skip]
-    verb, rest = m.group(1), m.group(2).strip()
-    t = Thought(raw=raw, extra=len(hits) > 1)
+    t = Thought(raw=raw, extra=len(arrows) > 1)
+    names = {s.name for s in specs}
     wrapped = False
-    if verb == "做":
-        tm = _TOOL.match(rest)
-        spec = next((s for s in specs if tm and s.name == tm.group(1)), None)
-        if spec is None:
-            t.fallback = True
-        else:
-            arg_text = tm.group(2).strip()
-            args = None
-            if "{" in arg_text:
-                args = parse_json(arg_text)
-                if args is None and after:   # JSON 写到了下一行
-                    args = parse_json("\n".join([arg_text] + after))
-                    wrapped = args is not None
-            elif not arg_text:
-                args = {}
-            elif len(spec.args) == 1:        # 只有一个参数的能力，可以直接写内容
-                args = {next(iter(spec.args)): arg_text}
-            if isinstance(args, dict):
-                t.act, t.tool, t.args = "do", spec.name, args
+    why = ""
+    if truncated and first == len(lines) - 1:
+        why = prompts.MISSED_CUT
+    else:
+        m = _VERB.match(body)
+        verb, rest, bare = (m.group(1), m.group(2).strip(), False) if m else ("", body, True)
+        if bare:   # 省了“做：”，箭头后面直接是我有的能力
+            head = _TOOL.match(body)
+            verb = "做" if head and head.group(1) in names else ""
+        if verb == "做":
+            tm = _TOOL.match(rest)
+            spec = next((s for s in specs if tm and s.name == tm.group(1)), None)
+            if tm is None:
+                why = prompts.MISSED_UNREADABLE
+            elif spec is None:
+                why = prompts.MISSED_NO_SUCH.format(name=tm.group(1)[:40])
             else:
-                t.fallback = True
-    elif verb in ("想起", "放下"):
-        if rest:
-            t.act, t.cue = ("recall" if verb == "想起" else "drop"), rest[:200]
-        else:
-            t.fallback = True
-    else:  # 歇 / 睡
-        if verb == "睡" or rest.startswith("睡"):
-            t.act = "sleep"
-        else:
-            w = _WAIT.search(rest) if rest.startswith("等") else None
-            if w:
-                unit = w.group(2) or "分钟"
-                t.act, t.minutes = "wait", float(w.group(1)) * (60.0 if unit in ("小时", "个小时", "h") else 1.0)
+                colon, arg_text = bool(tm.group(2)), tm.group(3).strip()
+                args = None
+                if "{" in arg_text:
+                    args = parse_json(arg_text)
+                    if args is None and after:   # JSON 写到了下一行
+                        args = parse_json("\n".join([arg_text] + after))
+                        wrapped = args is not None
+                elif not arg_text:
+                    args = {}
+                elif len(spec.args) == 1 and (colon or not bare):   # 只有一个参数的能力，可以直接写内容
+                    args = {next(iter(spec.args)): arg_text}
+                if isinstance(args, dict):
+                    t.act, t.tool, t.args = "do", spec.name, args
+                else:
+                    why = prompts.MISSED_UNREADABLE
+        elif verb in ("想起", "放下"):
+            if rest:
+                t.act, t.cue = ("recall" if verb == "想起" else "drop"), rest[:200]
             else:
-                t.fallback = True
+                why = prompts.MISSED_NO_CUE if verb == "想起" else prompts.MISSED_NO_CONCERN
+        elif verb in ("歇", "睡"):
+            if verb == "睡" or rest.startswith("睡"):
+                t.act = "sleep"
+            else:
+                w = _WAIT.search(rest)
+                if w and (w.group(2) or rest.startswith("等")):   # 写了单位，或者写了“等 N”（没写单位按分钟）
+                    unit = w.group(2) or "分钟"
+                    t.act, t.minutes = "wait", float(w.group(1)) * (60.0 if unit in ("小时", "个小时", "h") else 1.0)
+                else:
+                    why = prompts.MISSED_NO_LENGTH
+        else:
+            why = prompts.MISSED_UNREADABLE
     t.text = "\n".join(before + ([] if wrapped else after)).strip()[:4000]
+    if why:   # 没动成：这一刻只是想了想，下一刻要让它知道
+        t.fallback, t.missed, t.line = True, why, lines[first].strip()[:LINE_MAX]
+    elif t.extra:   # 动了一下，但后面还写了别的“→”：那些没有做
+        t.missed, t.line = prompts.MISSED_EXTRA, lines[arrows[1][0]].strip()[:LINE_MAX]
     return t
 
 

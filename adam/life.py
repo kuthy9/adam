@@ -413,6 +413,7 @@ class Life:
         # 什么浮上心头：各种内容按强度竞争“此刻”的位置
         last_thought = self.meta.get("last_thought") or ""
         last_result = self.meta.get("last_result") or ""
+        last_missed = self.meta.get("last_missed") or ""   # 上一刻想动没动成：这一刻让它知道，只说这一次
         last_kind = self.meta.get("last_kind") or ""
         # 此刻脑子的状态：有多清醒、心里有多“热”、是哪一种滋味。它们不替它选，只改变想得了多久、谁上得了台。
         clear, heat_now = A.clarity(self.inner, g, sleepy), A.heat(self.inner, g)
@@ -476,7 +477,7 @@ class Life:
         mood = A.mood_text(a)
         prompt = prompts.moment(day, describe_time(now, self.tz), self.wallet.balance, mood,
                                 self.meta.get("woke") or "", last_thought, last_result,
-                                list(self.meta.get("recalled") or []), [c.text for c in stage])
+                                list(self.meta.get("recalled") or []), [c.text for c in stage], missed=last_missed)
         self_chars = (len(story) + sum(len(x.text) for x in values) + sum(len(c.text) for c in top)
                       + sum(len(x) for x in self.self_.today) + sum(len(s) for s in g.instincts))
         req = LLMRequest("thought", system, prompt, max_tokens,
@@ -492,6 +493,7 @@ class Life:
         self.meta["tick"] = t + 1
         v.age += 1
         self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut else "")
+        self.meta["last_missed"] = prompts.missed_text(th)
 
         # 想动的时候，冲动经过身体作用于世界；后果被评价，再改写框架里的那几样
         result, info = None, {}
@@ -731,6 +733,7 @@ class Life:
         self.meta["woke"] = woke
         if info.get("full"):   # 前一天的念头已经进了记忆；今天从头开始
             self.meta["last_thought"], self.meta["last_result"], self.meta["last_kind"] = "", "", ""
+            self.meta["last_missed"] = ""
         self.log.event(self.tick, "wake", {"hours": round(hours, 2), "full": bool(info.get("full")),
                                            "forced": bool(info.get("forced"))})
         self.save()
@@ -759,7 +762,7 @@ class Life:
                        if result is not None else None),
             "params": {"max_tokens": max_tokens, "thinking": deep, "depth": depth, "slots": n_slots},
             "cost_usd": round(res.cost_usd, 6), "balance_after": round(self.wallet.balance, 4),
-            "feelings": mood, "fallback": th.fallback,
+            "feelings": mood, "fallback": th.fallback, "missed": th.missed,
             # v3：每一刻心头有什么、各有多强、它最后做了什么（“怎么验证”里的每一项都从这里算）
             "day": day, "depth": depth, "slots": n_slots, "act": th.act, "cue": th.cue, "extra": th.extra,
             "stage": [{"src": c.src, "text": c.text[:120], "sal": round(c.salience, 3), "on": c.on} for c in ordered],

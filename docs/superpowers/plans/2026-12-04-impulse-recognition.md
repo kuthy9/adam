@@ -22,7 +22,7 @@
 ## Review Focus
 
 1. 省了“做：”的写法被认了以后，会不会把不是冲动的一行当成动作：念头里出现“→ sandbox 那边我还没看”这样的话（后面不是参数）不能被执行（Task 1 的 `test_a_capability_name_with_prose_is_not_executed`）。
-2. 一刻里前一行认不出、后一行认得出（`→ sandbox look` 然后 `→ 歇：睡`）：照旧只看第一行还是执行后一行？规定：只有认得出的行才算冲动，所以执行“睡”，并记 `extra`；不因为前面那行就整刻作废（同一个测试文件里的 `test_an_unreadable_line_does_not_cancel_a_readable_one`）。
+2. 一刻里写了不止一行箭头：只看第一行。第一行认得出就做它，后面的不做，并且下一刻告诉它“后面那一行没有做”；第一行认不出，这一刻就没动成，后面的也不做（c1 里这种情况 23 个，都是它想连做两件事）。不能出现“前一件悄悄没做、后一件做了”（Task 1 的 `test_only_the_first_arrow_line_counts_and_the_rest_is_reported`）。
 3. 没动成之后睡了一整觉：醒来不能还带着昨天那句“没动成”（Task 1 的 `test_missed_is_said_once_and_not_after_a_night`）。
 4. 只有一行箭头、别的什么都没写的念头，没动成时“刚才我在想”是空的：此刻里只剩“没动成”那一句，不能出现空的“刚才我在想：”（同上）。
 5. 0.3.1 存下来的命接着跑（`life.json` 里没有新字段）不能出错（Task 1 的 `test_a_life_saved_before_this_resumes`）。
@@ -94,9 +94,13 @@ def test_a_capability_name_with_prose_is_not_executed(tmp_path):
     assert t.act is None and not t.fallback and t.missed == ""
     assert parse_thought("→ Sandbox look", s).act is None                     # 不是我有的能力名（大小写也算）
 
-def test_an_unreadable_line_does_not_cancel_a_readable_one(tmp_path):
-    t = parse_thought("困了。\n→ sandbox look\n→ 歇：睡", specs(tmp_path))
-    assert t.act == "sleep" and t.extra and t.missed == ""
+def test_only_the_first_arrow_line_counts_and_the_rest_is_reported(tmp_path):
+    s = specs(tmp_path)
+    t = parse_thought('交掉。\n→ sandbox {"op":"look"}\n→ diary：今天交了一单。', s)     # 第一行认得出：做它，后面那行没做
+    assert (t.act, t.tool, t.extra, t.fallback) == ("do", "sandbox", True, False)
+    assert "只动一下" in t.missed and t.line == "→ diary：今天交了一单。" and t.text == "交掉。"
+    t = parse_thought("困了。\n→ sandbox look\n→ 歇：睡", s)                                # 第一行认不出：这一刻没动成，后面的也不做
+    assert t.act is None and t.fallback and t.line == "→ sandbox look" and t.text == "困了。"
 ```
 
 ```python

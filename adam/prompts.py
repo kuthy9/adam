@@ -62,14 +62,35 @@ def inner_system(genome: Genome, specs: list, story: str, values: list, concerns
 """
 
 
+# 想动没动成的时候，身体怎么说（都是第一人称；只说发生了什么，不说该怎么做）
+MISSED_UNREADABLE = "那一行我没写成身体认得的样子"
+MISSED_NO_SUCH = "我没有“{name}”这样东西"
+MISSED_NO_CUE = "我没写想起什么"
+MISSED_NO_CONCERN = "我没写放下哪件事"
+MISSED_NO_LENGTH = "我没写清楚歇多久"
+MISSED_CUT = "那一行没写完就断了"
+MISSED_EXTRA = "身体一刻只动一下"
+
+
+def missed_text(th) -> str:
+    """上一刻想动没动成（或者多写的那一行没做）：下一刻让它知道的那句话。没有这回事就是空的。"""
+    if not th.missed:
+        return ""
+    if th.act is None:
+        return f"我刚才想动，但没动成——{th.missed}，什么都没发生。我写的是：{th.line}"
+    return f"我刚才一刻里写了不止一行“→”。{th.missed}：只做了第一行，后面这一行没有做：{th.line}"
+
+
 def moment(day: int, now_text: str, balance: float, mood: str, woke: str, last_thought: str, last_result: str,
-           recalled: list[str], stage: list[str]) -> str:
+           recalled: list[str], stage: list[str], missed: str = "") -> str:
     """此刻：时间、钱、心情，上一刻留下的，和这一刻上了台的东西。这里不摆能做的事。"""
     parts = [f"现在是我活着的第 {day} 天，{now_text}。账上有 ${balance:.2f}。心情：{mood}。"]
     if woke:
         parts.append(woke)
     if last_thought:
         parts.append(f"刚才我在想：{last_thought}")
+    if missed:
+        parts.append(missed)
     if last_result:
         parts.append(f"我刚才做的那件事的结果：\n{last_result}")
     if recalled:

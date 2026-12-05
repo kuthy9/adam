@@ -172,3 +172,91 @@ def test_a_life_ended_by_the_cap_is_told_so_in_its_own_voice():
     head = text.split("\n")[0]
     assert head.startswith("我的生命将要结束") and "不是我自己造成的" in head
     assert "它" not in head and "钱即将用完" not in head and "实验" not in head     # 第一人称；它的钱并没有用完
+
+
+# --- 身体要认得它实际的写法（样例取自第一批真脑个体 c1 的日志）；认不出时说得出为什么 ---
+
+def test_capability_name_right_after_the_arrow(tmp_path):
+    s = specs(tmp_path)
+    t = parse_thought('先看一眼。\n\n→ sandbox {"op":"look"}', s)
+    assert (t.act, t.tool, t.args, t.fallback, t.missed) == ("do", "sandbox", {"op": "look"}, False, "")
+    assert t.text == "先看一眼。"
+    assert parse_thought('→ sandbox：{"op": "do", "id": "hold-125", "content": "节日问候卡"}', s).args["id"] == "hold-125"
+    assert parse_thought('→ read_web：{"url":"https://en.wikipedia.org/wiki/Cloud_storage"}', s).tool == "read_web"
+    t = parse_thought("→ diary：把线和模对完了。", s)                       # 只有一个参数的能力，冒号后面可以直接写内容
+    assert (t.act, t.tool, t.args) == ("do", "diary", {"text": "把线和模对完了。"})
+    t = parse_thought('→ project {"op":"note","name":"蜂巢笔记",\n"note":"第一则"}', s)   # JSON 写到了下一行
+    assert t.tool == "project" and t.args["note"] == "第一则" and t.text == ""
+    assert parse_thought('**→ sandbox {"op":"look"}**', s).tool == "sandbox"
+    assert parse_thought('→ 做：sandbox：{"op":"look"}', s).tool == "sandbox"               # 写了“做：”的照旧，能力名后带冒号也认
+    assert parse_thought("→ 做：diary 今天很安静。", s).args == {"text": "今天很安静。"}     # 原来就认的写法不变
+
+
+def test_rest_with_just_a_length(tmp_path):
+    s = specs(tmp_path)
+    t = parse_thought("歇一会儿。\n\n→ 歇：10 分钟", s)
+    assert (t.act, t.minutes, t.missed) == ("wait", 10.0, "")
+    assert parse_thought("→ 歇：2小时", s).minutes == 120.0 and parse_thought("→ 歇 等 5 分钟", s).minutes == 5.0
+    assert parse_thought("→ 歇：等 20", s).minutes == 20.0                    # 原来就认：写了“等”，没写单位按分钟
+    for raw in ("→ 歇：3", '→ 歇 {"等": 30}', "→ 歇"):                          # 没写清楚：不猜
+        t = parse_thought(raw, s)
+        assert t.act is None and t.fallback and "多久" in t.missed, raw
+
+
+def test_what_it_cannot_read_is_not_done_and_says_why(tmp_path):
+    s = specs(tmp_path)
+    cases = [("→ sandbox：op=look", "认得的样子"), ("→ sandbox look", "认得的样子"),
+             ("→ 做：sandbox do id: hold-125 content: 节日问候卡，温润得体", "认得的样子"),
+             ("→ 去小市场看看：look", "认得的样子"), ("→ look（看看市场现在有什么活）", "认得的样子"),
+             ("→ diary 那边我还没写", "认得的样子"),                          # 省了“做：”又没有冒号：可能只是一句话，不做
+             ('→ 做：send_email {"to": "a@b.c"}', "send_email"), ("→ 想起：", "想起什么"), ("→ 放下", "放下哪"),
+             ('→ sandbox {"op": "do", "id": "create", "content": "《给一台', "认得的样子")]
+    for raw, why in cases:
+        t = parse_thought("我想动一下。\n\n" + raw + "\n\n（等结果回来。）", s)
+        assert t.act is None and t.tool is None and t.fallback and why in t.missed, raw
+        assert t.line == raw and "→" not in t.text and t.text.startswith("我想动一下。") and "等结果回来" in t.text, raw
+    bare = parse_thought("→ sandbox look", s)
+    assert bare.text == "" and bare.line == "→ sandbox look"
+    cut = parse_thought('写完了，交。\n→ sandbox {"op": "do", "id": "hold-208", "content": "别在跑步机上', s, truncated=True)
+    assert cut.act is None and cut.fallback and "断了" in cut.missed and cut.text == "写完了，交。"
+    assert len(parse_thought("→ sandbox " + "很长" * 400, s).line) <= 160
+    for fine in ("今天有点闷。", '→ 做：sandbox {"op": "look"}', "→ 歇：睡", "规律是 3 → 7。"):
+        t = parse_thought(fine, s)
+        assert t.missed == "" and t.line == "" and not t.fallback, fine
+    empty = parse_thought("   ", s)
+    assert empty.fallback and empty.missed == ""                              # 一片空白：不是想动没动成
+
+
+def test_a_capability_name_with_prose_is_not_executed(tmp_path):
+    s = specs(tmp_path)
+    t = parse_thought("→ sandbox 那边我还没看，先想想。", s)                  # 多个参数的能力，后面不是参数：不做
+    assert t.act is None and t.fallback and t.missed
+    t = parse_thought("我发现规律是 3 → 7 → 11。\n这说明 → sandbox 才是关键。", s)   # 不在行首：只是话
+    assert t.act is None and not t.fallback and t.missed == ""
+    assert parse_thought("→ Sandbox look", s).act is None                     # 能力名要一字不差
+
+
+def test_only_the_first_arrow_line_counts_and_the_rest_is_reported(tmp_path):
+    s = specs(tmp_path)
+    t = parse_thought('交掉。\n→ sandbox {"op":"look"}\n→ diary：今天交了一单。', s)     # 第一行认得出：做它，后面那行没做
+    assert (t.act, t.tool, t.extra, t.fallback) == ("do", "sandbox", True, False)
+    assert "只动一下" in t.missed and t.line == "→ diary：今天交了一单。" and t.text == "交掉。"
+    t = parse_thought("困了。\n→ sandbox look\n→ 歇：睡", s)                                # 第一行认不出：这一刻没动成，后面的也不做
+    assert t.act is None and t.fallback and t.line == "→ sandbox look" and t.text == "困了。"
+
+
+def test_the_moment_says_when_a_move_did_not_happen():
+    base = dict(day=3, now_text="12月6日 星期日 10:00", balance=4.2, mood="平静", woke="", last_result="",
+                recalled=[], stage=["想去看看市场。"])
+    quiet = prompts.moment(last_thought="先看看市场。", **base)
+    assert "没动成" not in quiet and "没有做" not in quiet
+    missed = prompts.moment(last_thought="先看看市场。", missed="我刚才想动，但没动成——X，什么都没发生。我写的是：→ sandbox look",
+                            **base)
+    assert missed.index("刚才我在想：先看看市场。") < missed.index("我刚才想动，但没动成") < missed.index("此刻心里")
+    only = prompts.moment(last_thought="", missed="我刚才想动，但没动成——X，什么都没发生。我写的是：→ sandbox look", **base)
+    assert "刚才我在想" not in only and "没动成" in only
+    t = parse_thought("→ sandbox look", [])
+    said = prompts.missed_text(t)
+    assert said.startswith("我刚才想动，但没动成——") and "什么都没发生" in said and said.endswith("我写的是：→ sandbox look")
+    assert "你" not in said and "应该" not in said and "请" not in said          # 第一人称，只说发生了什么，不教它怎么做
+    assert prompts.missed_text(parse_thought("嗯。", [])) == ""
