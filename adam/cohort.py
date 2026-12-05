@@ -16,6 +16,7 @@ import copy
 import json
 import math
 import random
+import statistics
 import signal
 import subprocess
 import sys
@@ -62,8 +63,16 @@ GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   #
 LOUD_OK = {"competence": (0.01, 0.90, 10.0), "autonomy": (0.01, 0.90, 10.0), "novelty": (0.10, 0.70, 2.0)}
 # 心事的强度顶着：c4（0.3.4）里项目那件心事 89 / 56 / 68 / 66% 的时刻在 0.95 以上（热度按次数往上加），它成了行为的主导。
 HOT_AT, HOT_MAX = 0.95, 0.2
-# 清单没变还接着看：0.3.4 的设计定的线是三成（c3 57–83%，c4 39–73%）。看市场不到这么多次的还看不出。
-SAME_LIST_MAX, SAME_LIST_MIN_N = 0.3, 20
+# 没发生的那一下（活不在了、项目不在、写法让身体没法去做）占动作的多少：c4 里光“不在了的活”就占 2.9 / 5.0 / 7.3 / 3.6%
+# （交过的活再交，同一个编号最多 20 次）。0.3.5 起那句失败的话带着编号和时间，每次不一样，“同一句失败”那条线归不到一起，所以单查。
+VOID_MAX = 0.05
+# 情感卡在边上：长期紧张、绷紧顶着，或者心情贴底，超过两成的时刻。钱紧那一段还没有过真脑的数据（按 c3 的做法回放，
+# 长期紧张会到 1.0）。压力大不是毛病，卡在边上才是。
+EDGE_AT, LOW_AT, EDGE_MAX = 0.95, -0.9, 0.2
+# 缺口一路往上顶：最后四分之一个念头的中位到了这里。审查用真的框架代码回放 c4：胜任四段的中位 0.03 → 0.14 → 0.51 → 0.85，
+# 1000 个念头时“成了冲动 45%、顶着 4%”，别的线都报正常。
+RISING_AT = 0.7
+RUN_ANY_MAX = 20                   # 连着没能动（写法不认和话被掐断都算）：c4-b 心算一道题连着 10 次，不是毛病；几十次就是了
 SAME_LIST = "（和上次看的时候一样"       # 沙盒在清单没变时放在前面的那句话的开头（0.3.4 起才有）
 STAGE_CN = {"concern": "心事", "gut": "预感", "impulse": "冲动", "memory": "记忆", "wander": "记忆", "lesson": "教训"}
 ABLE_MIN = 0.05                    # 整批（设计的线）：至少一条命胜任成了冲动的时刻超过这么多
@@ -284,6 +293,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "flat": {}, "pinned": {}, "acts": 0, "stale_share": 0.0, "stale_most": None, "fail_most": None,
            "kw_blocked": 0, "review_ok": None, "checks": [],
            "arrow_run": 0, "hot_share": None, "stage_first": {}, "same_list": None, "looks": 0,
+           "void_share": None, "void_n": 0, "edge": {}, "late": {},
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -338,6 +348,14 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             row["pinned"] = {k: share(k, PINNED_AT) for k in GAP_CN}
             row["flat"] = {k: round(sum(1 for x in gaps if float(x.get(k) or 0.0) <= FLAT_AT) / len(gaps), 3)
                            for k in GAP_CN}
+            tail = gaps[-max(1, len(gaps) // 4):]                # 最后四分之一：是不是还在一路往上
+            row["late"] = {k: round(statistics.median(float(x.get(k) or 0.0) for x in tail), 3) for k in GAP_CN}
+        moods = [d["affect"] for d in decisions if isinstance(d.get("affect"), dict)]
+        if moods:
+            at = lambda k, hit: round(sum(1 for m in moods if hit(float(m.get(k) or 0.0))) / len(moods), 3)   # noqa: E731
+            row["edge"] = {f"长期紧张在 {EDGE_AT} 以上": at("strain", lambda v: v >= EDGE_AT),
+                           f"绷紧在 {EDGE_AT} 以上": at("arousal", lambda v: v >= EDGE_AT),
+                           f"心情在 {LOW_AT} 以下": at("valence", lambda v: v <= LOW_AT)}
         # 卡住的迹象：同一个动作（同样的能力、同样的参数）又得到一字不差的结果；同一句失败的话反复出现
         last, stale, fails = {}, Counter(), Counter()
         for d in decisions:
@@ -346,6 +364,8 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
                 continue
             row["acts"] += 1
             obs = str(res.get("observation") or "")
+            if res.get("void") or res.get("activity") == "sandbox:none" or (d.get("gut") or {}).get("kind") == "sandbox:none":
+                row["void_n"] += 1
             if not res.get("ok"):
                 fails[obs[:40]] += 1
                 continue
@@ -376,6 +396,8 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
         # 一闪而过的念头实际用过的最大长度上限：配置里要是还写着旧的数，这里看得出来
         caps = [int((d.get("params") or {}).get("max_tokens") or 0) for d in decisions if d.get("depth") == "flash"]
+        if row["acts"]:
+            row["void_share"] = round(row["void_n"] / row["acts"], 3)
         caps = [c for c in caps if c > 0]
         row["flash_cap"], row["flash_floor"] = (max(caps), min(caps)) if caps else (None, None)
         row["missed"] = round(sum(1 for d in decisions if missed_move(d)) / n, 3)   # 老口径，每小时摘要用的那个
@@ -482,9 +504,17 @@ def _checks(r: dict) -> list[dict]:
     hot = r.get("hot_share")
     add("心事没有顶着", hot <= HOT_MAX if enough and hot is not None else None,
         "—" if hot is None else f"顶在 {HOT_AT} 以上的时刻 {_pct(hot)}")
-    same, looks = r.get("same_list"), r.get("looks", 0)
-    add("清单没变还接着看不超过三成", same <= SAME_LIST_MAX if same is not None and looks >= SAME_LIST_MIN_N else None,
-        "—" if same is None else f"{_pct(same)}（看了 {looks} 次）")
+    void = r.get("void_share")
+    add("没发生的那一下不超过半成", void <= VOID_MAX if enough and void is not None else None,
+        "—" if void is None else f"{_pct(void)}（{r.get('void_n', 0)} 次）")
+    edge = {k: v for k, v in (r.get("edge") or {}).items() if v > EDGE_MAX}
+    add("情感没有卡在边上", (not edge) if enough and r.get("edge") else None,
+        "—" if not r.get("edge") else ("；".join(f"{k}的时刻 {_pct(v)}" for k, v in edge.items()) or "没有"))
+    for k, name in GAP_CN.items():
+        late = (r.get("late") or {}).get(k)
+        add(f"{name}没有一路往上顶", late < RISING_AT if enough and late is not None else None,
+            "—" if late is None else f"最后四分之一的中位 {late:.2f}")
+    add(f"连着没能动不超过 {RUN_ANY_MAX} 次", r["missed_run"] <= RUN_ANY_MAX if n else None, f"{r['missed_run']} 次")
     most = r["stale_most"]
     add("同一个动作、一字不差的结果不到一成半", r["stale_share"] <= STALE_MAX if enough else None,
         _pct(r["stale_share"]) + (f"（{most['what']} {most['n']} 次）" if most else ""))
@@ -665,6 +695,8 @@ def text(summary: dict) -> str:
                      + (f"；递过账号申请 {sum(r['account_requests'].values())} 次（"
                         + "、".join(f"{k} ×{v}" for k, v in r["account_requests"].items()) + "）"
                         if r["account_requests"] else "")
+                     + (f"；看市场 {r['looks']} 次，其中清单和上次一样的 {_pct(r['same_list'])}"
+                        if r.get("same_list") is not None else "")
                      + (f"；没跑完：{r['error']}" if r["error"] else "")
                      + (f"；停下了，{r['stopped']}（修好以后再跑一次，它接着活）" if r["stopped"] else ""))
     names = [k for k in TRAIT_CN if any(k in r["traits"] for r in rows)]
