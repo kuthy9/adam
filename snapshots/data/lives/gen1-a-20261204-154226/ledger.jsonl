@@ -55,3 +55,18 @@
 {"time": 1796424342.5364223, "kind": "spend", "usd": 0.000586, "what": "thought", "balance_after": 4.891497, "self_usd": 5.596e-05}
 {"time": 1796424402.551901, "kind": "rent", "usd": 0.000212, "what": "房租", "balance_after": 4.891284}
 {"time": 1796424404.2581913, "kind": "spend", "usd": 0.000568, "what": "thought", "balance_after": 4.890716, "self_usd": 0.00010274}
+{"time": 1796425643.5477471, "kind": "rent", "usd": 0.004309, "what": "房租", "balance_after": 4.886407}
+{"time": 1796425644.38503, "kind": "spend", "usd": 0.000488, "what": "thought", "balance_after": 4.885919, "self_usd": 6.448e-05}
+{"time": 1796426894.299926, "kind": "rent", "usd": 0.004343, "what": "房租", "balance_after": 4.881576}
+{"time": 1796426894.9871786, "kind": "spend", "usd": 0.00035, "what": "thought", "balance_after": 4.881225, "self_usd": 6.403e-05}
+{"time": 1796428151.8906584, "kind": "rent", "usd": 0.004367, "what": "房租", "balance_after": 4.876859}
+{"time": 1796428153.084739, "kind": "spend", "usd": 0.000418, "what": "thought", "balance_after": 4.87644, "self_usd": 7.664e-05}
+{"time": 1796429354.8350456, "kind": "rent", "usd": 0.004177, "what": "房租", "balance_after": 4.872263}
+{"time": 1796429355.4087815, "kind": "spend", "usd": 0.000335, "what": "thought", "balance_after": 4.871929, "self_usd": 6.03e-05}
+{"time": 1796430503.2214172, "kind": "rent", "usd": 0.003987, "what": "房租", "balance_after": 4.867941}
+{"time": 1796430505.0287623, "kind": "spend", "usd": 0.000506, "what": "thought", "balance_after": 4.867435, "self_usd": 0.00010048}
+{"time": 1796431705.0480452, "kind": "rent", "usd": 0.004173, "what": "房租", "balance_after": 4.863262}
+{"time": 1796431705.6575286, "kind": "spend", "usd": 0.000363, "what": "thought", "balance_after": 4.862899, "self_usd": 6.166e-05}
+{"time": 1796432625.6612976, "kind": "spend", "usd": 0.003535, "what": "life_review", "balance_after": 4.859363, "self_usd": 0.0}
+{"time": 1796432627.2264032, "kind": "spend", "usd": 0.00045, "what": "letter", "balance_after": 4.858913, "self_usd": 0.0}
+{"time": 1796432628.292464, "kind": "spend", "usd": 0.000338, "what": "autopsy", "balance_after": 4.858575, "self_usd": 0.0}
