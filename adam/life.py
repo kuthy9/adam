@@ -342,7 +342,7 @@ class Life:
     def _system(self) -> str:
         """不变的那一段：处境、硬规则、身体，和一直在心里的东西。"""
         return prompts.inner_system(self.genome, self.toolbox.specs(), self.memory.story(), self.self_.values,
-                                    self.self_.hot(), self.self_.today)
+                                    self.self_.hot(), self.self_.today, rent=self.wallet_cfg.rent_usd_per_day)
 
     def _burn(self, runway: float | None) -> float:
         """它现在每天大约花多少钱：一笔钱的利害按这个算。"""
@@ -472,7 +472,8 @@ class Life:
         # 大脑把这一刻接着想下去
         specs = self.toolbox.specs()
         story, values, top = self.memory.story(), self.self_.values, self.self_.hot()
-        system = prompts.inner_system(g, specs, story, values, top, self.self_.today)
+        system = prompts.inner_system(g, specs, story, values, top, self.self_.today,
+                                      rent=self.wallet_cfg.rent_usd_per_day)
         day = self.memory.day_of(now)
         mood = A.mood_text(a)
         prompt = prompts.moment(day, describe_time(now, self.tz), self.wallet.balance, mood,

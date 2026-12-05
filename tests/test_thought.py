@@ -415,3 +415,18 @@ def test_op_word_edges_seen_in_real_logs(tmp_path):
     assert parse_thought('→ sandbox do，{"id": "research-7", "content": "探测 0"}', s).act is None   # 逗号隔开的没见过，不猜
     cut = parse_thought('想好了。\n→ sandbox do {"id":"hold-1",\n"content":"写到一半', s, truncated=True)
     assert cut.act is None and "断了" in cut.missed and cut.hint == ""      # 是话断了，不是写法的事：不讲写法
+
+
+# --- 处境里的事实 ---
+
+def test_the_situation_says_how_much_the_rent_is():
+    """c1 的四个个体从第一天起就把“房租是多少”挂在心上，有两个去递申请问。处境里把数额和怎么扣写出来。"""
+    blank = dict(story="", values=[], concerns=[], today=[])
+    text = prompts.inner_system(Genome(id="g"), [], rent=0.30, **blank)
+    assert "我住的地方要交房租：每天 $0.30，随着时间一点一点从账上扣，睡着也扣。账上的钱用完，我就不存在了。" in text
+    assert "每天 $0.10，" in prompts.inner_system(Genome(id="g"), [], rent=0.1, **blank)
+    assert "每天 $0.0050，" in prompts.inner_system(Genome(id="g"), [], rent=0.005, **blank)     # 很小的数不写成 $0.00
+    for none in (None, 0, 0.0):
+        t = prompts.inner_system(Genome(id="g"), [], rent=none, **blank)
+        assert "我住的地方每天要交房租。账上的钱用完" in t and "$0.00" not in t
+    assert "我住的地方每天要交房租。" in prompts.inner_system(Genome(id="g"), [], **blank)        # 不传：原来那句

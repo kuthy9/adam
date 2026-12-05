@@ -1360,3 +1360,18 @@ def test_the_autopsy_counts_thoughts_cut_off_before_the_action(tmp_path):
     life.end("试验结束")
     autopsy = (tmp_path / "logs" / "lives" / "M21" / "尸检.md").read_text(encoding="utf-8")
     assert "想动没动成 1 次" in autopsy and "话没说完就断了 1 次" in autopsy
+
+
+def test_the_brain_is_told_its_rent(tmp_path):
+    client = Script(["嗯。", "嗯。"])
+    life = born(tmp_path, client, "M22")                       # 沙盒：每天 $0.30
+    life.run(max_steps=2)
+    assert all("房租：每天 $0.30，" in r.system for r in thoughts(client))
+    life.end("试验结束")                                       # 临终回顾时的处境也是同一个
+    last = [c for c in client.calls if c.kind != "thought"]
+    assert last and all("房租：每天 $0.30，" in c.system for c in last if "我的处境" in c.system)
+    assert any("我的处境" in c.system for c in last)
+    other = Script(["嗯。"])
+    dear = Life.birth(Genome(id="g1"), sim_cfg(tmp_path / "r", rent_usd_per_day=0.5), client=other, life_id="M23")
+    dear.run(max_steps=1)
+    assert "房租：每天 $0.50，" in thoughts(other)[0].system
