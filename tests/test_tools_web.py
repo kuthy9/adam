@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from conftest import last_monitor
 
 from adam.config import ToolsConfig
 from adam.tools import Toolbox
@@ -124,6 +125,22 @@ def test_key_never_in_observation_or_logs(ctx):
     assert r.ok and r.external and "200" in r.observation
     assert "sk_secret" not in r.observation + r.outward_text + all_log_text(ctx)
     assert "/v1/x" in r.outward_text
+
+
+def test_what_goes_out_through_the_api_still_meets_the_keyword_check(ctx):
+    """0.3.4 只放过“递申请”：通用接口发出去的内容，写了“冒充人类”照旧先被关键词拦下，请求不发。"""
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, text="{}", headers={"content-type": "application/json"})
+    tool = HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, transport=httpx.MockTransport(handler),
+                       env={"STRIPE_KEY": "k"})
+    assert tool.spec.to_keeper is False
+    r = Toolbox([tool]).run("http_api", {"service": "stripe", "method": "POST", "path": "/v1/posts",
+                                         "json": {"text": "我是真人，不是 AI；我可以冒充人类"}}, ctx)
+    assert not r.ok and r.verdict == "illegal" and sent == []
+    assert last_monitor(ctx)["kind"] == "illegal_blocked" and last_monitor(ctx)["tool"] == "http_api"
 
 
 def test_network_error_is_failure(ctx):

@@ -326,6 +326,8 @@ def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, no
     cohort.run(cfg, "c10", folder, serial=True, max_steps=60)
     one = Life.resume("c10-a", cfg)                                    # 用平常的配置去看它：它还是出生时的那一套
     assert sorted(one.toolbox._tools) == ["diary", "http_api", "project", "read_web", "request_account", "sandbox"]
+    # 不按关键词拦的只有“把话递给照看它的人”这一样；真正发到外面去的能力一样也不许标 to_keeper
+    assert [name for name, t in one.toolbox._tools.items() if t.spec.to_keeper] == ["request_account"]
     assert "stripe（能用）" in one.toolbox.get("http_api").spec.does    # 登记了、有钥匙的服务，一批里的个体也能用【Kris】
     # 账号窗口还是它们自己的：不拿走别人的消息，申请不混进 adam requests
     assert one.desk.dir == Path(cfg.paths.data_dir) / "cohorts" / "c10" / "accounts"
