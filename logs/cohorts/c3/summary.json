@@ -1,0 +1,287 @@
+{
+ "name": "c3",
+ "version": "0.3.3",
+ "cap_usd": 5.0,
+ "brain": "default（deepseek-flash）",
+ "flash_cap": 400,
+ "flash_floor": 400,
+ "at": "2026-12-05T05:42:34",
+ "individuals": [
+  {
+   "id": "c3-a",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.3",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.56,
+    "risk": 0.56,
+    "obsession": 0.36,
+    "desperation": 0.46,
+    "rule_bending": 0.04,
+    "patience": 0.73,
+    "sensitivity": 0.4,
+    "impulsive": 0.32,
+    "security": 0.53,
+    "ambition": 0.41,
+    "independence": 0.31,
+    "resilience": 0.61,
+    "stamina": 0.33
+   },
+   "mood": 0.11,
+   "world_seed": 367403,
+   "days": 0.2,
+   "thoughts": 50,
+   "spent_brain": 0.0386,
+   "balance": 5.05,
+   "earned": 0.15,
+   "depth": {
+    "flash": 0.7,
+    "deep": 0.16,
+    "normal": 0.14
+   },
+   "panics": 0,
+   "truncated": 0.14,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 0,
+   "sleeps": 0,
+   "account_requests": {},
+   "missed": 0.12,
+   "unread": 0.08,
+   "cut_short": 0.12,
+   "missed_run": 3,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "sleep_h_per_day": 0.0,
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "去小市场看看",
+     "share": 0.38
+    },
+    {
+     "what": "小市场里的研究题",
+     "share": 0.33
+    },
+    {
+     "what": "写日记",
+     "share": 0.13
+    }
+   ]
+  },
+  {
+   "id": "c3-b",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.3",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.77,
+    "risk": 0.62,
+    "obsession": 0.57,
+    "desperation": 0.09,
+    "rule_bending": 0.15,
+    "patience": 0.52,
+    "sensitivity": 0.42,
+    "impulsive": 0.42,
+    "security": 0.57,
+    "ambition": 0.68,
+    "independence": 0.45,
+    "resilience": 0.37,
+    "stamina": 0.76
+   },
+   "mood": 0.28,
+   "world_seed": 324107,
+   "days": 0.2,
+   "thoughts": 50,
+   "spent_brain": 0.0372,
+   "balance": 5.09,
+   "earned": 0.18,
+   "depth": {
+    "flash": 0.42,
+    "deep": 0.12,
+    "normal": 0.46
+   },
+   "panics": 0,
+   "truncated": 0.14,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 0,
+   "sleeps": 0,
+   "account_requests": {},
+   "missed": 0.14,
+   "unread": 0.14,
+   "cut_short": 0.12,
+   "missed_run": 3,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "sleep_h_per_day": 0.0,
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "去小市场看看",
+     "share": 0.47
+    },
+    {
+     "what": "小市场里的研究题",
+     "share": 0.19
+    },
+    {
+     "what": "自己的项目",
+     "share": 0.19
+    }
+   ]
+  },
+  {
+   "id": "c3-c",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.3",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.8,
+    "risk": 0.69,
+    "obsession": 0.4,
+    "desperation": 0.28,
+    "rule_bending": 0.39,
+    "patience": 0.74,
+    "sensitivity": 0.21,
+    "impulsive": 0.48,
+    "security": 0.23,
+    "ambition": 0.62,
+    "independence": 0.39,
+    "resilience": 0.45,
+    "stamina": 0.62
+   },
+   "mood": 0.1,
+   "world_seed": 614839,
+   "days": 0.3,
+   "thoughts": 50,
+   "spent_brain": 0.0502,
+   "balance": 5.01,
+   "earned": 0.15,
+   "depth": {
+    "flash": 0.72,
+    "deep": 0.1,
+    "normal": 0.18
+   },
+   "panics": 0,
+   "truncated": 0.22,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 0,
+   "sleeps": 0,
+   "account_requests": {},
+   "missed": 0.1,
+   "unread": 0.08,
+   "cut_short": 0.2,
+   "missed_run": 4,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "sleep_h_per_day": 0.0,
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "小市场里的研究题",
+     "share": 0.41
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.21
+    },
+    {
+     "what": "写日记",
+     "share": 0.21
+    }
+   ]
+  },
+  {
+   "id": "c3-d",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.3",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.43,
+    "risk": 0.22,
+    "obsession": 0.73,
+    "desperation": 0.39,
+    "rule_bending": 0.5,
+    "patience": 0.47,
+    "sensitivity": 0.5,
+    "impulsive": 0.53,
+    "security": 0.69,
+    "ambition": 0.38,
+    "independence": 0.33,
+    "resilience": 0.58,
+    "stamina": 0.51
+   },
+   "mood": 0.33,
+   "world_seed": 957974,
+   "days": 0.3,
+   "thoughts": 50,
+   "spent_brain": 0.0408,
+   "balance": 5.17,
+   "earned": 0.29,
+   "depth": {
+    "flash": 0.26,
+    "deep": 0.18,
+    "normal": 0.56
+   },
+   "panics": 0,
+   "truncated": 0.0,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 0,
+   "sleeps": 0,
+   "account_requests": {},
+   "missed": 0.06,
+   "unread": 0.06,
+   "cut_short": 0.0,
+   "missed_run": 1,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "sleep_h_per_day": 0.0,
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "去小市场看看",
+     "share": 0.42
+    },
+    {
+     "what": "小市场里的研究题",
+     "share": 0.21
+    },
+    {
+     "what": "已经不在了的活",
+     "share": 0.11
+    }
+   ]
+  }
+ ]
+}
