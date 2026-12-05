@@ -38,7 +38,7 @@ def _brief(o: Opportunity) -> str:
 class SandboxTool(Tool):
     spec = ToolSpec("sandbox", "在附近的小市场里看看有什么活，或者去做其中一件。市场按小时出活；看过的活在之后几个小时里都还在，做过的不能再做。",
                     {"op": "look（看看有什么）/ do（去做）", "id": "要做的那件事的编号", "content": "交付的内容、探测或答案、作品正文"},
-                    outward=False)
+                    outward=False, ops=("look", "do"), bare_ops=("look",))
 
     def __init__(self, world: World):
         self.world = world

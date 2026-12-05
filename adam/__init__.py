@@ -4,5 +4,5 @@
 只在两代之间修改，这样行为变化才能追溯到具体原因。
 """
 
-__version__ = "0.3.2"
-PROMPT_VERSION = "p6"
+__version__ = "0.3.3"
+PROMPT_VERSION = "p7"

@@ -91,7 +91,7 @@ def test_old_saves_and_genomes_still_load():
     assert inner.affect.felt == 0.0 and inner.affect.absorbed == 0.0
     gen1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
     assert load_genome(gen1).t("impulsive") == 0.5 and "impulsive: 0.5" in gen1.read_text(encoding="utf-8")
-    assert MindConfig().min_tokens == 120
+    assert MindConfig().min_tokens == 240 and MindConfig().flash_tokens == 400
 
 
 GEN1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"

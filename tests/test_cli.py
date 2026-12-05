@@ -176,7 +176,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["version"] == pkg.__version__ == "0.3.2"
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.3"
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():
@@ -203,8 +203,9 @@ def test_docs_tell_kris_how_to_run_a_cohort():
     for gone in ("一批里的个体没有“读网页”", "一批个体够不着外面的世界", "一批里的个体够不着外面", "每递一次你的手机会收到"):
         assert gone not in readme + logs + claude, gone          # 文档不能还说它们够不着、还说每次申请都通知
     assert "offline" in example and "一律是 true" not in example
-    # 第一批真脑个体之后（0.3.2）：换大脑或改提示词后先跑一小段，看“想动没动成”
-    assert "想动没动成" in readme and "--max-steps 50" in readme and "想动没动成" in claude
+    # 第一批真脑个体之后（0.3.2）：换大脑或改提示词后先跑一小段，看它能不能动
+    # （0.3.3 起汇总按原因分成“写法不认”“话被掐断”两列；“想动没动成”是日志里 missed 这个键的老口径）
+    assert "--max-steps 50" in readme and "--max-steps 50" in claude and "写法不认" in readme and "写法不认" in claude
     assert "`missed`" in logs and "想动没动成" in logs
 
 
@@ -229,3 +230,26 @@ def test_docs_say_what_the_log_keeps_when_a_move_does_not_happen():
         assert must in claude, must
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "最长连着几次" in readme
+
+
+def test_docs_after_the_second_real_batch():
+    """0.3.3：op 写在能力名后面也认；话被长度上限掐断单独算。"""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    for must in ("写法不认", "话被掐断", "最长连着几次"):
+        assert must in readme and must in claude and must in logs, must
+    for must in ("`unread`", "`cut_short`", "`flash_cap`", "`flash_floor`"):
+        assert must in logs, must
+    for must in ("ToolSpec.ops", "bare_ops", "→ project start {…}"):
+        assert must in claude, must
+    for gone in ("话没说完就断了", "cut_before"):
+        assert gone not in readme + claude + logs, gone          # 一个意思只用一个词
+
+
+def test_the_example_config_and_readme_carry_the_longer_flash_thought():
+    mind = load_config(str(ROOT / "config.example.yaml")).mind
+    assert (mind.flash_tokens, mind.min_tokens, mind.normal_tokens) == (400, 240, 600)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for must in ("一闪而过的念头最长 400、最短 240 token", "mind.flash_tokens", "mind.min_tokens", "低于 240"):
+        assert must in readme, must          # 告诉 Kris 怎么看出 NAS 上的旧配置还压着新的数

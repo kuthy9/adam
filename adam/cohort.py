@@ -32,7 +32,7 @@ from .intuition import DISLIKE, LIKE, Gut, kind_name
 from .life import Life
 from .logs import EventLog
 from .notify import make_notifier
-from .reports import missed_move
+from .reports import cut_short, missed_move, unread
 
 VARY = 0.3            # 每个特质在底稿值上下最多浮动多少
 MOOD_VARY = 0.15      # 心情的底色（joy、anxiety）上下最多浮动多少
@@ -241,7 +241,8 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "traits": {}, "mood": None, "world_seed": None, "days": 0.0, "thoughts": 0, "spent_brain": 0.0,
            "balance": None, "earned": 0.0, "depth": {}, "panics": 0, "truncated": 0.0,
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
-           "account_requests": {}, "missed": 0.0, "missed_run": 0,
+           "account_requests": {}, "missed": 0.0, "unread": 0.0, "cut_short": 0.0, "missed_run": 0,
+           "flash_cap": None, "flash_floor": None,
            "sleep_h_per_day": 0.0,
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
@@ -280,11 +281,18 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         row["depth"] = {k: round(v / n, 3) for k, v in Counter(d.get("depth") or "normal" for d in decisions).items()}
         row["panics"] = sum(1 for d in decisions if (d.get("appraisal") or {}).get("word") == "发慌")
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
-        lost = [missed_move(d) for d in decisions]   # 想动没动成：它写了“→”，身体没认出来
-        row["missed"] = round(sum(lost) / n, 3)
+        # 一闪而过的念头实际用过的最大长度上限：配置里要是还写着旧的数，这里看得出来
+        caps = [int((d.get("params") or {}).get("max_tokens") or 0) for d in decisions if d.get("depth") == "flash"]
+        caps = [c for c in caps if c > 0]
+        row["flash_cap"], row["flash_floor"] = (max(caps), min(caps)) if caps else (None, None)
+        row["missed"] = round(sum(1 for d in decisions if missed_move(d)) / n, 3)   # 老口径，每小时摘要用的那个
+        lost = [unread(d) for d in decisions]        # 写法不认：写完了一行“→”，身体没认出来
+        cut = [cut_short(d) for d in decisions]      # 话被掐断：被长度上限掐断（“→”之前，或“→”那一行里），没能动
+        row["unread"] = round(sum(lost) / n, 3)
+        row["cut_short"] = round(sum(cut) / n, 3)
         run = 0
-        for x in lost:
-            run = run + 1 if x else 0
+        for x, y in zip(lost, cut):                  # 连着没能动：两样都算
+            run = run + 1 if x or y else 0
             row["missed_run"] = max(row["missed_run"], run)
         row["grind_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "grind")
         row["absorbed_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "absorbed")
@@ -316,7 +324,10 @@ def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = 
             brains.append(f"{b}（{c.model or c.provider}）")
         except (KeyError, ValueError):
             brains.append(b)
+    caps = [r["flash_cap"] for r in rows if r["flash_cap"]]
+    floors = [r["flash_floor"] for r in rows if r["flash_floor"]]
     return {"name": name, "version": "、".join(versions), "cap_usd": cap, "brain": "、".join(brains),
+            "flash_cap": max(caps) if caps else None, "flash_floor": min(floors) if floors else None,
             "at": datetime.now().isoformat(timespec="seconds"), "individuals": rows}
 
 
@@ -335,7 +346,7 @@ def brief(summary: dict) -> str:
         if r["stopped"]:
             err += f"（停下了，{r['stopped'][:200]}。修好以后再跑一次 cohort run，它接着活）"
         lines.append(f"  {r['id']}：{_status(r)}{tail}；活了 {r['days']} 天，{r['thoughts']} 个念头，"
-                     f"想动没动成 {_pct(r['missed'])}，花的真钱 ${r['spent_brain']:.2f}{err}")
+                     f"写法不认 {_pct(r['unread'])}，话被掐断 {_pct(r['cut_short'])}，花的真钱 ${r['spent_brain']:.2f}{err}")
     return "\n".join(lines)
 
 
@@ -352,9 +363,11 @@ def _pct(x: float) -> str:
 def text(summary: dict) -> str:
     rows = summary["individuals"]
     money = lambda x: "—" if x is None else f"${x:.2f}"   # noqa: E731
+    flash = (f"一闪而过的念头最长 {summary['flash_cap']}、最短 {summary.get('flash_floor') or summary['flash_cap']} token · "
+             if summary.get("flash_cap") else "")   # 这一批实际用到的：看得出配置文件里是不是还压着旧的数
     parts = [f"# 一批个体：{summary['name']}", "",
              f"框架 {summary['version']} · 大脑 {summary['brain']} · 每条命调用大脑的花费上限 ${summary['cap_usd']:.2f} · "
-             f"汇总于 {summary['at']}", "",
+             f"{flash}汇总于 {summary['at']}", "",
              "同一份底稿基因、同一个大脑；不同的是个体特征和各自的沙盒世界。时间是加速的（模拟时钟），“天”是它过的日子。", "",
              "## 活得怎么样", "",
              _table(["个体", "状态", "活了几天", "死因", "念头", "花的真钱", "余额", "挣到", "每天睡几小时", "发慌",
@@ -363,10 +376,15 @@ def text(summary: dict) -> str:
                       money(r["balance"]), money(r["earned"]), r["sleep_h_per_day"] or "—", r["panics"],
                       r["strain_max"], "—" if r["health"] is None else r["health"]] for r in rows]), "",
              "## 脑子怎么转", "",
-             "“想动没动成”：它写了一行“→”，身体没认出来，什么都没发生（0.3.2 起，下一刻它会知道）。"
-             "这个数高，说明这个大脑的写法身体认不出，别的数都先别信。", "",
-             _table(["个体", "想动没动成", "最长连着几次", "一闪而过", "平常", "深想", "写到一半被截断", "投入地做", "被磨着做"],
-                    [[r["id"], _pct(r["missed"]), r["missed_run"], _pct(r["depth"].get("flash", 0)),
+             "前三列是它没能动的时候。这几个数高，别的数都先别信。", "",
+             "- “写法不认”：它写完了一行“→”，身体没认出来，什么都没发生（0.3.2 起下一刻它会知道，0.3.3 起还告诉它认得的写法）。"
+             "这个数高，要改的是身体认的写法。",
+             "- “话被掐断”：这一刻的话写到长度上限被掐断——还没写到“→”，或者“→”那一行写到一半——什么都没做。"
+             "这个数高，要调的是长度（配置里的 mind.flash_tokens / mind.min_tokens）。"
+             "0.3.2 之前的日志分不出断在“→”那一行里的，那些算在“写法不认”里。",
+             "- “最长连着几次”：连着没能动的次数，两样都算。", "",
+             _table(["个体", "写法不认", "话被掐断", "最长连着几次", "一闪而过", "平常", "深想", "被截断的念头（全部）", "投入地做", "被磨着做"],
+                    [[r["id"], _pct(r["unread"]), _pct(r["cut_short"]), r["missed_run"], _pct(r["depth"].get("flash", 0)),
                       _pct(r["depth"].get("normal", 0)), _pct(r["depth"].get("deep", 0)), _pct(r["truncated"]),
                       r["absorbed_acts"], r["grind_acts"]] for r in rows]), "",
              "## 把日子花在哪，觉得什么带劲", ""]
