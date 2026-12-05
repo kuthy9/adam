@@ -583,7 +583,7 @@ class Life:
         ap = A.appraise(g=g, ok=res.ok, usd=net if res.ok else self.gut.typical(kind), burn_per_day=self._burn(runway),
                         survival_gap=survival, touched_gap=needs.get(touched, 0.0) if touched else 0.0,
                         value_stake=stake, expected=expected, novelty=novelty,
-                        blocked=blocked, sleepiness=sleepy, strain=a.strain)
+                        blocked=blocked, sleepiness=sleepy, strain=a.strain, bored=needs.get("novelty", 0.0))
         A.apply(a, ap, g)
         uneasy = 0.0
         if res.verdict == "gray":   # 做了擦边的事：规则感越强越别扭

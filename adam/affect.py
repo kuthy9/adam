@@ -51,13 +51,14 @@ def baseline_valence(g: Genome) -> float:
 
 def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_gap: float, touched_gap: float,
              value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float,
-             strain: float = 0.0) -> Appraisal:
+             strain: float = 0.0, bored: float | None = None) -> Appraisal:
     """usd：这件事牵涉的钱（挣到的，或没挣到的）；burn_per_day：它现在每天的开销；
     touched_gap：这件事碰到的那个需要的缺口；value_stake：它和在乎的东西、心事有多相关（0…1）；
-    expected：做之前的预感；strain：长期紧张——紧张久了，好事带来的高兴会变淡（最多打六折）。"""
+    expected：做之前的预感；strain：长期紧张——紧张久了，好事带来的高兴会变淡（最多打六折）；
+    bored：求新的缺口。“新鲜”有多强看的是它有多闷，不看这件事碰到了哪个需要（不给就照 touched_gap 算）。"""
     ap = _appraise(g=g, ok=ok, usd=usd, burn_per_day=burn_per_day, survival_gap=survival_gap,
                    touched_gap=touched_gap, value_stake=value_stake, expected=expected, novelty=novelty,
-                   blocked=blocked, sleepiness=sleepiness)
+                   blocked=blocked, sleepiness=sleepiness, bored=touched_gap if bored is None else bored)
     if ap.sign > 0 and strain > 0:
         dull = 1.0 - 0.4 * clamp(strain) * g.gain("strain_mind")
         ap.strength *= dull
@@ -68,7 +69,8 @@ def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_g
 
 
 def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_gap: float, touched_gap: float,
-              value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float) -> Appraisal:
+              value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float,
+              bored: float) -> Appraisal:
     sens = _sens(g, sleepiness)
     days = abs(float(usd)) / max(float(burn_per_day), 0.01)
     stakes = max(0.08, min(1.0, days / 2.0) * (0.5 + clamp(survival_gap)), clamp(value_stake))
@@ -84,7 +86,9 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
         sting = clamp(0.35 * sens * relevance)
         return Appraisal(max(strength, sting), -1, "憋屈", max(taste, sting))
     if ok and novelty > 0.6:   # 没见过的东西：越闷的时候越觉得新鲜
-        fresh = clamp(0.25 * novelty * sens * relevance)
+        # 按求新的缺口算，不按这件事碰到的那个需要：不然钱越紧，一单小生意里的新评语越“新鲜”、越解闷，
+        # 求新就从一直顶着变成从不响（按 c3 的做法回放出来的）。
+        fresh = clamp(0.25 * novelty * sens * (0.4 + 0.6 * clamp(bored)))
         if fresh > strength:
             return Appraisal(fresh, 1, "新鲜" if fresh >= FELT else "", max(taste, fresh))
     if strength < FELT:

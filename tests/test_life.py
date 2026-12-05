@@ -1405,7 +1405,7 @@ def test_a_success_fills_the_gap_only_when_it_is_felt(tmp_path):
     d = decisions(life)[0]
     assert d["appraisal"]["strength"] >= 0.12 and d["needs"]["competence"] < 0.4   # 一笔不小的钱：有感觉，算做成了
     quiet, _ = with_gig(tmp_path, "N3", ["干活。\n→ 做：gig"] * 2, usd=0.0001)
-    quiet.inner.needs["competence"] = 0.6
+    quiet.inner.needs.update(competence=0.6, novelty=0.5)                                   # 有点闷：头一回会觉得新鲜
     quiet.run(max_steps=2)
     first, second = decisions(quiet)
     assert first["appraisal"]["word"] == "新鲜" and first["needs"]["competence"] >= 0.6     # 头一回的新鲜，不算做成了什么
@@ -1554,3 +1554,24 @@ def test_a_life_born_in_the_real_world_keeps_its_own_rent_too(tmp_path):
     again.run(max_steps=1)
     assert again.wallet_cfg.rent_usd_per_day == 0.10
     assert [(e["rent"], e["config"]["rent"]) for e in events(again, "config_ignored")] == [(0.10, 0.5)]
+
+
+def test_a_paid_job_with_new_words_in_it_does_not_ease_boredom_unless_it_is_bored(tmp_path):
+    class Chatty(Gig):
+        n = 0
+
+        def run(self, args, ctx):
+            Chatty.n += 1
+            said = ("蜜蜂在春天分工采蜜。", "火山喷发时岩浆流向海边。", "古代商人沿着丝路贩卖瓷器。", "潮水每天涨落两回。")[Chatty.n % 4]
+            return ToolResult(True, f"客户付了钱。客户说：{said}", earned_usd=self.usd, activity="sandbox:business")
+
+    def one(name, novelty):
+        life, _ = with_gig(tmp_path, name, ["干活。\n→ 做：gig"], usd=0.03, broke=True)
+        life.toolbox._tools["gig"] = Chatty(0.03)
+        life.inner.needs["novelty"] = novelty
+        life.run(max_steps=1)
+        return decisions(life)[0]
+    calm, bored = one("N15", 0.0), one("N16", 0.9)
+    assert calm["needs"]["survival"] > 0.6 and calm["novelty"] > 0.6          # 钱很紧，结果也没见过
+    assert calm["appraisal"]["word"] != "新鲜" and calm["needs"]["novelty"] < 0.05
+    assert bored["appraisal"]["word"] == "新鲜" and bored["needs"]["novelty"] < 0.6
