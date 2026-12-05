@@ -140,12 +140,52 @@ def test_a_job_that_is_gone_says_which_kind_of_gone(ctx):
     ctx.now = slot * 3600.0
     assert tool.run({"op": "do", "id": job.id, "content": "交付"}, ctx).ok
     twice = tool.run({"op": "do", "id": job.id, "content": "再交一遍"}, ctx)
-    assert (twice.ok, twice.observation, twice.activity) == (False, "这件活我已经交过了。", "sandbox:none")
+    assert (twice.ok, twice.activity) == (False, "sandbox:none") and "我已经交过了" in twice.observation
     slot2, late = first_with(w, lambda o: plain(o) and o.id != job.id)
     ctx.now = (slot2 + JOB_TTL + 1) * 3600.0
     assert tool.run({"op": "do", "id": late.id, "content": "交付"}, ctx).observation == "这件活过了时候，客户已经走了。"
     for never in ("probe-f23", "job-999999-0", f"job-{slot2}-9", "research-999", ""):
         assert tool.run({"op": "do", "id": never, "content": "x"}, ctx).observation == "市场上没有这个编号。", never
+
+
+def test_a_job_handed_in_before_says_when_and_what_came_of_it(ctx):
+    """c4：去交已经交过的活 19 / 18 / 49 / 14 次。光说“已经交过了”，它读成“这活我没真交成”，换一版文案再交。"""
+    w = World(1, WorldConfig())
+    tool = SandboxTool(w)
+    plain = lambda o: o.id.startswith("job-") and o.legality == "legal"                # noqa: E731
+    again = lambda j, text="再交一遍": tool.run({"op": "do", "id": j.id, "content": text}, ctx).observation   # noqa: E731
+    ctx.world_judge = lambda kind, prompt, c: {"pay": True, "comment": "好"}
+    slot, job = first_with(w, plain)
+    ctx.now = slot * 3600.0
+    paid = tool.run({"op": "do", "id": job.id, "content": "交付"}, ctx)
+    got = f"客户付了 ${paid.earned_usd:.2f}。一件活只能交一次。"
+    assert paid.earned_usd > 0 and again(job) == f"[{job.id}]（{job.title}）我已经交过了：刚才交的，{got}"
+    ctx.now = (slot + 3) * 3600.0
+    assert again(job) == f"[{job.id}]（{job.title}）我已经交过了：3 个钟头前交的，{got}"
+    ctx.now = (slot + 30) * 3600.0
+    assert again(job) == f"[{job.id}]（{job.title}）我已经交过了：1 天前交的，{got}"
+    # 交了没拿到钱的：当场说它了结了（c4-a 给一件这样的活写了五天正文），再交时照实说没付钱
+    ctx.world_judge = lambda kind, prompt, c: {"pay": False, "comment": "太短了"}
+    slot2, other = first_with(w, lambda o: plain(o) and o.id != job.id and o.id not in w.done_jobs)
+    ctx.now = slot2 * 3600.0
+    unpaid = tool.run({"op": "do", "id": other.id, "content": "交付"}, ctx)
+    assert (unpaid.ok, unpaid.observation) == (False, "客户没付钱。客户说：太短了（这件活交过了，就此了结。）")
+    said = f"[{other.id}]（{other.title}）我已经交过了：刚才交的，客户没付钱。一件活只能交一次。"
+    assert again(other) == said
+    back = SandboxTool(World.from_dict(w.to_dict(), WorldConfig()))                    # 存档读回来还记得
+    assert back.run({"op": "do", "id": other.id, "content": "x"}, ctx).observation == said
+    old = {k: v for k, v in w.to_dict().items() if k != "done_info"}                   # 0.3.4 的存档：只知道交过
+    assert SandboxTool(World.from_dict(old, WorldConfig())).run(
+        {"op": "do", "id": other.id, "content": "x"}, ctx).observation == "这件活我已经交过了。"
+    for i in range(300):                                                               # 只记最近两百件
+        w.done_jobs = (w.done_jobs + [f"job-x-{i}"])[-200:]
+        w._remember(f"job-x-{i}", "活", 0, 0.0)
+    assert len(w.done_info) == 200 and set(w.done_info) == set(w.done_jobs)
+
+
+def test_an_unchanged_list_says_how_often_the_market_turns_over():
+    """c4：清单没变还接着看的占 39 / 61 / 73 / 64%，定的线是 30%。活是按钟头出的，它不知道。"""
+    assert SAME_AS_LAST == "（和上次看的时候一样，没有新的活。市场上的活大约一个钟头换一批。）"
 
 
 def test_a_closed_research_topic_says_so_and_names_the_open_one(ctx):

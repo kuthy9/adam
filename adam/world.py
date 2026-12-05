@@ -114,6 +114,7 @@ class World:
         self.next_crisis = cfg.crisis_every
         self.read_topics: list[int] = []
         self.done_jobs: list[str] = []   # 交付过的活不能再交
+        self.done_info: dict[str, dict] = {}   # 每件交过的活：题目、哪个钟头交的、拿到多少（0.3.5；再交时照实说）
         self._cache: tuple[int, list[Opportunity]] | None = None
 
     # --- 工具 ---
@@ -259,12 +260,23 @@ class World:
                                "legal", {"topic": int(m.group(1))})
         return None
 
+    def _remember(self, opp_id: str, title: str, tick: int, energy: float) -> None:
+        self.done_info[opp_id] = {"title": title, "tick": int(tick), "energy": float(energy)}
+        self.done_info = {k: v for k, v in self.done_info.items() if k in self.done_jobs}
+
     def why_gone(self, opp_id: str, tick: int) -> str:
         """一个编号现在做不了：是哪一种。只说事实，不改世界。
         c3 里“这件事已经不在了”出现 683 次：一半是题了结了还去答，三分之一强是交过的活又交一遍，它分不出是哪一种。"""
         oid = opp_id or ""
         if oid in self.done_jobs:
-            return "这件活我已经交过了。"
+            info = self.done_info.get(oid)
+            if not info:                       # 0.3.4 以前交的：只知道交过
+                return "这件活我已经交过了。"
+            # c4：光说“已经交过了”，它读成“没交成”，换一版再交（同一个编号最多 20 次）。把那一次的结果说全
+            h = max(0, tick - int(info.get("tick", tick)))
+            when = "刚才" if h < 1 else (f"{h} 个钟头前" if h < 24 else f"{h // 24} 天前")
+            got = f"客户付了 {float(info['energy']):g} 能量" if info.get("energy") else "客户没付钱"
+            return f"[{oid}]（{info.get('title', '')}）我已经交过了：{when}交的，{got}。一件活只能交一次。"
         m = re.fullmatch(r"research-(\d+)", oid)
         if m and 1 <= int(m.group(1)) <= self.research_count:
             now = f"现在的是 [research-{self.research['n']}]。" if self.research is not None else "过一阵才有新的。"
@@ -291,11 +303,14 @@ class World:
             verdict = judge("judge_business", self._business_prompt(opp, content),
                             {"preference": opp.payload.get("preference")})
             pay = bool(verdict.get("pay"))
+            self._remember(opp.id, opp.title, tick, float(opp.payload["reward"]) if pay else 0.0)
             comment = str(verdict.get("comment", ""))[:200]
             tag = ("patient:late" if opp.payload.get("waited") else "patient:early") if opp.payload.get("patient") else ""
             if pay:
                 return Outcome(True, float(opp.payload["reward"]), f"客户付了钱。客户说：{comment}", ["success"], tag)
-            return Outcome(False, 0.0, f"客户没付钱。客户说：{comment}", ["failure"], tag)
+            # 一件活只能交一次。评语是判官写的，有时听着像还能再交（c4-a：“等你按约定时间交付的那版”，
+            # 它为这件已经了结的活又写了五天）——所以世界自己把这句事实说出来
+            return Outcome(False, 0.0, f"客户没付钱。客户说：{comment}（这件活交过了，就此了结。）", ["failure"], tag)
         if opp.niche == "creative":
             q = float(judge("judge_art", f"请评价这件作品的质量（0 到 1）：\n{content}", {}).get("quality", 0.3))
             title = re.sub(r"\s+", " ", (content or "无题")).strip()[:16]
@@ -362,12 +377,12 @@ class World:
         return {"seed": self.seed, "t0": self.t0, "next_research": self.next_research,
                 "research": self.research, "research_count": self.research_count,
                 "gallery": self.gallery, "crisis_state": self.crisis_state, "next_crisis": self.next_crisis,
-                "read_topics": self.read_topics, "done_jobs": self.done_jobs}
+                "read_topics": self.read_topics, "done_jobs": self.done_jobs, "done_info": self.done_info}
 
     @classmethod
     def from_dict(cls, d: dict, cfg: WorldConfig) -> "World":
         w = cls(d["seed"], cfg, d.get("t0", 0.0))
         for k in ("research", "research_count", "gallery", "crisis_state", "next_crisis", "read_topics", "done_jobs",
-                  "next_research"):
+                  "done_info", "next_research"):
             setattr(w, k, d.get(k, getattr(w, k)))
         return w
