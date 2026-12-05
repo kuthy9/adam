@@ -510,3 +510,19 @@ def test_cut_before_is_told_apart_from_a_missed_move():
     assert not reports.cut_before({"act": None, "missed": "", "truncated": False})
     assert not reports.cut_before({"act": None, "fallback": True, "truncated": True})      # 老日志：这是想动没动成
     assert reports.cut_before({"act": None, "fallback": False, "truncated": True})
+
+
+def test_the_summary_says_how_long_a_flash_thought_could_be(tmp_path):
+    """改了长度上限以后，NAS 上的 config.yaml 里要是还写着旧的数，默认值不起作用：汇总第一行让人一眼看得出来。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "x4"
+    flash = lambda n: {"act": "do", "depth": "flash", "params": {"max_tokens": n, "depth": "flash"}}   # noqa: E731
+    fake_life(cfg, folder, "x4-a", [flash(400), flash(240), {"act": "do", "depth": "normal", "params": {"max_tokens": 600}}])
+    fake_life(cfg, folder, "x4-b", [flash(400)])
+    s = cohort.summarize(cfg, "x4", folder)
+    assert s["flash_cap"] == 400 and [r["flash_cap"] for r in s["individuals"]] == [400, 400]
+    assert "一闪而过的念头最长 400 token" in cohort.text(s).splitlines()[2]
+    old = tmp_path / "genomes" / "x5"
+    fake_life(cfg, old, "x5-a", [{"act": "do", "depth": "flash"}, {"act": "do"}])        # 更早的日志没记上限
+    s = cohort.summarize(cfg, "x5", old)
+    assert s["flash_cap"] is None and "一闪而过的念头最长" not in cohort.text(s)

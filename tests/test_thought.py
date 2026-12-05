@@ -96,10 +96,10 @@ def test_depth_needs_a_reason_and_a_clear_head():
 
 def test_length_follows_clarity_but_never_too_short_to_act():
     cfg = MindConfig()
-    assert tokens_for("flash", cfg, 1.0) == 200 and tokens_for("deep", cfg, 1.0) == 1500
+    assert tokens_for("flash", cfg, 1.0) == 400 and tokens_for("deep", cfg, 1.0) == 1500   # 一闪而过：c2 之后从 200 加到 400
     assert tokens_for("normal", cfg, 1.0) == 600 and tokens_for("normal", cfg, 0.5) == 300
-    assert tokens_for("flash", cfg, 0.2) == cfg.min_tokens == 120 < tokens_for("flash", cfg, 1.0)
-    assert tokens_for("deep", cfg, 0.0) == 120 and tokens_for("deep", cfg, 3.0) == 1500
+    assert tokens_for("flash", cfg, 0.2) == cfg.min_tokens == 240 < tokens_for("flash", cfg, 1.0)
+    assert tokens_for("deep", cfg, 0.0) == 240 and tokens_for("deep", cfg, 3.0) == 1500
     assert tokens_for("flash", MindConfig(min_tokens=300), 0.2) == 300      # 最短能写多长可以在配置里调
 
 

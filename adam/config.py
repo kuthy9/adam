@@ -63,11 +63,11 @@ class ClockConfig:
 @dataclass
 class MindConfig:
     slots: int = 7                     # “此刻”默认装得下几样东西；唤起高时变少，平静时变多
-    flash_tokens: int = 200            # 一闪而过的念头能写多长
+    flash_tokens: int = 400            # 一闪而过的念头能写多长（200 时真的大脑有一半被掐断，“→”写在最后，最先丢）
     normal_tokens: int = 600
     deep_tokens: int = 1500            # 认真想的时候
     thinking_extra_tokens: int = 4000  # 大脑支持深度思考时，认真想额外给的 token
-    min_tokens: int = 120              # 再慌、再困，一个念头至少能写这么长（要够写完一个念头加一行“→”）
+    min_tokens: int = 240              # 再慌、再困，一个念头至少能写这么长（要够写完一个念头加一行“→”）
     idle_min_minutes: float = 5.0      # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
     idle_max_minutes: float = 30.0     # 没事、心里平静时最多隔多久
 

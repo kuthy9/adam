@@ -241,7 +241,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "traits": {}, "mood": None, "world_seed": None, "days": 0.0, "thoughts": 0, "spent_brain": 0.0,
            "balance": None, "earned": 0.0, "depth": {}, "panics": 0, "truncated": 0.0,
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
-           "account_requests": {}, "missed": 0.0, "cut_before": 0.0, "missed_run": 0,
+           "account_requests": {}, "missed": 0.0, "cut_before": 0.0, "missed_run": 0, "flash_cap": None,
            "sleep_h_per_day": 0.0,
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
@@ -280,6 +280,9 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         row["depth"] = {k: round(v / n, 3) for k, v in Counter(d.get("depth") or "normal" for d in decisions).items()}
         row["panics"] = sum(1 for d in decisions if (d.get("appraisal") or {}).get("word") == "发慌")
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
+        # 一闪而过的念头实际用过的最大长度上限：配置里要是还写着旧的数，这里看得出来
+        caps = [int((d.get("params") or {}).get("max_tokens") or 0) for d in decisions if d.get("depth") == "flash"]
+        row["flash_cap"] = max(caps) if any(caps) else None
         lost = [missed_move(d) for d in decisions]   # 想动没动成：它写了“→”，身体没认出来
         cut = [cut_before(d) for d in decisions]     # 话没说完就断了：还没写到“→”，就被长度上限掐断
         row["missed"] = round(sum(lost) / n, 3)
@@ -318,7 +321,9 @@ def summarize(cfg: Config, name: str, folder: str | Path, errors: dict | None = 
             brains.append(f"{b}（{c.model or c.provider}）")
         except (KeyError, ValueError):
             brains.append(b)
+    caps = [r["flash_cap"] for r in rows if r["flash_cap"]]
     return {"name": name, "version": "、".join(versions), "cap_usd": cap, "brain": "、".join(brains),
+            "flash_cap": max(caps) if caps else None,
             "at": datetime.now().isoformat(timespec="seconds"), "individuals": rows}
 
 
@@ -354,9 +359,10 @@ def _pct(x: float) -> str:
 def text(summary: dict) -> str:
     rows = summary["individuals"]
     money = lambda x: "—" if x is None else f"${x:.2f}"   # noqa: E731
+    flash = f"一闪而过的念头最长 {summary['flash_cap']} token · " if summary.get("flash_cap") else ""
     parts = [f"# 一批个体：{summary['name']}", "",
              f"框架 {summary['version']} · 大脑 {summary['brain']} · 每条命调用大脑的花费上限 ${summary['cap_usd']:.2f} · "
-             f"汇总于 {summary['at']}", "",
+             f"{flash}汇总于 {summary['at']}", "",
              "同一份底稿基因、同一个大脑；不同的是个体特征和各自的沙盒世界。时间是加速的（模拟时钟），“天”是它过的日子。", "",
              "## 活得怎么样", "",
              _table(["个体", "状态", "活了几天", "死因", "念头", "花的真钱", "余额", "挣到", "每天睡几小时", "发慌",

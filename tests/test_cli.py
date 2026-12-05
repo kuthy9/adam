@@ -240,3 +240,12 @@ def test_docs_after_the_second_real_batch():
     assert "`cut_before`" in logs and "话没说完就断了" in logs
     for must in ("ToolSpec.ops", "→ project start {…}", "话没说完就断了"):
         assert must in claude, must
+
+
+def test_the_example_config_and_readme_carry_the_longer_flash_thought():
+    mind = load_config(str(ROOT / "config.example.yaml")).mind
+    assert (mind.flash_tokens, mind.min_tokens, mind.normal_tokens) == (400, 240, 600)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for must in ("一闪而过的念头最长", "mind.flash_tokens", "mind.min_tokens"):
+        assert must in readme, must          # 告诉 Kris 怎么看出 NAS 上的旧配置还压着新的数
+    assert "`flash_cap`" in (ROOT / "logs" / "README.md").read_text(encoding="utf-8")

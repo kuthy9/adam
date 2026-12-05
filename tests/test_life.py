@@ -676,7 +676,7 @@ def test_panic_leaves_only_a_flash_even_for_a_message(tmp_path):
     life.inner.affect.arousal, life.inner.affect.valence = 0.95, -0.6
     life.run(max_steps=1)
     d = decisions(life)[0]
-    assert d["depth"] == "flash" and d["params"]["max_tokens"] == 120 and d["params"]["thinking"] is False
+    assert d["depth"] == "flash" and d["params"]["max_tokens"] == 240 and d["params"]["thinking"] is False   # 最慌的时候：最短的长度
     assert d["mind"]["clarity"] < 0.35 and d["mind"]["stance"] == "怕" and d["slots"] == 4
     assert d["mind"]["heat"] == 1.0 and d["mind"]["tilt"] < 0 and d["mind"]["tempo"] == 0.5
 
