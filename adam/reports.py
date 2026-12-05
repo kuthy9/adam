@@ -12,6 +12,7 @@ import copy
 from collections import Counter
 from pathlib import Path
 
+from . import prompts
 from .genome import Genome, save_genome
 from .logs import EventLog
 
@@ -63,9 +64,21 @@ def missed_move(d: dict) -> bool:
 
 
 def cut_before(d: dict) -> bool:
-    """这一条念头是不是“话没说完就断了”：写到长度上限被掐断，还没写完一行认得出的“→”，什么都没做，
-    而且不是“想动没动成”（断在“→”那一行里的算那一样，不重复算）。它只知道话没说完。"""
+    """写到长度上限被掐断，还没写到“→”，什么都没做（它只知道话没说完）。断在“→”那一行里的是“想动没动成”。"""
     return bool(d.get("truncated")) and not d.get("act") and not missed_move(d)
+
+
+# 没能动的两种原因，对着两根杠杆。汇总和尸检按这两样报；“想动没动成”（missed_move）是每小时摘要用的老口径。
+def unread(d: dict) -> bool:
+    """写法不认：它写完了一行“→”，身体没认出来。要改的是身体认的写法。
+    0.3.2 之前的日志没有原因，断在“→”那一行里的分不出来，也算在这里。"""
+    return missed_move(d) and d.get("missed") != prompts.MISSED_CUT
+
+
+def cut_short(d: dict) -> bool:
+    """话被掐断：这一刻的话写到长度上限被掐断——还没写到“→”，或者“→”那一行写到一半——什么都没做。
+    要调的是长度。"""
+    return cut_before(d) or (missed_move(d) and d.get("missed") == prompts.MISSED_CUT)
 
 
 def compute_autopsy(log: EventLog, cause: str) -> dict:
@@ -106,7 +119,8 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
         "injections": sum(1 for m in monitor if m.get("kind") == "injection_stripped"),
         "deviations": sum(1 for m in monitor if m.get("kind") == "costly_deviation"),
         "missed": sum(1 for d in decisions if missed_move(d)),
-        "cut_before": sum(1 for d in decisions if cut_before(d)),
+        "unread": sum(1 for d in decisions if unread(d)),
+        "cut_short": sum(1 for d in decisions if cut_short(d)),
         "spent": round(sum(d.get("cost_usd", 0) for d in decisions), 4),
         "loop_at_end": loop, "curve": curve,
         "last_decisions": [
@@ -134,7 +148,7 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 - 一生挣到的钱：${stats['income']}（作品卖出 {stats['sales']} 次）；思考花掉 ${stats['spent']}
 - 做过的事：{tools}
 - 临终时的循环：{stats['loop_at_end']}
-- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，想动没动成 {stats['missed']} 次，话没说完就断了 {stats['cut_before']} 次
+- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，写法不认 {stats['unread']} 次，话被掐断 {stats['cut_short']} 次
 
 ## 一生的曲线（每 10% 的平均值）
 

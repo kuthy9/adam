@@ -464,8 +464,8 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
     assert (a["missed"], a["missed_run"]) == (0.625, 3) and (b["missed"], b["missed_run"]) == (0.25, 1)
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x2-a") and "%" in x)
-    assert "想动没动成" in text and "最长连着几次" in text and "| 62% | 0% | 3 |" in line
-    assert "想动没动成 62%" in cohort.brief(s)                                       # 命令行和通知里也看得到
+    assert "写法不认" in text and "最长连着几次" in text and "| 62% | 0% | 3 |" in line
+    assert "写法不认 62%" in cohort.brief(s)                                         # 命令行和通知里也看得到
     assert "0.3.2 起" in text                                                         # 更早的批次没有被告知过，别写得像告知过
     unborn = cohort._row(cfg, tmp_path / "genomes" / "x2" / "没有这个.yaml")
     assert (unborn["missed"], unborn["missed_run"]) == (0.0, 0)
@@ -490,20 +490,33 @@ def test_the_summary_counts_thoughts_cut_off_before_the_action(tmp_path):
     fake_life(cfg, folder, "x3-c", [cut_in_arrow, cut])           # 断在“→”那一行里的，算想动没动成，不重复算
     s = cohort.summarize(cfg, "x3", folder)
     a, b, c = s["individuals"]
-    assert (a["missed"], a["cut_before"], a["missed_run"]) == (0.167, 0.333, 3)     # 连着没能动：两样都算
-    assert (b["missed"], b["cut_before"], b["missed_run"]) == (0.25, 0.25, 2)
-    assert (c["missed"], c["cut_before"], c["missed_run"]) == (0.5, 0.5, 2)
+    # 两列对着两根杠杆：写法不认（改写法）｜话被掐断（调长度）。断在“→”那一行里的是长度的事，算在话被掐断里
+    assert (a["unread"], a["cut_short"], a["missed_run"]) == (0.167, 0.333, 3)      # 连着没能动：两样都算
+    assert (b["unread"], b["cut_short"], b["missed_run"]) == (0.25, 0.25, 2)        # 0.3.1 的日志没有原因：分不出，照旧算写法
+    assert (c["unread"], c["cut_short"], c["missed_run"]) == (0.0, 1.0, 2)
+    assert (a["missed"], c["missed"]) == (0.167, 0.5)                               # “想动没动成”原来的口径还在（每小时摘要用的那个）
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x3-a") and "%" in x)
-    assert "话没说完就断了" in text and "| 17% | 33% | 3 |" in line
-    assert "两样都算" in text
-    assert "想动没动成 17%，话被掐断 33%" in cohort.brief(s)
+    assert "| 个体 | 写法不认 | 话被掐断 | 最长连着几次 |" in text and "| 17% | 33% | 3 |" in line
+    assert next(x for x in text.splitlines() if x.startswith("| x3-c") and "%" in x).startswith("| x3-c | 0% | 100% | 2 |")
+    assert "两样都算" in text and "flash_tokens" in text                            # 图例说清楚哪一列对着哪根杠杆
+    assert "写法不认 17%，话被掐断 33%" in cohort.brief(s)
     unborn = cohort._row(cfg, tmp_path / "genomes" / "x3" / "没有这个.yaml")
-    assert unborn["cut_before"] == 0.0
+    assert (unborn["unread"], unborn["cut_short"]) == (0.0, 0.0)
 
 
-def test_cut_before_is_told_apart_from_a_missed_move():
+def test_the_two_reasons_a_moment_could_not_move():
     from adam import reports
+    wrote_badly = {"act": None, "missed": "那一行我没写成身体认得的样子", "fallback": True, "truncated": False}
+    cut_in_arrow = {"act": None, "missed": "那一行没写完就断了", "fallback": True, "truncated": True}
+    cut_early = {"act": None, "missed": "", "fallback": False, "truncated": True}
+    long_but_unreadable = {"act": None, "missed": "那一行我没写成身体认得的样子", "fallback": True, "truncated": True}
+    assert [reports.unread(d) for d in (wrote_badly, cut_in_arrow, cut_early, long_but_unreadable)] == [True, False, False, True]
+    assert [reports.cut_short(d) for d in (wrote_badly, cut_in_arrow, cut_early, long_but_unreadable)] == [False, True, True, False]
+    moved = {"act": "do", "missed": "身体一刻只动一下", "truncated": True}
+    assert not reports.unread(moved) and not reports.cut_short(moved)
+    old = {"act": None, "fallback": True, "truncated": True}                     # 0.3.1：没有原因，分不出
+    assert reports.unread(old) and not reports.cut_short(old)
     assert reports.cut_before({"act": None, "missed": "", "fallback": False, "truncated": True})
     assert not reports.cut_before({"act": None, "missed": "那一行没写完就断了", "fallback": True, "truncated": True})
     assert not reports.cut_before({"act": "do", "missed": "", "truncated": True})
@@ -517,12 +530,13 @@ def test_the_summary_says_how_long_a_flash_thought_could_be(tmp_path):
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "x4"
     flash = lambda n: {"act": "do", "depth": "flash", "params": {"max_tokens": n, "depth": "flash"}}   # noqa: E731
-    fake_life(cfg, folder, "x4-a", [flash(400), flash(240), {"act": "do", "depth": "normal", "params": {"max_tokens": 600}}])
-    fake_life(cfg, folder, "x4-b", [flash(400)])
+    fake_life(cfg, folder, "x4-a", [flash(400), flash(260), {"act": "do", "depth": "normal", "params": {"max_tokens": 100}}])
+    fake_life(cfg, folder, "x4-b", [flash(380), flash(240)])
     s = cohort.summarize(cfg, "x4", folder)
-    assert s["flash_cap"] == 400 and [r["flash_cap"] for r in s["individuals"]] == [400, 400]
-    assert "一闪而过的念头最长 400 token" in cohort.text(s).splitlines()[2]
+    assert [(r["flash_cap"], r["flash_floor"]) for r in s["individuals"]] == [(400, 260), (380, 240)]
+    assert (s["flash_cap"], s["flash_floor"]) == (400, 240)          # 整批：用过的最长和最短（平常的念头不算）
+    assert "一闪而过的念头最长 400、最短 240 token" in cohort.text(s).splitlines()[2]
     old = tmp_path / "genomes" / "x5"
     fake_life(cfg, old, "x5-a", [{"act": "do", "depth": "flash"}, {"act": "do"}])        # 更早的日志没记上限
     s = cohort.summarize(cfg, "x5", old)
-    assert s["flash_cap"] is None and "一闪而过的念头最长" not in cohort.text(s)
+    assert s["flash_cap"] is None and s["flash_floor"] is None and "一闪而过的念头最长" not in cohort.text(s)

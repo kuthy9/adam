@@ -375,20 +375,24 @@ def test_the_op_word_after_a_capability_name(tmp_path):
 def test_declared_ops_match_what_the_brain_is_shown(tmp_path):
     seen = 0
     for s in specs(tmp_path):
+        assert bool(s.ops) == ("op" in s.args), s.name      # 有 op 这个参数的能力，都得声明它认哪几个取值
         if s.ops:
             seen += 1
             assert set(s.ops) == set(re.findall(r"[A-Za-z_]+", s.args["op"])), s.name   # 给大脑看的取值和身体认的取值是同一份
+            assert set(s.bare_ops) <= set(s.ops), s.name
     assert seen == 2          # project 和 sandbox
+    by = {s.name: s for s in specs(tmp_path)}
+    assert by["sandbox"].bare_ops == ("look",) and by["project"].bare_ops == ()   # 只有“看看”不带别的参数也是一件完整的事
 
 
 def test_a_missed_move_says_what_the_body_would_read(tmp_path):
     s = specs(tmp_path)
     t = parse_thought("→ project note 研究课题 #1：骨架 x²+9x+4", s)
-    assert t.hint == "身体认得的写法是：→ 做：project {…}，参数（op、name、note）都写在花括号里，花括号前后不带别的字。"
+    assert t.hint == "身体认得的写法是：→ 做：project {…}，用得到的参数（op、name、note）写在花括号里，花括号前后不带别的字。"
     said = prompts.missed_text(t)
     assert said.index("我写的是：→ project note") < said.index("身体认得的写法是")     # 认得的写法放在最后
-    assert parse_thought("→ sandbox", s).hint.startswith("身体认得的写法是：→ 做：sandbox {…}，参数（op、id、content）")
-    assert parse_thought('→ read_web <url: "https://example.com">', s).hint.startswith("身体认得的写法是：→ 做：read_web {…}，参数（url）")
+    assert parse_thought("→ sandbox", s).hint.startswith("身体认得的写法是：→ 做：sandbox {…}，用得到的参数（op、id、content）")
+    assert parse_thought('→ read_web <url: "https://example.com">', s).hint.startswith("身体认得的写法是：→ 做：read_web {…}，用得到的参数（url）")
     for raw, kw in (('→ 读_网页 {"url":"https://example.com"}', {}), ("→ 歇：3", {}), ("→ 然后呢", {}),
                     ('→ 做：sandbox {"op":"do', {"truncated": True})):
         t = parse_thought(raw, s, **kw)
@@ -399,12 +403,12 @@ def test_a_missed_move_says_what_the_body_would_read(tmp_path):
 def test_an_op_word_is_never_taken_as_free_content(tmp_path):
     """有 op 的能力哪怕只有一个参数：op 词后面跟着话，就是没写成；不把整句当成那个参数的内容。"""
     from adam.tools import ToolSpec
-    one = [ToolSpec("lamp", "开灯或者关灯。", {"op": "on / off"}, ops=("on", "off"))]
+    one = [ToolSpec("lamp", "开灯或者关灯。", {"op": "on / off"}, ops=("on", "off"), bare_ops=("on", "off"))]
     assert parse_thought("→ lamp on", one).args == {"op": "on"}
     assert parse_thought("→ 做：lamp：off。", one).args == {"op": "off"}
     for raw in ("→ 做：lamp on 一会儿再关", "→ lamp：on 然后睡"):
         t = parse_thought(raw, one)
-        assert t.act is None and t.hint.startswith("身体认得的写法是：→ 做：lamp {…}，参数（op）"), raw
+        assert t.act is None and t.hint.startswith("身体认得的写法是：→ 做：lamp {…}，用得到的参数（op）"), raw
     assert parse_thought("→ 做：lamp 亮一点", one).args == {"op": "亮一点"}      # 不是 op 词：照旧是“只有一个参数的能力直接写内容”
 
 
@@ -425,8 +429,39 @@ def test_the_situation_says_how_much_the_rent_is():
     text = prompts.inner_system(Genome(id="g"), [], rent=0.30, **blank)
     assert "我住的地方要交房租：每天 $0.30，随着时间一点一点从账上扣，睡着也扣。账上的钱用完，我就不存在了。" in text
     assert "每天 $0.10，" in prompts.inner_system(Genome(id="g"), [], rent=0.1, **blank)
-    assert "每天 $0.0050，" in prompts.inner_system(Genome(id="g"), [], rent=0.005, **blank)     # 很小的数不写成 $0.00
+    for rent, shown in ((0.005, "$0.005"), (0.125, "$0.125"), (0.01, "$0.01"), (1, "$1.00"), (2.5, "$2.50"), (0.015, "$0.015")):
+        assert f"每天 {shown}，" in prompts.inner_system(Genome(id="g"), [], rent=rent, **blank), rent   # 扣多少就写多少，不四舍五入掉
     for none in (None, 0, 0.0):
         t = prompts.inner_system(Genome(id="g"), [], rent=none, **blank)
         assert "我住的地方每天要交房租。账上的钱用完" in t and "$0.00" not in t
     assert "我住的地方每天要交房租。" in prompts.inner_system(Genome(id="g"), [], **blank)        # 不传：原来那句
+
+
+# --- 独立审查之后（0.3.3）---
+
+def test_an_op_word_alone_is_done_only_when_it_is_a_whole_action(tmp_path):
+    """“看看”不带别的参数也是一件事；“去做”“记一笔”离了参数不成一件事：不照着半截去做。"""
+    s = specs(tmp_path)
+    assert parse_thought("→ sandbox look", s).args == {"op": "look"}
+    assert parse_thought('→ sandbox look\n{"随手写的": 1}', s).args == {"op": "look"}
+    for raw in ("→ sandbox do", "→ sandbox do：", "→ project done。", "→ project note", "→ 做：project start",
+                '→ sandbox do\n{"id":"research-1","content":"探测 1"}', "→ project note\n研究课题 #1：骨架"):
+        t = parse_thought(raw, s)
+        assert t.act is None and t.fallback and "做什么" in t.missed and t.hint, raw
+    cut = parse_thought('想好了。\n→ sandbox do\n{"id": "hold-1", "content": "咖啡', s, truncated=True)
+    assert cut.act is None and cut.tool is None
+    said = prompts.missed_text(parse_thought("→ sandbox do", s))
+    assert "我没写要用它做什么" in said and said.endswith("花括号前后不带别的字。") and "→ 做：sandbox {…}" in said
+
+
+def test_op_word_strictness(tmp_path):
+    s = specs(tmp_path)
+    for raw in ('→ sandbox do {"id":"research-1","content":"探测 1"} 不对，先别',     # 对象后面跟着反悔的话
+                "→ sandbox Look", '→ sandbox Do {"id":"x"}', "→ SANDBOX look",       # 一字不差，大小写也算
+                '→ sandbox done {"id":"x"}', "→ sandbox looking", '→ project star {"name":"x"}'):   # 不按开头几个字母认
+        t = parse_thought(raw, s)
+        assert t.act is None and t.tool is None, raw
+    t = parse_thought('交。\n→ sandbox do {"id":"hold-1",\n"content":"两行"}\n（等回音。）', s)
+    assert t.act == "do" and t.text == "交。\n（等回音。）"            # 折到下一行的参数不算念头
+    t = parse_thought('交。\n→ sandbox do {"op":"look",\n"id":"hold-1"}\n（等回音。）', s)
+    assert t.act is None and '"id":"hold-1"}' in t.text              # 没做：那几行还是它写下的话

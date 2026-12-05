@@ -87,7 +87,8 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
     不猜：参数是紧跟在能力名后面的一个 JSON 对象（可以写到下一行），对象后面这一行只能剩收尾的标点——
     前面夹着半句话（op=do {…}）、后面跟着话（{…} 不对，先别）、要参数却没写，都不做。
     一处例外：能力自己声明了 op 的取值（ToolSpec.ops）时，能力名后面紧跟着的那一个词如果是其中之一，就是 op
-    （→ project start {…}、→ sandbox look）；它后面仍然只能是一个对象或什么都没有。
+    （→ project start {…}、→ sandbox look）；它后面仍然只能是一个对象，或者什么都没有——后一种只在这个 op
+    不带别的参数也是一件完整的事（ToolSpec.bare_ops）时才做。
     只有一个参数的能力可以直接写内容（省了“做：”时要有冒号）。
     truncated：这段话是写到长度上限被截断的。没写完的那一行“→”（或者没写完的参数）不照着半句话去做。"""
     raw = (raw or "").strip()
@@ -148,9 +149,9 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
                     elif end < 0 and truncated:                                # 参数没写完，话就断了
                         why, after = prompts.MISSED_CUT, []
                 elif not arg_text:
-                    if op:
+                    if op and op in spec.bare_ops:   # “看看”不带别的参数也是一件完整的事
                         args = {"op": op}
-                    elif spec.args:
+                    elif spec.args:                  # 要参数却没写（“去做”“记一笔”离了参数不成一件事）
                         why = prompts.MISSED_NO_ARGS
                     else:
                         args = {}

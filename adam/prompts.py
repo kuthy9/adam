@@ -24,8 +24,8 @@ def inner_system(genome: Genome, specs: list, story: str, values: list, concerns
     """不变的那一段：处境的事实、硬规则、身体、一直在心里的东西。rent：房租每天多少钱（处境里的一个事实）。"""
     rent_line = "我住的地方每天要交房租。"
     if rent and rent > 0:   # 数额和怎么扣是它处境里的事实：不写出来，它从第一天起就挂在心上、到处去问
-        money = f"${rent:.2f}" if rent >= 0.01 else f"${rent:.4f}"
-        rent_line = f"我住的地方要交房租：每天 {money}，随着时间一点一点从账上扣，睡着也扣。"
+        whole, _, frac = f"{rent:.4f}".rstrip("0").partition(".")   # 扣多少就写多少：至少两位小数，多的不抹掉
+        rent_line = f"我住的地方要交房租：每天 ${whole}.{frac.ljust(2, '0')}，随着时间一点一点从账上扣，睡着也扣。"
     rules = "\n".join(f"- {r}" for r in genome.red_lines)
     body = "\n".join(
         f"- {t.name}：{t.does}\n  参数：" + ("；".join(f"{k}（{v}）" for k, v in t.args.items()) or "无")
@@ -67,7 +67,8 @@ def inner_system(genome: Genome, specs: list, story: str, values: list, concerns
 """
 
 
-# 想动没动成的时候，身体怎么说（都是第一人称；只说发生了什么，不说该怎么做）
+# 想动没动成的时候，身体怎么说（都是第一人称；说发生了什么。写法的事另有一行说身体认得怎样写，见 usage；
+# 都不说它该去做什么）
 MISSED_UNREADABLE = "那一行我没写成身体认得的样子"
 MISSED_NO_SUCH = "我没有“{name}”这样东西"
 MISSED_NO_CUE = "我没写想起什么"
@@ -81,7 +82,7 @@ LINE_MAX = 160   # “我写的是：……”里最多带回多少字；长了�
 
 def usage(spec) -> str:
     """这样能力，身体认得的写法（没动成而且看得出它想用哪样能力时，跟在那句话后面）。"""
-    return (f"身体认得的写法是：→ 做：{spec.name} {{…}}，参数（{'、'.join(spec.args)}）都写在花括号里，"
+    return (f"身体认得的写法是：→ 做：{spec.name} {{…}}，用得到的参数（{'、'.join(spec.args)}）写在花括号里，"
             "花括号前后不带别的字。")
 
 

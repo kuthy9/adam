@@ -1261,7 +1261,7 @@ def test_the_autopsy_counts_moves_that_did_not_happen(tmp_path):
     life.run(max_steps=5)
     life.end("试验结束")
     autopsy = (tmp_path / "logs" / "lives" / "M8" / "尸检.md").read_text(encoding="utf-8")
-    assert "想动没动成 2 次" in autopsy and "模型输出坏掉" not in autopsy       # 多写的那一行、一片空白都不算
+    assert "写法不认 2 次，话被掐断 0 次" in autopsy and "模型输出坏掉" not in autopsy       # 多写的那一行、一片空白都不算
 
 
 # --- 独立审查之后补的 ---
@@ -1344,7 +1344,7 @@ def test_the_op_word_moves_the_body_and_a_miss_shows_the_way(tmp_path):
     assert d[0]["act"] == "do" and d[0]["tool"] == "sandbox" and d[0]["result"]["ok"] and d[0]["missed"] == ""
     assert d[1]["act"] is None and d[1]["missed"]
     p = thoughts(client)[2].prompt
-    assert "身体认得的写法是：→ 做：project {…}，参数（op、name、note）" in p
+    assert "身体认得的写法是：→ 做：project {…}，用得到的参数（op、name、note）" in p
     assert p.index("我写的是：→ project note") < p.index("身体认得的写法是")
 
 
@@ -1359,7 +1359,7 @@ def test_the_autopsy_counts_thoughts_cut_off_before_the_action(tmp_path):
     life.run(max_steps=3)
     life.end("试验结束")
     autopsy = (tmp_path / "logs" / "lives" / "M21" / "尸检.md").read_text(encoding="utf-8")
-    assert "想动没动成 1 次" in autopsy and "话没说完就断了 1 次" in autopsy
+    assert "写法不认 0 次，话被掐断 2 次" in autopsy          # 断在“→”之前、断在“→”那一行里，都是长度的事
 
 
 def test_the_brain_is_told_its_rent(tmp_path):

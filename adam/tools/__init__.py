@@ -25,6 +25,7 @@ class ToolSpec:
     args: dict
     outward: bool = False
     ops: tuple = ()   # 有“op”这个参数的能力：它认哪几个取值。身体靠这个认“能力 op {…}”的写法
+    bare_ops: tuple = ()   # 其中哪几个不带别的参数也是一件完整的事（→ sandbox look）；别的离了参数不照着做
 
 
 @dataclass
