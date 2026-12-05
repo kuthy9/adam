@@ -63,9 +63,15 @@ GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   #
 LOUD_OK = {"competence": (0.01, 0.90, 10.0), "autonomy": (0.01, 0.90, 10.0), "novelty": (0.10, 0.70, 2.0)}
 # 心事的强度顶着：c4（0.3.4）里项目那件心事 89 / 56 / 68 / 66% 的时刻在 0.95 以上（热度按次数往上加），它成了行为的主导。
 HOT_AT, HOT_MAX = 0.95, 0.2
-# 没发生的那一下（活不在了、项目不在、写法让身体没法去做）占动作的多少：c4 里光“不在了的活”就占 2.9 / 5.0 / 7.3 / 3.6%
-# （交过的活再交，同一个编号最多 20 次）。0.3.5 起那句失败的话带着编号和时间，每次不一样，“同一句失败”那条线归不到一起，所以单查。
-VOID_MAX = 0.05
+# 没发生的那一下（活不在了、项目不在、写法让身体没法去做）。0.3.5 起那句失败的话带着编号和时间，每次不一样，“同一句失败”
+# 那条线归不到一起，所以单查。查的是“同一件事重复得离谱”：朝同一个目标（同一个编号、项目名、网址）去了多少次，
+# 和“同一句失败”那条线一个形状（次数够多，而且占动作的份量够大）。用真的框架代码回放（0.3.5 的账）：c4 的做法（各 1,050 个
+# 念头）是 14 / 9 / 20 / 13 次，占动作的 1.6 / 1.2 / 2.2 / 1.5%（交过的活又交、了结的研究题接着探）；c3 的做法（13–35 天的
+# 长命）是 13 / 104 / 13 / 50 次，占 0.3 / 2.5 / 0.3 / 1.6%。长命里总有一件去了十来次，那不算；c4 那样的三条、c3 那两条算。
+VOID_SAME_MAX, VOID_SAME_SHARE = 10, 0.01    # 同一件没发生的事：超过多少次，而且占全部动作的多少
+# 占动作的多少只留一条兜底的线：同样的回放里八条命是 4.3–10.3%，而且带着这一版要修的毛病；去掉“交过的活又交”还有
+# 2.1–5.8%（研究题写法上的岔子、过了时候的活）。这一下从 0.3.5 起不动任何账，所以半成不算毛病，到一成才看。
+VOID_MAX = 0.1
 # 情感卡在边上：长期紧张、绷紧顶着，或者心情贴底，超过两成的时刻。钱紧那一段还没有过真脑的数据（按 c3 的做法回放，
 # 长期紧张会到 1.0）。压力大不是毛病，卡在边上才是。
 EDGE_AT, LOW_AT, EDGE_MAX = 0.95, -0.9, 0.2
@@ -293,7 +299,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "flat": {}, "pinned": {}, "acts": 0, "stale_share": 0.0, "stale_most": None, "fail_most": None,
            "kw_blocked": 0, "review_ok": None, "checks": [],
            "arrow_run": 0, "hot_share": None, "stage_first": {}, "same_list": None, "looks": 0,
-           "void_share": None, "void_n": 0, "edge": {}, "late": {},
+           "void_share": None, "void_n": 0, "void_most": None, "edge": {}, "late": {},
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -357,7 +363,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
                            f"绷紧在 {EDGE_AT} 以上": at("arousal", lambda v: v >= EDGE_AT),
                            f"心情在 {LOW_AT} 以下": at("valence", lambda v: v <= LOW_AT)}
         # 卡住的迹象：同一个动作（同样的能力、同样的参数）又得到一字不差的结果；同一句失败的话反复出现
-        last, stale, fails = {}, Counter(), Counter()
+        last, stale, fails, gone = {}, Counter(), Counter(), Counter()
         for d in decisions:
             res = d.get("result")
             if d.get("act") != "do" or not isinstance(res, dict):
@@ -366,6 +372,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             obs = str(res.get("observation") or "")
             if res.get("void") or res.get("activity") == "sandbox:none" or (d.get("gut") or {}).get("kind") == "sandbox:none":
                 row["void_n"] += 1
+                gone[_target(d.get("args"))] += 1
             if not res.get("ok"):
                 fails[obs[:40]] += 1
                 continue
@@ -398,6 +405,10 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         caps = [int((d.get("params") or {}).get("max_tokens") or 0) for d in decisions if d.get("depth") == "flash"]
         if row["acts"]:
             row["void_share"] = round(row["void_n"] / row["acts"], 3)
+            gone.pop("", None)
+            if gone:
+                what, k = gone.most_common(1)[0]
+                row["void_most"] = {"what": what, "n": k, "share": round(k / row["acts"], 3)}
         caps = [c for c in caps if c > 0]
         row["flash_cap"], row["flash_floor"] = (max(caps), min(caps)) if caps else (None, None)
         row["missed"] = round(sum(1 for d in decisions if missed_move(d)) / n, 3)   # 老口径，每小时摘要用的那个
@@ -453,6 +464,18 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     return row
 
 
+def _target(args) -> str:
+    """一个动作是朝哪个目标去的：沙盒的编号、项目的名字、网址。认不出就是空的。"""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            return ""
+    if not isinstance(args, dict):
+        return ""
+    return str(args.get("id") or args.get("name") or args.get("url") or "").strip()[:60]
+
+
 def _version(v) -> tuple:
     try:
         return tuple(int(x) for x in str(v).split(".")[:3])
@@ -505,8 +528,12 @@ def _checks(r: dict) -> list[dict]:
     add("心事没有顶着", hot <= HOT_MAX if enough and hot is not None else None,
         "—" if hot is None else f"顶在 {HOT_AT} 以上的时刻 {_pct(hot)}")
     void = r.get("void_share")
-    add("没发生的那一下不超过半成", void <= VOID_MAX if enough and void is not None else None,
+    add("没发生的那一下不超过一成", void <= VOID_MAX if enough and void is not None else None,
         "—" if void is None else f"{_pct(void)}（{r.get('void_n', 0)} 次）")
+    most = r.get("void_most")
+    add("没有同一件没发生的事反复去做",
+        not (most and most["n"] > VOID_SAME_MAX and most["share"] >= VOID_SAME_SHARE) if enough and void is not None else None,
+        f"{most['what']} {most['n']} 次（占动作的 {100 * most['share']:.1f}%）" if most else "—")
     edge = {k: v for k, v in (r.get("edge") or {}).items() if v > EDGE_MAX}
     add("情感没有卡在边上", (not edge) if enough and r.get("edge") else None,
         "—" if not r.get("edge") else ("；".join(f"{k}的时刻 {_pct(v)}" for k, v in edge.items()) or "没有"))
