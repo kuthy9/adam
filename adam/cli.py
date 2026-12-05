@@ -315,9 +315,10 @@ def cmd_cohort(args, cfg) -> int:
         except OSError:
             print(f"找不到底稿基因 {args.base}。")
             return 1
-        kids = cohort.spawn(base, args.name, args.n)
+        kids = cohort.spawn(base, args.name, args.n, like=args.like or "")
         cohort.write(kids, folder)
-        print(f"从 {base.id} 生成了 {len(kids)} 个个体，基因在 {folder}/（出生前可以手改）：")
+        same = f"（和 {args.like} 是同样的个体：同样的特征和世界种子）" if args.like else ""
+        print(f"从 {base.id} 生成了 {len(kids)} 个个体{same}，基因在 {folder}/（出生前可以手改）：")
         for g in kids:
             traits = "  ".join(f"{cohort.TRAIT_CN.get(k, k)} {v:.2f}" for k, v in g.traits.items())
             mood = g.emotion_baseline["joy"] - g.emotion_baseline["anxiety"]
@@ -386,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
     cn.add_argument("name")
     cn.add_argument("--base", required=True, help="底稿基因，例如 genomes/gen1.yaml")
     cn.add_argument("--n", type=int, default=4, help="几个个体（默认 4）")
+    cn.add_argument("--like", help="照另一批的样子生成（同样的特征和世界种子），例如 --like c4；底稿和个数要和那一批一样")
     cr = ops.add_parser("run", help="并排跑这一批（沙盒 + 模拟时钟），跑完写汇总")
     cr.add_argument("name")
     cr.add_argument("--cap", type=float, default=cohort.DEFAULT_CAP, help="每条命调用大脑最多花多少美元（默认 5）")

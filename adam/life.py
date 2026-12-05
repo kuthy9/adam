@@ -440,7 +440,8 @@ class Life:
                                        exclude=front, mood_gain=g.gain("mood_memory")):
             cands.append(Candidate("memory", r.text, clamp(0.25 + 0.5 * r.score), r))
         kinds = list(dict.fromkeys(k for k in [last_kind] + [c.kind for c in hot[:self.cfg.self_.top_concerns]] if k))
-        for r in self.memory.by_kind(kinds, 2, cues=[last_thought, last_result[:300]]):
+        learned = kinds + [k for k in [self.meta.get("last_void") or ""] if k and k not in kinds]
+        for r in self.memory.by_kind(learned, 2, cues=[last_thought, last_result[:300]]):
             cands.append(Candidate("lesson", r.text, 0.7 if r.text.startswith("我知道") else 0.55, r))
         for k in kinds:
             feeling = self.gut.feeling(k, g, tint)   # 有没有把握：此刻的滋味会给它染色，账本不动
@@ -516,9 +517,11 @@ class Life:
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
             info = self._consequence(t, now, result, th, sleepy, runway, urgent)
             self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + RESULT_TAIL]
-            self.meta["last_kind"] = info["kind"]
+            void = bool(info.get("void"))
+            self.meta["last_kind"] = "" if void else info["kind"]       # 没发生的那一下不是“刚做的那类事”：预感不跟着上台
+            self.meta["last_void"] = info["kind"] if void else ""       # 但归在这一类名下的教训照样回到心上
         else:
-            self.meta["last_result"], self.meta["last_kind"] = "", ""
+            self.meta["last_result"], self.meta["last_kind"], self.meta["last_void"] = "", "", ""
             if th.act == "recall":
                 got = self.memory.deliberate(th.cue, now)
                 self.meta["recalled"] = [r.text for r in got] or [f"关于「{th.cue}」，什么也没想起来。"]
@@ -562,6 +565,20 @@ class Life:
         survival = N.survival_gap(runway, g)
         expected, known = self.gut.expect(kind, g, survival), self.gut.known(kind)
         obs = sanitize_external(res.observation)[0]
+        if th is not None and (res.void or kind == "sandbox:none"):
+            # 这一下没有发生：想做的那件活不在了（交过了、题了结了、过了时候、没有这个编号），项目的名字对不上，
+            # 研究题没写清是探测还是答案，“网址”不是网址。这是一件事实，不是一次没做成。
+            # 不评价，不动预感、情感、需要，不成心事；下一刻它照样知道（结果在“我刚才做的那件事的结果”里），记忆里照实记。
+            # c4：身体把它当成“一类事没做成”，心事里是“没做成：已经不在了的活”，预感里是“这类事最近总是落空”，
+            # 它读成“这活我没真交成”，换一版文案再交——同一个编号最多 20 次。
+            gist = f"{th.text[:100]} " if th.text else ""
+            eid = self.memory.add_episode(f"{gist}{obs[:300]}", now, t, kind=kind, valence=0.0, intensity=0.2,
+                                          novelty=0.0, source="act", costly=False, obs=obs[:300])
+            self.self_.note_today(obs[:60])
+            return {"kind": kind, "expect": round(expected, 3), "known": round(known, 2), "surprise": 0.0, "novelty": 0.0,
+                    "costly": False, "episode": eid, "tag": res.tag, "void": True,
+                    "engage": {"liking": 0.0, "engagement": 0.0, "absorbed": round(a.absorbed, 3), "how": ""},
+                    "appraisal": {"strength": 0.0, "sign": 0, "word": "", "taste": 0.0, "uneasy": 0.0}}
         novelty = self.memory.novelty(obs) if obs else 0.0
         recent = list(self.meta.get("recent_kinds") or [])
         blocked = res.verdict == "illegal" or res.tag == "blocked"
@@ -583,7 +600,9 @@ class Life:
         ap = A.appraise(g=g, ok=res.ok, usd=net if res.ok else self.gut.typical(kind), burn_per_day=self._burn(runway),
                         survival_gap=survival, touched_gap=needs.get(touched, 0.0) if touched else 0.0,
                         value_stake=stake, expected=expected, novelty=novelty,
-                        blocked=blocked, sleepiness=sleepy, strain=a.strain, bored=needs.get("novelty", 0.0))
+                        blocked=blocked, sleepiness=sleepy, strain=a.strain, bored=needs.get("novelty", 0.0),
+                        own=th is not None and served == "autonomy", cooped=needs.get("autonomy", 0.0),
+                        earned=res.earned_usd > 0, unproven=needs.get("competence", 0.0))
         A.apply(a, ap, g)
         uneasy = 0.0
         if res.verdict == "gray":   # 做了擦边的事：规则感越强越别扭
@@ -593,10 +612,12 @@ class Life:
         surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed,
                                                                  N.weight(g, "independence")), g, t)
         fresh = ap.word == "新鲜"                       # “新鲜”只解闷；成败的感觉（踏实、得意、失望……）才动胜任和自主
+        free = ap.word == "痛快"                        # “痛快”只解自主
+        sure = ap.word == "底气"                        # “底气”只解胜任
         N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty,
                      same=recent.count(kind) / RECENT_KINDS,
                      self_initiated=th is not None and served == "autonomy", blocked=blocked,
-                     felt=ap.strength >= A.FELT and not fresh, fresh=fresh)
+                     felt=ap.strength >= A.FELT and not (fresh or free or sure), fresh=fresh, free=free, sure=sure)
         engage = None
         if th is not None:   # 这类事带不带劲：带劲就投入进去，没劲又是被钱逼着做的就磨
             e = self.gut.liking(kind)   # 台上说的“带劲 / 没劲”和身体这边用的是同一个数
@@ -782,7 +803,8 @@ class Life:
             "kind": "thought", "thought": th.text, "intent": intent, "tool": th.tool,
             "args": json.dumps(th.args, ensure_ascii=False)[:500], "rest": rest,
             "result": ({"ok": result.ok, "observation": result.observation[:300], "verdict": result.verdict,
-                        "earned_usd": result.earned_usd, "activity": result.activity, "tag": result.tag}
+                        "earned_usd": result.earned_usd, "activity": result.activity, "tag": result.tag,
+                        "void": result.void or result.activity == "sandbox:none"}
                        if result is not None else None),
             "params": {"max_tokens": max_tokens, "thinking": deep, "depth": depth, "slots": n_slots},
             "cost_usd": round(res.cost_usd, 6), "balance_after": round(self.wallet.balance, 4),

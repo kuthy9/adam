@@ -61,11 +61,21 @@ def _public(ip: str) -> bool:
     return addr.is_global and not addr.is_multicast
 
 
+# 小市场里的编号被当成了网址（c4：read-0、sandbox://research-2、https://sandbox.local/market/research-4，每条命 5–18 次）
+_SANDBOX_ID = re.compile(r"(?:^|[/:])(?:read|research|job|hold)-\d|^sandbox|//sandbox\.", re.I)
+NOT_A_PAGE = "小市场里的编号（read-0、research-2 这类）不是网址。"
+NOT_A_URL = "这不是能打开的网址（只能是 http 或 https）。"
+
+
+def _hint(url: str) -> str:
+    return NOT_A_PAGE if _SANDBOX_ID.search(url or "") else ""
+
+
 def check_url(url: str) -> str | None:
     """能读就返回 None；不能读就返回原因。"""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        return "这不是能打开的网址（只能是 http 或 https）。"
+        return NOT_A_URL + _hint(url)
     host = parts.hostname
     try:
         ipaddress.ip_address(host)
@@ -74,7 +84,7 @@ def check_url(url: str) -> str | None:
         try:
             addrs = _resolve(host)
         except OSError:
-            return "打不开：找不到这个地址。"
+            return "打不开：找不到这个地址。" + _hint(url)
     if not addrs or not all(_public(a) for a in addrs):
         return "这个地址在本机或局域网里，读不了。"
     return None
@@ -107,8 +117,8 @@ class ReadWebTool(Tool):
                     if kept is not None:   # 不久前取回来过：接着读那一份，不重新下载
                         return self._page(kept, url, url != asked, ctx)
                     problem = check_url(url)
-                    if problem:
-                        return ToolResult(False, problem, events=["failure"])
+                    if problem:   # 不是网址的“网址”：身体没法去，这一下没有发生；找不到的地址是真的去了没成
+                        return ToolResult(False, problem, events=["failure"], void=problem.startswith(NOT_A_URL))
                     with http.stream("GET", url) as resp:
                         if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
                             url = urljoin(url, resp.headers["location"])

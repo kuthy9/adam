@@ -74,6 +74,11 @@ def test_a_cohort_shares_a_draft_and_differs_in_person(tmp_path):
     assert [g.traits for g in cohort.spawn(base, "c1", 4)] == [g.traits for g in kids]             # 同名同结果
     assert [g.world_seed for g in cohort.spawn(base, "c1", 4)] == [g.world_seed for g in kids]
     assert cohort.spawn(base, "c2", 4)[0].traits != kids[0].traits
+    # 0.3.5：下一批可以是“同样的四个人”——特征、心情底色、世界种子都和那一批一样，只是编号不同，改动的效果能直接对比
+    again = cohort.spawn(base, "c9", 4, like="c1")
+    assert [g.id for g in again] == ["c9-a", "c9-b", "c9-c", "c9-d"]
+    assert [(g.traits, g.emotion_baseline, g.world_seed) for g in again] == [(g.traits, g.emotion_baseline, g.world_seed) for g in kids]
+    assert "c1" in again[0].notes and cohort.spawn(base, "c9", 4)[0].traits != kids[0].traits
 
 
 def test_cohort_genomes_are_files_kris_can_edit_before_birth(tmp_path):
@@ -132,6 +137,11 @@ def test_cli_new_run_status(tmp_path, capsys, monkeypatch):
     assert "c1-a" in out and "c1-b" in out and "精力" in out and (tmp_path / "genomes" / "c1" / "c1-b.yaml").exists()
     assert main(["--config", cfg_path, "cohort", "new", "c1", "--base", GEN1, "--n", "2"]) == 1     # 已经有了：不覆盖
     assert "换个名字" in capsys.readouterr().out
+    # 0.3.5：--like c1 生成“同样的两个人”，世界种子和特征都一样，编号是新的
+    assert main(["--config", cfg_path, "cohort", "new", "c2", "--base", GEN1, "--n", "2", "--like", "c1"]) == 0
+    said = capsys.readouterr().out
+    one, two = (load_genome(tmp_path / "genomes" / n / f"{n}-b.yaml") for n in ("c1", "c2"))
+    assert (two.id, two.traits, two.world_seed) == ("c2-b", one.traits, one.world_seed) and "和 c1 是同样的个体" in said
     assert main(["--config", cfg_path, "cohort", "run", "c1", "--serial", "--max-steps", "30"]) == 0
     assert "汇总" in capsys.readouterr().out
     assert main(["--config", cfg_path, "cohort", "status", "c1"]) == 0
@@ -494,7 +504,17 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
     fake_life(cfg, folder, "x2-c", [moved] * 30 + [lost] * 6)
     c = cohort.summarize(cfg, "x2", folder)["individuals"][2]
     assert (check(a, "写法不认")["ok"], check(a, "写法不认")["seen"]) == (False, "62%") and check(b, "写法不认")["ok"] is False
-    assert (check(a, "连着没能动")["ok"], check(c, "连着没能动")["ok"], check(c, "连着没能动")["seen"]) == (True, False, "6 次")
+    run = "连着写了“→”却没动成不超过 5 次"
+    assert (check(a, run)["ok"], check(c, run)["ok"], check(c, run)["seen"]) == (True, False, "6 次")
+    # 0.3.5：还没写到“→”就被长度掐断，是在想（c4-b 心算一道题，连着十个念头写满）：汇总里照样数，体检这条线不数
+    thinking_long = {"act": None, "fallback": False, "missed": "", "truncated": True}
+    half_arrow = {"act": None, "fallback": True, "missed": "那一行没写完就断了", "truncated": True}
+    fake_life(cfg, folder, "x2-d", [moved] * 60 + [thinking_long] * 10 + [moved] + [half_arrow] * 3 + [lost] * 3)
+    d = cohort.summarize(cfg, "x2", folder)["individuals"][3]
+    assert (d["missed_run"], d["arrow_run"], c["arrow_run"]) == (10, 6, 6) and check(d, run)["ok"] is False
+    fake_life(cfg, folder, "x2-e", [moved] * 60 + [thinking_long] * 10 + [moved] + [half_arrow] * 3)
+    e = cohort.summarize(cfg, "x2", folder)["individuals"][4]
+    assert (e["missed_run"], e["arrow_run"]) == (10, 3) and (check(e, run)["ok"], check(e, run)["seen"]) == (True, "3 次")
     assert check(c, "写法不认")["ok"] is True                                       # 36 个里 6 个：17%，在两成以内
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x2-a") and "%" in x)
@@ -637,12 +657,14 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
     assert d["stale_share"] == 0.0 and d["stale_most"] is None and check(d, "一字不差")["ok"] is True
     assert a["stale_share"] == pytest.approx(199 / 400, abs=0.001) and a["stale_most"] == {"what": "去小市场看看", "n": 199}
     assert a["fail_most"] == {"said": "这件活我已经交过了。", "n": 100, "share": 0.25}
+    assert a["void_most"] == {"what": "job-1-0", "n": 100, "share": 0.25}
+    assert check(a, "同一件没发生的事")["seen"] == "job-1-0 100 次（占动作的 25.0%）"
     assert a["flat"] == {"competence": 1.0, "autonomy": 1.0, "novelty": 0.0} and a["pinned"]["novelty"] == 1.0
     bad = [c["what"] for c in a["checks"] if c["ok"] is False]
     for what in ("胜任的缺口", "自主的缺口", "求新的缺口", "一字不差", "同一句失败", "哪一类事", "踏实",
-                 "胜任成了冲动", "自主成了冲动", "求新成了冲动"):
+                 "胜任成了冲动", "自主成了冲动", "求新成了冲动", "没发生的那一下", "同一件没发生的事"):
         assert any(what in x for x in bad), (what, bad)
-    assert check(a, "写法不认")["ok"] is True and check(a, "连着没能动")["ok"] is True
+    assert check(a, "写法不认")["ok"] is True and check(a, "却没动成")["ok"] is True
     assert "去小市场看看 199 次" in check(a, "一字不差")["seen"] and "这件活我已经交过了。" in check(a, "同一句失败")["seen"]
     assert check(a, "求新的缺口")["seen"] == "顶在 0.95 以上的时刻 100%" and check(a, "胜任的缺口")["seen"] == "贴在 0 上的时刻 100%"
     assert check(b, "胜任的缺口")["seen"] == "贴在 0 上的时刻 0%，顶在 0.95 以上的时刻 0%"     # 正常的：两头都写
@@ -659,14 +681,138 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
     assert "- 要看 · 胜任的缺口没有贴在 0 上，也没有顶着——k-a 贴在 0 上的时刻 100%" in top
     assert "k-b" not in top and "还看不出" in top and "正常" in top
     # 通知里只说几处、是谁的：细节在汇总最上面（三条命都结束了，所以整批的线也判了）
-    assert cohort.brief(s).splitlines()[-1] == "体检：12 处要看（k-a 10 处、整批 2 处）。先别放开跑，看汇总最上面的“体检”。"
+    assert cohort.brief(s).splitlines()[-1] == "体检：15 处要看（k-a 13 处、整批 2 处）。先别放开跑，看汇总最上面的“体检”。"
     fake_life(cfg, tmp_path / "genomes" / "k2", "k2-a", fine)
     meta_path = lives(cfg, "k2-a") / "life.json"
     meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "status": "alive"}), encoding="utf-8")
     ok = cohort.summarize(cfg, "k2", tmp_path / "genomes" / "k2")      # 一条还活着、没毛病的命
     # 三个需要都响过、也没有一直响（才活了一天也看得出）；整批里有一条命胜任响过，不用等都结束
-    assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（14 条，还看不出的 4 条）"
-    assert "- 要看" not in cohort.text(ok) and "- 正常的 14 条" in cohort.text(ok)
+    assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（20 条，还看不出的 6 条）"   # 这份手写的日志没有舞台、没有版本：0.3.5 的两条线看不出
+    assert "- 要看" not in cohort.text(ok) and "- 正常的 20 条" in cohort.text(ok)
+
+
+def test_the_checkup_sees_a_concern_pinned_on_stage_and_a_list_looked_at_again_and_again(tmp_path):
+    """c4（0.3.4）：项目那件心事 55–86% 的时刻顶在 0.95 以上、70–89% 的时刻排在舞台第一位；清单没变还接着看 39–73%。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "h"
+
+    def stage(heat, gut=0.83):
+        return [{"src": "concern", "text": "又想起那件挂着的事：我在做的「小店」", "sal": heat, "on": True},
+                {"src": "gut", "text": "自己的项目：这类事我心里有数", "sal": gut, "on": True},
+                {"src": "impulse", "text": "闷了", "sal": 0.4, "on": True}] if heat >= gut else [
+                {"src": "gut", "text": "自己的项目：这类事我心里有数", "sal": gut, "on": True},
+                {"src": "concern", "text": "又想起那件挂着的事：我在做的「小店」", "sal": heat, "on": True},
+                {"src": "impulse", "text": "闷了", "sal": 0.4, "on": True}]
+
+    def life(heat_of, same_of, looks=100, version="0.3.5"):
+        rows = []
+        for i in range(400):
+            look = i < looks
+            obs = (("（和上次看的时候一样，没有新的活。市场上的活大约一个钟头换一批。）\n" if same_of(i) else "") + f"[job-{i}-0] 第 {i} 件活"
+                   if look else f"第 {i} 回的结果。")
+            rows.append({**did("去小市场看看" if look else f"第{i}件", obs, tool="sandbox" if look else "diary",
+                               args='{"op": "look"}' if look else json.dumps({"n": i}),
+                               kind="sandbox:look" if look else ("diary", "project", "x")[i % 3]),
+                         "stage": stage(heat_of(i)), "version": version})
+        return rows
+    fake_life(cfg, folder, "h-a", life(lambda i: 1.0 if i % 10 < 7 else 0.5, lambda i: i % 10 < 7))     # 心事七成的时刻顶着；清单七成没变
+    fake_life(cfg, folder, "h-b", life(lambda i: 0.5 if i % 10 else 0.96, lambda i: i % 4 == 0))        # 一成的时刻顶着；两成半没变
+    fake_life(cfg, folder, "h-c", life(lambda i: 1.0, lambda i: True, looks=19))                        # 只看了 19 次市场：清单那条还看不出
+    fake_life(cfg, folder, "h-d", [{k: v for k, v in r.items() if k != "stage"} for r in life(lambda i: 1.0, lambda i: False, version="0.3.3")])
+    fake_life(cfg, folder, "h-e", life(lambda i: 1.0, lambda i: True)[:50])                             # 念头太少：心事那条还看不出
+    s = cohort.summarize(cfg, "h", folder)
+    a, b, c, d, e = s["individuals"]
+    hot = "心事没有顶着"
+    assert (e["hot_share"], check(e, hot)["ok"]) == (1.0, None)
+    # 清单没变还接着看：不是体检的线（它常常是回来取编号的，审查：c4 里这样的“看”26–39% 紧接着就去做了市场上的活），只在汇总里写出来
+    assert not [c for r in s["individuals"] for c in r["checks"] if "清单" in c["what"]]
+    assert (a["hot_share"], a["stage_first"], a["same_list"], a["looks"]) == (0.7, {"concern": 0.7, "gut": 0.3}, 0.7, 100)
+    assert (check(a, hot)["ok"], check(a, hot)["seen"]) == (False, "顶在 0.95 以上的时刻 70%")
+    assert (b["hot_share"], b["same_list"]) == (0.1, 0.25) and check(b, hot)["ok"] is True
+    assert check(c, hot)["ok"] is False and (c["looks"], c["same_list"]) == (19, 1.0)
+    # 0.3.3 的日志没有舞台，清单没变的时候也不说：两条都看不出，不当成 0%
+    assert (d["hot_share"], d["stage_first"], d["same_list"]) == (None, {}, None)
+    assert (check(d, hot)["ok"], check(d, hot)["seen"]) == (None, "—")
+    text = cohort.text(s)
+    top = text[text.index("## 体检"):text.index("## 活得怎么样")]
+    assert f"- 要看 · {hot}——h-a 顶在 0.95 以上的时刻 70%；h-c 顶在 0.95 以上的时刻 100%" in top
+    spent = text[text.index("## 把日子花在哪"):text.index("## 个体特征")]
+    assert "看市场 100 次，其中清单和上次一样的 70%" in spent and "看市场 100 次，其中清单和上次一样的 25%" in spent
+    who = text[text.index("## 舞台上谁排第一"):text.index("## 让它绷紧的是什么")]
+    assert "| 个体 | 心事 | 预感 | 冲动 | 记忆 | 教训 | 别的 | 心事顶着 |" in who
+    assert "| h-a | 70% | 30% | 0% | 0% | 0% | 0% | 70% |" in who and "| h-d | — | — | — | — | — | — | — |" in who
+
+
+def test_the_checkup_sees_what_did_not_happen_moods_at_the_edge_and_a_gap_still_climbing(tmp_path):
+    """0.3.5 的独立审查：换了话以后体检对“交过的活又交”失明（失败的话每次不一样，归不到一起）；没有一条线看情感层；
+    胜任两天半一路涨到 0.99，1000 个念头时“成了冲动 45%、顶着 4%”，两条线都报正常。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "v"
+
+    def life(void_every=0, strain=0.0, valence=0.2, arousal=0.3, climb=False, tail=(), same=0, bare=False, n=400):
+        rows = []
+        for i in range(n):
+            again = i % 20 == 0 and i // 20 < same                          # 同一个编号又去交：每次世界说的话都不一样
+            gone = again or (bool(void_every) and i % void_every == 0)
+            r = did(f"第{i}件", f"[job-{i}-0]（活）我已经交过了：{i} 个钟头前交的。" if gone else f"第 {i} 回的结果。", ok=not gone,
+                    tool="sandbox" if gone else "diary",
+                    args=json.dumps({"op": "do"} if gone and bare else
+                                    {"op": "do", "id": "job-7-0" if again else f"job-{i}-0", "content": f"第 {i} 版"} if gone else {"n": i}),
+                    kind="sandbox:none" if gone else ("diary", "project", "x")[i % 3],
+                    needs={**CALM, "competence": round(0.1 + 0.9 * i / 400, 3) if climb else 0.2})
+            r["result"]["void"] = gone
+            r["affect"] = {"valence": valence if i % 4 else 0.2, "arousal": arousal if i % 4 else 0.3, "strain": strain if i % 4 else 0.0}
+            rows.append(r)
+        return rows + list(tail)
+    long_think = {"act": None, "fallback": False, "missed": "", "truncated": True}
+    fake_life(cfg, folder, "v-a", life(void_every=8))                       # 八分之一的动作是“没发生”，每次是不同的活
+    fake_life(cfg, folder, "v-b", life(void_every=40))                      # 2.5%
+    fake_life(cfg, folder, "v-c", life(strain=1.0))                         # 长期紧张四分之三的时刻顶着
+    fake_life(cfg, folder, "v-d", life(valence=-0.95))                      # 心情贴底
+    fake_life(cfg, folder, "v-e", life(arousal=0.97))                       # 绷紧顶着
+    fake_life(cfg, folder, "v-f", life(climb=True))                         # 胜任一路往上：最后四分之一的中位 0.89
+    fake_life(cfg, folder, "v-g", life(tail=[long_think] * 25))             # 连着 25 次话没说完
+    fake_life(cfg, folder, "v-h", life(same=11))                            # 同一件交过的活又去交了 11 次，一共才占 3%
+    fake_life(cfg, folder, "v-i", life(same=10))
+    fake_life(cfg, folder, "v-j", life(void_every=25, bare=True))           # 16 次没发生，都没写是哪一件：归不到一个目标上
+    fake_life(cfg, folder, "v-k", life(same=11, n=1200))                    # 长命里总有一件去了十来次：不到动作的百分之一，不算
+    a, b, c, d, e, f, g, h, i, j, k = cohort.summarize(cfg, "v", folder)["individuals"]
+    void, edge, run = "没发生的那一下不超过一成", "情感没有卡在边上", "连着没能动不超过 20 次"
+    assert (a["void_share"], check(a, void)["ok"], check(a, void)["seen"]) == (0.125, False, "12%（50 次）")
+    assert (b["void_share"], check(b, void)["ok"]) == (0.025, True)
+    same = "没有同一件没发生的事反复去做"
+    assert (h["void_share"], check(h, void)["ok"]) == (0.028, True)         # 占得不多，那条线看不见
+    assert h["void_most"] == {"what": "job-7-0", "n": 11, "share": 0.028}
+    assert (check(h, same)["ok"], check(h, same)["seen"]) == (False, "job-7-0 11 次（占动作的 2.8%）")
+    assert (check(i, same)["ok"], check(i, same)["seen"]) == (True, "job-7-0 10 次（占动作的 2.5%）")
+    assert (k["void_most"]["n"], check(k, same)["ok"], check(k, same)["seen"]) == (11, True, "job-7-0 11 次（占动作的 0.9%）")
+    assert (a["void_most"]["n"], check(a, same)["ok"], check(c, same)["seen"]) == (1, True, "—")
+    assert (j["void_n"], j["void_most"], check(j, same)["ok"], check(j, same)["seen"]) == (16, None, True, "—")
+    assert (check(c, edge)["ok"], check(c, edge)["seen"]) == (False, "长期紧张在 0.95 以上的时刻 75%")
+    assert (check(d, edge)["ok"], check(d, edge)["seen"]) == (False, "心情在 -0.9 以下的时刻 75%")
+    assert (check(e, edge)["ok"], check(e, edge)["seen"]) == (False, "绷紧在 0.95 以上的时刻 75%")
+    assert (check(a, edge)["ok"], check(a, edge)["seen"]) == (True, "没有")
+    up = "胜任没有一路往上顶"
+    assert (f["late"]["competence"], check(f, up)["ok"], check(f, up)["seen"]) == (0.886, False, "最后四分之一的中位 0.89")
+    assert check(a, up)["ok"] is True and check(f, "自主没有一路往上顶")["ok"] is True
+    assert (check(g, run)["ok"], check(g, run)["seen"], check(a, run)["ok"]) == (False, "25 次", True)
+    assert check(g, "却没动成")["ok"] is True                                # 那 25 次没写到“→”：写法那条线不数
+
+
+def test_settled_feelings_stop_counting_as_winding_from_0_3_5(tmp_path):
+    """0.3.5 起“踏实”“松了口气”不再让它绷紧：汇总里“让它绷紧的是什么”对新的日志不再算它们，旧日志照旧。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "w"
+
+    def life(version):
+        return [{**did(f"第{i}件", f"第 {i} 回的结果。", tool="diary", args=json.dumps({"n": i}), kind=("diary", "project", "x")[i % 3],
+                       word=("踏实", "失望", "松了口气", "踏实")[i % 4], strength=0.2), "version": version} for i in range(400)]
+    fake_life(cfg, folder, "w-a", life("0.3.4"))
+    fake_life(cfg, folder, "w-b", life("0.3.5"))
+    a, b = cohort.summarize(cfg, "w", folder)["individuals"]
+    assert a["wound_by"] == {"踏实": 0.5, "失望": 0.25, "松了口气": 0.25} and b["wound_by"] == {"失望": 1.0}
+    assert a["felt_acts"] == b["felt_acts"] == 400
+    assert check(a, "踏实")["ok"] is True and (check(b, "踏实")["ok"], check(b, "踏实")["seen"]) == (True, "踏实占 0%")
 
 
 def test_the_checkup_says_when_a_need_never_speaks_or_never_stops(tmp_path):

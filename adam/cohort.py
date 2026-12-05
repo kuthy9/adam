@@ -16,6 +16,7 @@ import copy
 import json
 import math
 import random
+import statistics
 import signal
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
-from .affect import FELT
+from .affect import FELT, SETTLED
 from .config import Config, brain_config
 from .filelock import Busy, locked
 from .genome import Genome, load_genome, save_genome
@@ -34,7 +35,7 @@ from .life import Life
 from .logs import EventLog
 from .needs import IMPULSE_AT
 from .notify import make_notifier
-from .reports import cut_short, missed_move, unread
+from .reports import cut_before, cut_short, missed_move, unread
 from .state import NEEDS
 
 VARY = 0.3            # 每个特质在底稿值上下最多浮动多少
@@ -60,6 +61,26 @@ GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   #
 # 它们涨得慢，每天又有几件有感觉的事把它们打回去：按 c3 的做法回放，头四天是 0–1%，整条命 4–14%，所以活够十天才判“从不响”。
 # 缺口可以一直在 0 到 0.3 之间来回、从不到冲动的线：FLAT、PIN 两条线都不沾，所以要单查（0.3.4 的审查按回放查出来的）。
 LOUD_OK = {"competence": (0.01, 0.90, 10.0), "autonomy": (0.01, 0.90, 10.0), "novelty": (0.10, 0.70, 2.0)}
+# 心事的强度顶着：c4（0.3.4）里项目那件心事 89 / 56 / 68 / 66% 的时刻在 0.95 以上（热度按次数往上加），它成了行为的主导。
+HOT_AT, HOT_MAX = 0.95, 0.2
+# 没发生的那一下（活不在了、项目不在、写法让身体没法去做）。0.3.5 起那句失败的话带着编号和时间，每次不一样，“同一句失败”
+# 那条线归不到一起，所以单查。查的是“同一件事重复得离谱”：朝同一个目标（同一个编号、项目名、网址）去了多少次，
+# 和“同一句失败”那条线一个形状（次数够多，而且占动作的份量够大）。用真的框架代码回放（0.3.5 的账）：c4 的做法（各 1,050 个
+# 念头）是 14 / 9 / 20 / 13 次，占动作的 1.6 / 1.2 / 2.2 / 1.5%（交过的活又交、了结的研究题接着探）；c3 的做法（13–35 天的
+# 长命）是 13 / 104 / 13 / 50 次，占 0.3 / 2.5 / 0.3 / 1.6%。长命里总有一件去了十来次，那不算；c4 那样的三条、c3 那两条算。
+VOID_SAME_MAX, VOID_SAME_SHARE = 10, 0.01    # 同一件没发生的事：超过多少次，而且占全部动作的多少
+# 占动作的多少只留一条兜底的线：同样的回放里八条命是 4.3–10.3%，而且带着这一版要修的毛病；去掉“交过的活又交”还有
+# 2.1–5.8%（研究题写法上的岔子、过了时候的活）。这一下从 0.3.5 起不动任何账，所以半成不算毛病，到一成才看。
+VOID_MAX = 0.1
+# 情感卡在边上：长期紧张、绷紧顶着，或者心情贴底，超过两成的时刻。钱紧那一段还没有过真脑的数据（按 c3 的做法回放，
+# 长期紧张会到 1.0）。压力大不是毛病，卡在边上才是。
+EDGE_AT, LOW_AT, EDGE_MAX = 0.95, -0.9, 0.2
+# 缺口一路往上顶：最后四分之一个念头的中位到了这里。审查用真的框架代码回放 c4：胜任四段的中位 0.03 → 0.14 → 0.51 → 0.85，
+# 1000 个念头时“成了冲动 45%、顶着 4%”，别的线都报正常。
+RISING_AT = 0.7
+RUN_ANY_MAX = 20                   # 连着没能动（写法不认和话被掐断都算）：c4-b 心算一道题连着 10 次，不是毛病；几十次就是了
+SAME_LIST = "（和上次看的时候一样"       # 沙盒在清单没变时放在前面的那句话的开头（0.3.4 起才有）
+STAGE_CN = {"concern": "心事", "gut": "预感", "impulse": "冲动", "memory": "记忆", "wander": "记忆", "lesson": "教训"}
 ABLE_MIN = 0.05                    # 整批（设计的线）：至少一条命胜任成了冲动的时刻超过这么多
 STARVED = ("饿死", "被自己的历史压垮")   # 钱用完的死因
 PAUSE_WAIT_S = 60.0   # 大脑暂时出不来：等这么久（真实的秒）再试
@@ -83,11 +104,13 @@ def _tag(i: int, n: int) -> str:
     return chr(ord("a") + i) if n <= 26 else f"{i + 1:02d}"
 
 
-def spawn(base: Genome, name: str, n: int) -> list[Genome]:
-    """从底稿生成 n 个个体。同一个批次名每次生成的都一样（方便复现），换个名字就是另一批人。"""
+def spawn(base: Genome, name: str, n: int, like: str = "") -> list[Genome]:
+    """从底稿生成 n 个个体。同一个批次名每次生成的都一样（方便复现），换个名字就是另一批人。
+    like：照另一批的样子生成——特征、心情底色、世界种子都和那一批相同，只是编号用这一批的名字。
+    框架改了以后让“同样的几个人”再活一次，改动的效果可以直接对比。"""
     out, seeds = [], set()
     for i in range(n):
-        rng = random.Random(f"{name}-{i}")
+        rng = random.Random(f"{like or name}-{i}")
         g = copy.deepcopy(base)
         g.id = f"{name}-{_tag(i, n)}"
         g.traits = {k: _near(rng, float(v), VARY, -1.0 if k == "desperation" else 0.0, 1.0)
@@ -101,6 +124,8 @@ def spawn(base: Genome, name: str, n: int) -> list[Genome]:
         seeds.add(seed)
         g.world_seed = seed    # 各自的沙盒世界：遇到的活、运气都不一样
         g.notes = f"批次 {name} 的个体：从 {base.id} 生成。个体特征在底稿值上下浮动（最多 {VARY}），其余和底稿相同。"
+        if like:
+            g.notes += f"和批次 {like} 的 {like}-{_tag(i, n)} 是同样的个体（同样的特征和世界种子）。"
         out.append(g)
     return out
 
@@ -273,6 +298,8 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "loud": {}, "novelty_pinned": None, "survival_over": None, "relieved": 0, "felt_acts": 0, "wound_by": {},
            "flat": {}, "pinned": {}, "acts": 0, "stale_share": 0.0, "stale_most": None, "fail_most": None,
            "kw_blocked": 0, "review_ok": None, "checks": [],
+           "arrow_run": 0, "hot_share": None, "stage_first": {}, "same_list": None, "looks": 0,
+           "void_share": None, "void_n": 0, "void_most": None, "edge": {}, "late": {},
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -327,14 +354,25 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             row["pinned"] = {k: share(k, PINNED_AT) for k in GAP_CN}
             row["flat"] = {k: round(sum(1 for x in gaps if float(x.get(k) or 0.0) <= FLAT_AT) / len(gaps), 3)
                            for k in GAP_CN}
+            tail = gaps[-max(1, len(gaps) // 4):]                # 最后四分之一：是不是还在一路往上
+            row["late"] = {k: round(statistics.median(float(x.get(k) or 0.0) for x in tail), 3) for k in GAP_CN}
+        moods = [d["affect"] for d in decisions if isinstance(d.get("affect"), dict)]
+        if moods:
+            at = lambda k, hit: round(sum(1 for m in moods if hit(float(m.get(k) or 0.0))) / len(moods), 3)   # noqa: E731
+            row["edge"] = {f"长期紧张在 {EDGE_AT} 以上": at("strain", lambda v: v >= EDGE_AT),
+                           f"绷紧在 {EDGE_AT} 以上": at("arousal", lambda v: v >= EDGE_AT),
+                           f"心情在 {LOW_AT} 以下": at("valence", lambda v: v <= LOW_AT)}
         # 卡住的迹象：同一个动作（同样的能力、同样的参数）又得到一字不差的结果；同一句失败的话反复出现
-        last, stale, fails = {}, Counter(), Counter()
+        last, stale, fails, gone = {}, Counter(), Counter(), Counter()
         for d in decisions:
             res = d.get("result")
             if d.get("act") != "do" or not isinstance(res, dict):
                 continue
             row["acts"] += 1
             obs = str(res.get("observation") or "")
+            if res.get("void") or res.get("activity") == "sandbox:none" or (d.get("gut") or {}).get("kind") == "sandbox:none":
+                row["void_n"] += 1
+                gone[_target(d.get("args"))] += 1
             if not res.get("ok"):
                 fails[obs[:40]] += 1
                 continue
@@ -351,18 +389,26 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             if fails:
                 said, k = fails.most_common(1)[0]
                 row["fail_most"] = {"said": said, "n": k, "share": round(k / row["acts"], 3)}
-        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分
+        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分。0.3.5 起安稳的感觉（踏实、松了口气）不再让它绷紧
         wound = Counter()
+        calm_winds = _version(decisions[0].get("version")) < (0, 3, 5)
         for d in decisions:
             ap = d.get("appraisal") or {}
             if d.get("act") == "do" and float(ap.get("strength") or 0.0) >= FELT:
                 row["felt_acts"] += 1
-                wound[ap.get("word") or "（说不上来）"] += 0.6 * float(ap["strength"])
+                if calm_winds or ap.get("word") not in SETTLED:
+                    wound[ap.get("word") or "（说不上来）"] += 0.6 * float(ap["strength"])
         total = sum(wound.values())
         row["wound_by"] = {w: round(v / total, 2) for w, v in wound.most_common(5)} if total > 0 else {}
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
         # 一闪而过的念头实际用过的最大长度上限：配置里要是还写着旧的数，这里看得出来
         caps = [int((d.get("params") or {}).get("max_tokens") or 0) for d in decisions if d.get("depth") == "flash"]
+        if row["acts"]:
+            row["void_share"] = round(row["void_n"] / row["acts"], 3)
+            gone.pop("", None)
+            if gone:
+                what, k = gone.most_common(1)[0]
+                row["void_most"] = {"what": what, "n": k, "share": round(k / row["acts"], 3)}
         caps = [c for c in caps if c > 0]
         row["flash_cap"], row["flash_floor"] = (max(caps), min(caps)) if caps else (None, None)
         row["missed"] = round(sum(1 for d in decisions if missed_move(d)) / n, 3)   # 老口径，每小时摘要用的那个
@@ -370,10 +416,26 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         cut = [cut_short(d) for d in decisions]      # 话被掐断：被长度上限掐断（“→”之前，或“→”那一行里），没能动
         row["unread"] = round(sum(lost) / n, 3)
         row["cut_short"] = round(sum(cut) / n, 3)
-        run = 0
-        for x, y in zip(lost, cut):                  # 连着没能动：两样都算
+        run = arrow = 0
+        for d, x, y in zip(decisions, lost, cut):    # 连着没能动：两样都算
             run = run + 1 if x or y else 0
             row["missed_run"] = max(row["missed_run"], run)
+            # 连着写了“→”却没动成：还没写到“→”就被掐断的不算——那是在想，不是身体不认（c4-b 心算一道题，连着十个念头写满）
+            arrow = arrow + 1 if x or (y and not cut_before(d)) else 0
+            row["arrow_run"] = max(row["arrow_run"], arrow)
+        # 舞台：心事有没有顶着，谁排在第一位（0.3.2 起的日志才有 stage）
+        staged = [d["stage"] for d in decisions if isinstance(d.get("stage"), list) and d["stage"]]
+        if staged:
+            heat = lambda st: max([float(c.get("sal") or 0.0) for c in st if c.get("src") == "concern"] + [0.0])   # noqa: E731
+            row["hot_share"] = round(sum(1 for st in staged if heat(st) >= HOT_AT) / len(staged), 3)
+            first = Counter(str(st[0].get("src")) for st in staged)          # 上台的排在前面，第一个就是最强的
+            row["stage_first"] = {k: round(v / len(staged), 3) for k, v in first.most_common()}
+        # 清单没变还接着看（0.3.4 起沙盒才说“和上次一样”，更早的日志看不出）
+        looks = [str((d.get("result") or {}).get("observation") or "") for d in decisions
+                 if d.get("act") == "do" and d.get("tool") == "sandbox" and (d.get("gut") or {}).get("kind") == "sandbox:look"]
+        row["looks"] = len(looks)
+        if looks and _version(decisions[0].get("version")) >= (0, 3, 4):
+            row["same_list"] = round(sum(1 for o in looks if o.startswith(SAME_LIST)) / len(looks), 3)
         row["grind_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "grind")
         row["absorbed_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "absorbed")
         row["strain_max"] = round(max(float((d.get("affect") or {}).get("strain", 0.0)) for d in decisions), 2)
@@ -402,6 +464,35 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     return row
 
 
+def _target(args) -> str:
+    """一个动作是朝哪个目标去的：沙盒的编号、项目的名字、网址。认不出就是空的。"""
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            return ""
+    if not isinstance(args, dict):
+        return ""
+    return str(args.get("id") or args.get("name") or args.get("url") or "").strip()[:60]
+
+
+def _version(v) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v).split(".")[:3])
+    except ValueError:
+        return ()
+
+
+def _stage_row(r: dict) -> list[str]:
+    first = r.get("stage_first") or {}
+    if not first:
+        return ["—"] * 7
+    by = Counter()
+    for src, share in first.items():
+        by[STAGE_CN.get(src, "别的")] += share
+    return [_pct(by[k]) for k in ("心事", "预感", "冲动", "记忆", "教训", "别的")] + [_pct(r.get("hot_share") or 0.0)]
+
+
 def _checks(r: dict) -> list[dict]:
     """一个个体的体检。每条：{"what": 这条线, "ok": True 正常 / False 要看 / None 还看不出, "seen": 看到的}。"""
     n = r["thoughts"]
@@ -412,7 +503,7 @@ def _checks(r: dict) -> list[dict]:
         out.append({"what": what, "ok": ok, "seen": seen})
     moved = r["unread"] + r["cut_short"]
     add("写法不认加话被掐断在两成以内", moved <= MOVES_MAX if n else None, _pct(moved))
-    add(f"连着没能动不超过 {RUN_MAX} 次", r["missed_run"] <= RUN_MAX if n else None, f"{r['missed_run']} 次")
+    add(f"连着写了“→”却没动成不超过 {RUN_MAX} 次", r["arrow_run"] <= RUN_MAX if n else None, f"{r['arrow_run']} 次")
     for k, name in GAP_CN.items():
         flat, pin = r["flat"].get(k), r["pinned"].get(k)
         known = enough and flat is not None and pin is not None
@@ -433,6 +524,24 @@ def _checks(r: dict) -> list[dict]:
             ok = pc <= round(100 * hi)
         seen = "—" if pc is None else f"{pc}%" + (f"（才活了 {r['days']} 天，还看不出）" if enough and ok is None else "")
         add(f"{name}成了冲动的时刻在 {_pct(lo)} 到 {_pct(hi)} 之间", ok, seen)
+    hot = r.get("hot_share")
+    add("心事没有顶着", hot <= HOT_MAX if enough and hot is not None else None,
+        "—" if hot is None else f"顶在 {HOT_AT} 以上的时刻 {_pct(hot)}")
+    void = r.get("void_share")
+    add("没发生的那一下不超过一成", void <= VOID_MAX if enough and void is not None else None,
+        "—" if void is None else f"{_pct(void)}（{r.get('void_n', 0)} 次）")
+    most = r.get("void_most")
+    add("没有同一件没发生的事反复去做",
+        not (most and most["n"] > VOID_SAME_MAX and most["share"] >= VOID_SAME_SHARE) if enough and void is not None else None,
+        f"{most['what']} {most['n']} 次（占动作的 {100 * most['share']:.1f}%）" if most else "—")
+    edge = {k: v for k, v in (r.get("edge") or {}).items() if v > EDGE_MAX}
+    add("情感没有卡在边上", (not edge) if enough and r.get("edge") else None,
+        "—" if not r.get("edge") else ("；".join(f"{k}的时刻 {_pct(v)}" for k, v in edge.items()) or "没有"))
+    for k, name in GAP_CN.items():
+        late = (r.get("late") or {}).get(k)
+        add(f"{name}没有一路往上顶", late < RISING_AT if enough and late is not None else None,
+            "—" if late is None else f"最后四分之一的中位 {late:.2f}")
+    add(f"连着没能动不超过 {RUN_ANY_MAX} 次", r["missed_run"] <= RUN_ANY_MAX if n else None, f"{r['missed_run']} 次")
     most = r["stale_most"]
     add("同一个动作、一字不差的结果不到一成半", r["stale_share"] <= STALE_MAX if enough else None,
         _pct(r["stale_share"]) + (f"（{most['what']} {most['n']} 次）" if most else ""))
@@ -593,9 +702,15 @@ def text(summary: dict) -> str:
                     [[r["id"]] + [part(r.get("loud", {}).get(k)) for k in ("survival", "rest", "competence", "autonomy",
                                                                            "novelty")]
                      + [part(r.get("novelty_pinned")), part(r.get("survival_over"))] for r in rows]), "",
+             "## 舞台上谁排第一", "",
+             "每一刻心里上了台的东西按强度排，排第一的最先被想到。每一格是这种来源排第一的时刻占多少；"
+             f"“心事顶着”是最强的那件心事在 {HOT_AT} 以上的时刻（0.3.4 的 c4：56–89%，热度按次数往上加，"
+             "项目那件心事成了行为的主导，需要的冲动几乎没排过第一）。", "",
+             _table(["个体", "心事", "预感", "冲动", "记忆", "教训", "别的", "心事顶着"],
+                    [[r["id"]] + _stage_row(r) for r in rows]), "",
              "## 让它绷紧的是什么", "",
-             "每件有感觉的事都让它绷紧一下。下面是绷紧的量按感觉词分的份额：大半来自“踏实”的话，"
-             "它是被一连串小事堆得静不下来的，不是被压力逼的。", ""]
+             "每件有感觉的事都让它绷紧一下（0.3.5 起“踏实”和“松了口气”除外）。下面是绷紧的量按感觉词分的份额。"
+             "0.3.4 以前的日志里大半来自“踏实”的话，它是被一连串小事堆得静不下来的，不是被压力逼的。", ""]
     for r in rows:
         by = "、".join(f"{w} {_pct(v)}" for w, v in r.get("wound_by", {}).items())
         parts.append(f"- **{r['id']}**：{by}（有感觉的事 {r.get('felt_acts', 0)} 件）" if by else f"- **{r['id']}**：—")
@@ -607,6 +722,8 @@ def text(summary: dict) -> str:
                      + (f"；递过账号申请 {sum(r['account_requests'].values())} 次（"
                         + "、".join(f"{k} ×{v}" for k, v in r["account_requests"].items()) + "）"
                         if r["account_requests"] else "")
+                     + (f"；看市场 {r['looks']} 次，其中清单和上次一样的 {_pct(r['same_list'])}"
+                        if r.get("same_list") is not None else "")
                      + (f"；没跑完：{r['error']}" if r["error"] else "")
                      + (f"；停下了，{r['stopped']}（修好以后再跑一次，它接着活）" if r["stopped"] else ""))
     names = [k for k in TRAIT_CN if any(k in r["traits"] for r in rows)]

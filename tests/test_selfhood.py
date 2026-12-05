@@ -73,7 +73,7 @@ def test_same_kind_reheats_not_duplicates():
     s = Self()
     s.open_concern("没做成：研究题", "sandbox:academic", 0.4, "interrupted", 1)
     c = s.open_concern("没做成：研究题，又猜错了", "sandbox:academic", 0.4, "interrupted", 2)
-    assert len(s.concerns) == 1 and c.heat > 0.4 and "又猜错" in c.text
+    assert len(s.concerns) == 1 and c.heat == 0.4 and "又猜错" in c.text    # 0.3.5：又没做成，不因此更热
     s.open_concern("想给明天留的话", "", 0.6, "carried", 3)
     s.open_concern("另一件要带到明天的事", "", 0.6, "carried", 3)
     assert len(s.concerns) == 3                     # 没有类别的心事按文字分
@@ -104,6 +104,42 @@ def test_drop_by_cue():
     assert s.drop("奶茶店的广告语") is c and c.status == "dropped" and len(s.concerns) == 1
     assert s.drop("②") is None and s.drop("99") is None and s.drop("0") is None   # 奇怪的编号不出错
     assert s.drop("1").kind == "sandbox:academic"   # 也可以说第几件
+
+
+def test_failing_the_same_kind_again_takes_the_larger_heat():
+    """心事的热度看这件事有多大感觉，不看它发生了几次（c4：按次数加的热度把心事顶在 1.0）。"""
+    s = Self()
+    for tick, heat in enumerate((0.36, 0.36, 0.6, 0.36, 0.36), 1):
+        c = s.open_concern(f"没做成：读网页（第 {tick} 回）", "read_web", heat, "interrupted", tick)
+    assert len(s.concerns) == 1 and c.heat == 0.6 and "第 5 回" in c.text
+    for tick in range(6, 40):                       # 没感觉的失败再来多少回，也不会更热
+        s.open_concern("没做成：读网页", "read_web", 0.357, "interrupted", tick)
+    assert s.concerns[0].heat == 0.6
+
+
+def test_a_project_touched_many_times_does_not_keep_heating_up():
+    """c4：项目每动一次热度加 0.1，一小时只退 4–6%，它一小时动几十下——55–86% 的时刻顶在 0.95 以上。
+    动一下回到 0.6：比上台的线（0.5）高一点，刚动过的项目在心上留几个钟头，再退下去。"""
+    s = Self()
+    proj = [{"name": "小店", "goal": "卖手写卡片", "status": "open", "updated_tick": 1, "notes": []}]
+    s.sync_projects(proj, 1)
+    for tick in range(2, 22):                       # 连着二十个念头都在动它
+        proj[0]["updated_tick"] = tick
+        s.sync_projects(proj, tick)
+    c = s.concerns[0]
+    assert c.heat == 0.6
+    s.cool(1.0, G)
+    assert 0.5 < c.heat < 0.6                       # 一个钟头以后还在心上
+    for _ in range(50):
+        s.cool(6.0, G)
+    assert c.heat == 0.3                            # 很久没动：淡到底
+    proj[0]["updated_tick"] = 30
+    s.sync_projects(proj, 30)
+    assert c.heat == 0.6                            # 动一下，回到 0.6
+    c.heat = 0.8                                    # 别的缘故更热的时候，动一下不会把它降下来
+    proj[0]["updated_tick"] = 31
+    s.sync_projects(proj, 31)
+    assert c.heat == 0.8
 
 
 def test_projects_are_long_concerns():

@@ -191,13 +191,13 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
         assert sum(s["on"] for s in d["stage"]) <= d["slots"]
     acted = [d for d in rows if d["tool"]]
     assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
-    assert all(d["version"] == "0.3.4" and d["prompt_version"] == "p8" for d in rows)
+    assert all(d["version"] == "0.3.5" and d["prompt_version"] == "p8" for d in rows)
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
-    miss = '再试一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
-    client = Script([miss, miss, miss, "算了，想想别的。"])
-    life = born(tmp_path, client, "L6")
+    miss = "再试一次。\n→ 做：gig {}"
+    life, client = with_gig(tmp_path, "L6", [miss, miss, miss, "算了，想想别的。"])
+    life.toolbox._tools["gig"] = Flop()
     life.run(max_steps=4)
     last = thoughts(client)[3]
     assert "落空" in last.prompt                                  # 预感以感觉出现在此刻
@@ -206,6 +206,32 @@ def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
     assert d[0]["gut"]["expect"] > d[2]["gut"]["expect"]          # 框架自己的预期在下降，不靠大脑报的把握
     assert d[0]["appraisal"]["strength"] > d[2]["appraisal"]["strength"]   # 意料之中的失败越来越没感觉
     assert events(life, "concern_open") and not any(ch.isdigit() for ch in last.prompt.split("此刻心里：")[1])
+    assert len(events(life, "concern_open")) == 1 and life.self_.concerns[0].heat < 0.6    # 0.3.5：又没做成，不因此更热
+
+
+def test_reaching_for_a_job_that_is_gone_is_not_a_failed_attempt(tmp_path):
+    """c4：去交一件已经交过的活，身体把它记成“一类事没做成”——心事里“没做成：已经不在了的活”，预感里“这类事最近总是落空”。
+    c4-a 读完的结论是“这活我没真交成”，同一个编号交了 14 次。那件活不在了是一件事实，不是一次失败。"""
+    gone = '再交一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
+    client = Script([gone, gone, gone, "想想别的。"])
+    life = born(tmp_path, client, "G1")
+    life.run(max_steps=3)
+    assert life.meta["last_kind"] == "" and "没有这个编号" in life.meta["last_result"]   # 不算“刚做的那类事”，结果照样带到下一刻
+    life.run(max_steps=1)
+    d = decisions(life)
+    assert [(x["result"]["ok"], x["result"]["activity"]) for x in d[:3]] == [(False, "sandbox:none")] * 3
+    assert not events(life, "concern_open") and life.self_.concerns == []            # 不成心事
+    assert life.gut.known("sandbox:none") == 0                                       # 预感里没有这本账
+    assert all(x["appraisal"] == {"strength": 0.0, "sign": 0, "word": "", "taste": 0.0, "uneasy": 0.0} and x["surprise"] == 0.0
+               for x in d[:3])                                                       # 不评价：不动情感和需要
+    assert life.inner.affect.word == "" and "sandbox:none" not in life.meta["recent_kinds"]
+    last = thoughts(client)[3]
+    assert "我刚才做的那件事的结果：\n市场上没有这个编号。" in last.prompt             # 下一刻它照样知道
+    for said in (last.prompt, last.system, " ".join(life.self_.today)):
+        assert "已经不在了的活" not in said and "没做成" not in said and "落空" not in said
+    assert "市场上没有这个编号。" in " ".join(life.self_.today)
+    mine = [e for e in life.memory.episodes() if e["kind"] == "sandbox:none"]
+    assert len(mine) == 3 and mine[0]["text"] == "再交一次。 市场上没有这个编号。"      # 记得，照实记
 
 
 def test_restraint_keeps_the_gap_growing(tmp_path):
@@ -782,6 +808,14 @@ class Gig(Tool):
 
     def run(self, args, ctx):
         return ToolResult(True, "做完了，收到一点钱。", earned_usd=self.usd, activity="sandbox:business")
+
+
+class Flop(Tool):
+    """一个每次都做不成的活。"""
+    spec = ToolSpec("gig", "接一个现成的小活", {})
+
+    def run(self, args, ctx):
+        return ToolResult(False, "客户没付钱。客户说：不行。", events=["failure"], activity="sandbox:business")
 
 
 def with_gig(tmp_path, name, script, usd=0.05, broke=False, genome=None, **kw):
@@ -1405,11 +1439,11 @@ def test_a_success_fills_the_gap_only_when_it_is_felt(tmp_path):
     d = decisions(life)[0]
     assert d["appraisal"]["strength"] >= 0.12 and d["needs"]["competence"] < 0.4   # 一笔不小的钱：有感觉，算做成了
     quiet, _ = with_gig(tmp_path, "N3", ["干活。\n→ 做：gig"] * 2, usd=0.0001)
-    quiet.inner.needs.update(competence=0.6, novelty=0.5)                                   # 有点闷：头一回会觉得新鲜
+    quiet.inner.needs.update(competence=0.3, novelty=0.5)                                   # 有点闷：头一回会觉得新鲜
     quiet.run(max_steps=2)
     first, second = decisions(quiet)
-    assert first["appraisal"]["word"] == "新鲜" and first["needs"]["competence"] >= 0.6     # 头一回的新鲜，不算做成了什么
-    assert second["appraisal"]["strength"] < 0.12 and second["needs"]["competence"] >= 0.6  # 顺手的小事：不算
+    assert first["appraisal"]["word"] == "新鲜" and first["needs"]["competence"] >= 0.3     # 头一回的新鲜，不算做成了什么
+    assert second["appraisal"]["strength"] < 0.12 and second["needs"]["competence"] >= 0.3  # 顺手的小事：不算
 
 
 def test_something_new_eases_boredom_only_when_it_feels_fresh(tmp_path):
@@ -1605,3 +1639,70 @@ def test_a_paid_job_with_new_words_in_it_does_not_ease_boredom_unless_it_is_bore
     assert calm["needs"]["survival"] > 0.6 and calm["novelty"] > 0.6          # 钱很紧，结果也没见过
     assert calm["appraisal"]["word"] != "新鲜" and calm["needs"]["novelty"] < 0.05
     assert bored["appraisal"]["word"] == "新鲜" and bored["needs"]["novelty"] < 0.6
+
+
+def test_its_own_work_eases_autonomy_only_when_it_has_been_cooped_up(tmp_path):
+    """0.3.5：憋着的时候写一篇自己的日记，痛快，自主的缺口降下来；不憋着的时候写，不动。都不算做成了什么。"""
+    write = '想按自己的意思写一段。\n→ 做：diary {"text": "今天这一段是给自己写的。"}'
+    cooped = born(tmp_path / "a", Script([write]), "F1")
+    cooped.inner.needs.update(autonomy=0.7, competence=0.4)
+    cooped.run(max_steps=1)
+    d = decisions(cooped)[0]
+    assert d["appraisal"]["word"] == "痛快" and d["needs"]["autonomy"] < 0.45 and d["needs"]["competence"] >= 0.4
+    easy = born(tmp_path / "b", Script([write]), "F2")
+    easy.inner.needs.update(autonomy=0.2)
+    easy.run(max_steps=1)
+    e = decisions(easy)[0]
+    assert e["appraisal"]["word"] == "" and e["needs"]["autonomy"] >= 0.2
+
+
+def test_getting_paid_gives_footing_only_when_it_has_felt_unproven(tmp_path):
+    """0.3.5：想做成一件像样的事（胜任的缺口大）的时候做成一单有人付钱的活，有了底气，胜任降下来。
+    它不是自己起意的事：自主憋得再厉害，也不“痛快”、不解自主。"""
+    life, _ = with_gig(tmp_path, "S1", ["干活。\n→ 做：gig"], usd=0.0001)
+    life.inner.needs.update(competence=0.7, autonomy=0.7)
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["appraisal"]["word"] == "底气" and 0.38 < d["needs"]["competence"] < 0.42 and d["needs"]["autonomy"] >= 0.7
+    calm, _ = with_gig(tmp_path, "S2", ["干活。\n→ 做：gig"], usd=0.0001)
+    calm.inner.needs.update(competence=0.2, autonomy=0.7)
+    calm.run(max_steps=1)
+    c = decisions(calm)[0]
+    assert c["appraisal"]["word"] == "" and c["needs"]["competence"] >= 0.2 and c["needs"]["autonomy"] >= 0.7
+
+
+def test_what_the_body_could_not_even_attempt_is_not_a_failed_attempt(tmp_path):
+    """项目的名字对不上、不是网址的“网址”：身体根本没法去做，这一下没有发生——和“活不在了”一样是事实，不是一次没做成。
+    审查用真的框架代码回放：心事不顶着以后，有感觉的事里将近一半是这类岔子（平常都成的事忽然“没成”，很意外），
+    每次给胜任加一笔，还开一件了结不了的心事。"""
+    steps = ['记一笔。\n→ 做：project {"op": "note", "name": "没有这个项目", "note": "记一笔"}',
+             '读一下。\n→ 做：read_web {"url": "read-0"}', "想想别的。"]
+    client = Script(steps)
+    life = born(tmp_path, client, "V1")
+    life.inner.needs.update(competence=0.3)
+    life.run(max_steps=2)
+    assert life.meta["last_kind"] == "" and life.meta["last_void"] == "read_web"
+    life.run(max_steps=1)
+    d = decisions(life)
+    assert [(x["result"]["ok"], x["result"]["void"]) for x in d[:2]] == [(False, True)] * 2
+    assert not events(life, "concern_open") and life.self_.concerns == []
+    assert life.gut.known("project") == 0 and life.gut.known("read_web") == 0
+    assert all(x["appraisal"]["strength"] == 0.0 and x["appraisal"]["word"] == "" for x in d[:2])
+    assert d[1]["needs"]["competence"] < 0.31 and life.inner.affect.word == ""
+    seen = thoughts(client)
+    assert "没有正在做的「没有这个项目」" in seen[1].prompt and "小市场里的编号" in seen[2].prompt
+    assert "没做成" not in seen[2].system and "落空" not in seen[2].prompt
+
+
+def test_a_lesson_about_reaching_for_what_is_gone_still_comes_back(tmp_path):
+    """c4-a、c4-b 的记忆里各有一条归在“不在了的活”名下的教训（“已经在市场里做过的活再做一遍是白费钱”）。
+    扑空不再算“刚做的那类事”以后，这条教训照样要在下一刻回到心上；预感不跟着回来。"""
+    gone = '再交一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
+    client = Script([gone, "想想别的。"])
+    life = born(tmp_path, client, "V2")
+    for _ in range(2):
+        life.memory.bump_knowledge("已经在市场里做过的活再做一遍是白费钱", "sandbox:none", "lesson", 0)
+    life.run(max_steps=2)
+    after = thoughts(client)[1].prompt
+    assert "我知道：已经在市场里做过的活再做一遍是白费钱" in after and "落空" not in after and "心里没底" not in after
+

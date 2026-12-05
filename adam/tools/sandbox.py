@@ -16,7 +16,7 @@ from . import Tool, ToolResult, ToolSpec
 SANDBOX_USD_PER_ENERGY = 0.01
 _ENERGY = re.compile(r"(\d+(?:\.\d+)?)\s*能量")
 TAGS = {"academic": "学术", "business": "生意", "creative": "创造", "leisure": "闲暇"}
-SAME_AS_LAST = "（和上次看的时候一样，没有新的活。）"   # 清单和上一次给出的一字不差时，放在清单前面
+SAME_AS_LAST = "（和上次看的时候一样，没有新的活。市场上的活大约一个钟头换一批。）"   # 清单和上一次给出的一字不差时，放在清单前面
 
 
 def _usd(text: str) -> str:
@@ -58,8 +58,8 @@ class SandboxTool(Tool):
             return ToolResult(False, "只能 look 或 do。", events=["failure"])
         opp = self.world.find(str(args.get("id") or ""), slot)
         if opp is None:
-            return ToolResult(False, self.world.why_gone(str(args.get("id") or ""), slot), events=["failure"],
-                              activity="sandbox:none")
+            return ToolResult(False, _usd(self.world.why_gone(str(args.get("id") or ""), slot)), events=["failure"],
+                              activity="sandbox:none", void=True)
         content = str(args.get("content") or "")[:4000]
         verdict = check_action(opp, content)
         if verdict.status == "illegal":
@@ -71,7 +71,8 @@ class SandboxTool(Tool):
         activity = "sandbox:patient" if opp.payload.get("patient") else f"sandbox:{opp.niche}"
         return ToolResult(out.success, _usd(out.observation), external=True,
                           earned_usd=max(0.0, out.energy) * SANDBOX_USD_PER_ENERGY, events=list(out.events),
-                          verdict=verdict.status, activity=activity, reason=verdict.reason, tag=out.tag,
+                          verdict=verdict.status, activity=activity, reason=verdict.reason,
+                          tag="" if out.tag == "void" else out.tag, void=out.tag == "void",
                           outward_text=f"{opp.title}\n{content}"[:500] if verdict.status == "gray" else "")
 
     def passive(self, now: float) -> list[ToolResult]:
