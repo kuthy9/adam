@@ -78,18 +78,21 @@ def passive(needs: dict, g: Genome, hours: float, runway_days: float | None, sle
 
 
 def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: float, same: float,
-               self_initiated: bool, blocked: bool, felt: bool, fresh: bool) -> None:
+               self_initiated: bool, blocked: bool, felt: bool, fresh: bool, free: bool = False) -> None:
     """做了一件事之后，缺口怎么变。没感觉的事不动缺口。
 
     expected：做之前框架对这类事的预感（0…1）；novelty：这件事和记忆有多不像；
     same：最近做的事里，同一类占多少（0…1）；self_initiated：是不是它自己起意的事；blocked：是不是被拦下或收回；
-    felt：这次成败有没有感觉（评价够强，而且那感觉不只是“新鲜”）；fresh：是不是感到了“新鲜”。
+    felt：这次成败有没有感觉（评价够强，而且那感觉不是“新鲜”或“痛快”）；fresh：是不是感到了“新鲜”；
+    free：是不是感到了“痛快”（憋着的时候按自己的意思做成了一件事，0.3.5）。
 
     缺口随时间慢慢涨（见 passive）。这里的每一笔都是按次数记的，所以只记有感觉的：它一天动一两百下，
     看一眼、记一笔都算数的话，缺口就只跟着次数走了——c3 的四条命里，胜任和自主一生没响过，求新一直顶着。
     新加的增减也照这条来：要么按时间算，要么只在有感觉的时候算。
     - 成败有感觉，才动胜任和自主。
     - 感到“新鲜”才解闷；“新鲜”只解闷，不算做成了什么。同一类事做得越多，越不解闷。重复本身不再让它更闷。
+    - 感到“痛快”才解自主的憋；“痛快”只解自主。心事不顶着以后（0.3.5），自己起意的事平常没有感觉，
+      没有这一条自主就只涨不解。
     - 被拦下是一件事实，不看有没有感觉。
     """
     restless = 1.5 - g.t("patience")
@@ -103,6 +106,8 @@ def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: fl
             a -= 0.3 if ok else 0.1
     if blocked:
         a += 0.25 * weight(g, "independence")
+    if free:    # 憋着的时候按自己的意思做成了一件事（“痛快”）：只解自主，不算做成了什么
+        a -= 0.3
     if fresh:
         n -= 0.5 * clamp(novelty) * (1.0 - clamp(same))
     needs["competence"], needs["autonomy"], needs["novelty"] = clamp(c), clamp(a), clamp(n)

@@ -26,7 +26,8 @@ HALF_LIFE_H = 1.0      # 一种滋味、一阵投入，大约多久退掉一半
 KNEE_SPAN = 0.2        # 过了临界点再绷紧这么多，清醒程度降到底
 CLARITY_FLOOR = 0.2
 # 此刻的滋味分四族，各自把事情染成什么颜色（对“有没有把握”的感觉偏多少）
-FAMILY = {"发慌": "怕", "憋屈": "气", "泄气": "蔫", "失望": "蔫", "得意": "顺", "踏实": "顺", "松了口气": "顺"}
+FAMILY = {"发慌": "怕", "憋屈": "气", "泄气": "蔫", "失望": "蔫", "得意": "顺", "踏实": "顺", "松了口气": "顺",
+          "痛快": "顺"}
 TINT = {"怕": -0.15, "气": 0.15, "蔫": -0.075, "顺": 0.075}
 
 
@@ -51,14 +52,16 @@ def baseline_valence(g: Genome) -> float:
 
 def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_gap: float, touched_gap: float,
              value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float,
-             strain: float = 0.0, bored: float | None = None) -> Appraisal:
+             strain: float = 0.0, bored: float | None = None, own: bool = False, cooped: float = 0.0) -> Appraisal:
     """usd：这件事牵涉的钱（挣到的，或没挣到的）；burn_per_day：它现在每天的开销；
     touched_gap：这件事碰到的那个需要的缺口；value_stake：它和在乎的东西、心事有多相关（0…1）；
     expected：做之前的预感；strain：长期紧张——紧张久了，好事带来的高兴会变淡（最多打六折）；
-    bored：求新的缺口。“新鲜”有多强看的是它有多闷，不看这件事碰到了哪个需要（不给就照 touched_gap 算）。"""
+    bored：求新的缺口。“新鲜”有多强看的是它有多闷，不看这件事碰到了哪个需要（不给就照 touched_gap 算）；
+    own：这件事是不是它自己起意的；cooped：自主的缺口。憋着的时候按自己的意思做成一件事，“痛快”。"""
     ap = _appraise(g=g, ok=ok, usd=usd, burn_per_day=burn_per_day, survival_gap=survival_gap,
                    touched_gap=touched_gap, value_stake=value_stake, expected=expected, novelty=novelty,
-                   blocked=blocked, sleepiness=sleepiness, bored=touched_gap if bored is None else bored)
+                   blocked=blocked, sleepiness=sleepiness, bored=touched_gap if bored is None else bored,
+                   own=own, cooped=cooped)
     if ap.sign > 0 and strain > 0:
         dull = 1.0 - 0.4 * clamp(strain) * g.gain("strain_mind")
         ap.strength *= dull
@@ -70,7 +73,7 @@ def appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_g
 
 def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_gap: float, touched_gap: float,
               value_stake: float, expected: float, novelty: float, blocked: bool, sleepiness: float,
-              bored: float) -> Appraisal:
+              bored: float, own: bool = False, cooped: float = 0.0) -> Appraisal:
     sens = _sens(g, sleepiness)
     days = abs(float(usd)) / max(float(burn_per_day), 0.01)
     stakes = max(0.08, min(1.0, days / 2.0) * (0.5 + clamp(survival_gap)), clamp(value_stake))
@@ -85,12 +88,21 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
     if blocked:
         sting = clamp(0.35 * sens * relevance)
         return Appraisal(max(strength, sting), -1, "憋屈", max(taste, sting))
-    if ok and novelty > 0.6:   # 没见过的东西：越闷的时候越觉得新鲜
-        # 按求新的缺口算，不按这件事碰到的那个需要：不然钱越紧，一单小生意里的新评语越“新鲜”、越解闷，
-        # 求新就从一直顶着变成从不响（按 c3 的做法回放出来的）。
-        fresh = clamp(0.25 * novelty * sens * (0.4 + 0.6 * clamp(bored)))
-        if fresh > strength:
-            return Appraisal(fresh, 1, "新鲜" if fresh >= FELT else "", max(taste, fresh))
+    # 两样“一个需要响着的时候，回应它的事才有感觉”的评价。它们的强度只看那个需要缺了多少，不经过利害和意外：
+    # 所以不闷、不憋着的时候做同样的事没有感觉，做得再多也不动账；缺口涨过成冲动的线以后，才轮得到它们来解。
+    best, word = strength, ""
+    if ok and novelty > 0.6:   # 没见过的东西：闷的时候才觉得新鲜
+        # 按求新的缺口算，不按这件事碰到的那个需要（0.3.4）。没有底（0.3.5）：原来是 0.4 + 0.6 × 闷，敏感中等以上的个体
+        # 不闷的时候也够得上“新鲜”，一新鲜就把求新清零——c4 里求新 0 / 8 / 0 / 0% 的时刻在响。
+        fresh = clamp(0.25 * novelty * sens * clamp(bored))
+        if fresh > best:
+            best, word = fresh, "新鲜"
+    if ok and own:             # 自己起意的事做成了：憋着的时候才觉得痛快（和被拦下的“憋屈”成对）
+        free = clamp(0.25 * sens * clamp(cooped))
+        if free > best:
+            best, word = free, "痛快"
+    if word:
+        return Appraisal(best, 1, word if best >= FELT else "", max(taste, best))
     if strength < FELT:
         return Appraisal(strength, sign, "", taste)
     if ok:

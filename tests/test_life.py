@@ -1605,3 +1605,19 @@ def test_a_paid_job_with_new_words_in_it_does_not_ease_boredom_unless_it_is_bore
     assert calm["needs"]["survival"] > 0.6 and calm["novelty"] > 0.6          # 钱很紧，结果也没见过
     assert calm["appraisal"]["word"] != "新鲜" and calm["needs"]["novelty"] < 0.05
     assert bored["appraisal"]["word"] == "新鲜" and bored["needs"]["novelty"] < 0.6
+
+
+def test_its_own_work_eases_autonomy_only_when_it_has_been_cooped_up(tmp_path):
+    """0.3.5：憋着的时候写一篇自己的日记，痛快，自主的缺口降下来；不憋着的时候写，不动。都不算做成了什么。"""
+    write = '想按自己的意思写一段。\n→ 做：diary {"text": "今天这一段是给自己写的。"}'
+    cooped = born(tmp_path / "a", Script([write]), "F1")
+    cooped.inner.needs.update(autonomy=0.7, competence=0.4)
+    cooped.run(max_steps=1)
+    d = decisions(cooped)[0]
+    assert d["appraisal"]["word"] == "痛快" and d["needs"]["autonomy"] < 0.45 and d["needs"]["competence"] >= 0.4
+    easy = born(tmp_path / "b", Script([write]), "F2")
+    easy.inner.needs.update(autonomy=0.2)
+    easy.run(max_steps=1)
+    e = decisions(easy)[0]
+    assert e["appraisal"]["word"] == "" and e["needs"]["autonomy"] >= 0.2
+

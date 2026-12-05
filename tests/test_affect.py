@@ -382,7 +382,41 @@ def test_freshness_depends_on_how_bored_it_is_not_on_which_need_the_act_touched(
     job = dict(ok=True, usd=0.04, burn_per_day=0.8, survival_gap=0.7, touched_gap=0.7, expected=0.9, novelty=0.9)
     tight_not_bored, tight_and_bored = ap(**job, bored=0.0), ap(**job, bored=0.9)
     assert tight_not_bored.word != "新鲜" and tight_and_bored.word == "新鲜"
-    assert tight_and_bored.strength == pytest.approx(0.25 * 0.9 * 1.0 * (0.4 + 0.6 * 0.9))
+    assert tight_and_bored.strength == pytest.approx(0.25 * 0.9 * 1.0 * 0.9)   # 0.3.5：只看有多闷，没有底
     assert ap(**job).word == "新鲜"                                        # 不说闷不闷的旧调用：照它碰到的那个缺口算，和原来一样
     seen = dict(ok=True, novelty=0.9, expected=0.9)                        # 去看了新东西：两个数本来就是同一个
     assert ap(**seen, touched_gap=0.8, bored=0.8).strength == ap(**seen, touched_gap=0.8).strength
+
+
+# --- 0.3.5：不闷不算新鲜；憋着的时候按自己的意思做成一件事，痛快 ---
+
+def test_nothing_is_fresh_when_it_is_not_bored():
+    """c4：0.4 的底让不闷的时候也够得上“新鲜”，一新鲜求新就清零（c4-a 14 次，那一刻缺口中位 0.03），求新 0 / 8 / 0 / 0% 的时刻在响。"""
+    keen = Genome(id="g", traits={"sensitivity": 0.8})
+    seen = dict(g=keen, ok=True, novelty=1.0, expected=0.9)
+    assert ap(**seen, bored=0.0).word == "" and ap(**seen, bored=0.0).strength < A.FELT
+    assert ap(**seen, bored=0.3).word == ""                                 # 0.25 × 1.3 × 0.3 = 0.0975
+    hit = ap(**seen, bored=0.6)
+    assert hit.word == "新鲜" and hit.strength == pytest.approx(0.25 * 1.0 * 1.3 * 0.6)
+    # 居中的个体：缺口过了成冲动的线（0.35）还不够，到 0.48 才够得上——先闷成冲动，再被新东西解
+    mid = dict(ok=True, novelty=1.0, expected=0.9)
+    assert ap(**mid, bored=0.45).word == "" and ap(**mid, bored=0.5).word == "新鲜"
+
+
+def test_doing_its_own_thing_while_cooped_up_feels_free():
+    """心事不顶着以后，自己起意的事基本没有感觉，自主只涨不解（按 c4 回放，c4-b 第 9–10 天顶满）。
+    和“新鲜”对称：憋着（自主的缺口大）的时候按自己的意思做成一件事，才有感觉。"""
+    own = dict(ok=True, expected=0.9, own=True)
+    free = ap(**own, cooped=0.6)
+    assert (free.word, free.sign) == ("痛快", 1) and free.strength == pytest.approx(0.25 * 1.0 * 0.6)
+    assert free.taste >= free.strength and A.FAMILY["痛快"] == "顺"
+    assert ap(**own, cooped=0.2).word == ""                                 # 不憋着：做了也没什么感觉
+    assert ap(**own, cooped=0.45).word == "" and ap(**own, cooped=0.5).word == "痛快"   # 线在 0.48
+    assert ap(ok=True, expected=0.9, cooped=0.9).word == ""                 # 不是它自己起意的
+    assert ap(ok=False, expected=0.9, own=True, cooped=0.9).word != "痛快"    # 没做成
+    assert ap(**own, cooped=0.9, blocked=True).word == "憋屈"
+    # 又闷又憋着，做成了一件没见过的自己的事：只算更强的那一种
+    assert ap(**own, novelty=1.0, bored=0.9, cooped=0.5).word == "新鲜"
+    assert ap(**own, novelty=1.0, bored=0.5, cooped=0.9).word == "痛快"
+    # 成败本身就有感觉（没想到能成，又和在乎的东西有关）：还是成败的感觉
+    assert ap(ok=True, expected=0.1, own=True, cooped=0.5, value_stake=0.9).word == "得意"

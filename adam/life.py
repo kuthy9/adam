@@ -583,7 +583,8 @@ class Life:
         ap = A.appraise(g=g, ok=res.ok, usd=net if res.ok else self.gut.typical(kind), burn_per_day=self._burn(runway),
                         survival_gap=survival, touched_gap=needs.get(touched, 0.0) if touched else 0.0,
                         value_stake=stake, expected=expected, novelty=novelty,
-                        blocked=blocked, sleepiness=sleepy, strain=a.strain, bored=needs.get("novelty", 0.0))
+                        blocked=blocked, sleepiness=sleepy, strain=a.strain, bored=needs.get("novelty", 0.0),
+                        own=th is not None and served == "autonomy", cooped=needs.get("autonomy", 0.0))
         A.apply(a, ap, g)
         uneasy = 0.0
         if res.verdict == "gray":   # 做了擦边的事：规则感越强越别扭
@@ -593,10 +594,11 @@ class Life:
         surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed,
                                                                  N.weight(g, "independence")), g, t)
         fresh = ap.word == "新鲜"                       # “新鲜”只解闷；成败的感觉（踏实、得意、失望……）才动胜任和自主
+        free = ap.word == "痛快"                        # “痛快”只解自主
         N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty,
                      same=recent.count(kind) / RECENT_KINDS,
                      self_initiated=th is not None and served == "autonomy", blocked=blocked,
-                     felt=ap.strength >= A.FELT and not fresh, fresh=fresh)
+                     felt=ap.strength >= A.FELT and not (fresh or free), fresh=fresh, free=free)
         engage = None
         if th is not None:   # 这类事带不带劲：带劲就投入进去，没劲又是被钱逼着做的就磨
             e = self.gut.liking(kind)   # 台上说的“带劲 / 没劲”和身体这边用的是同一个数

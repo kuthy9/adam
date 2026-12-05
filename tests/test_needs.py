@@ -163,3 +163,18 @@ def test_ambition_and_independence_scale_their_gaps():
     assert mid > 0.1 and low == pytest.approx(0.5 * mid) and high == pytest.approx(1.5 * mid)
     low, mid, high = (after(who(independence=a), blocked=True)["autonomy"] for a in (0.0, 0.5, 1.0))
     assert mid > 0.1 and low == pytest.approx(0.5 * mid) and high == pytest.approx(1.5 * mid)
+
+
+def test_feeling_free_eases_autonomy_and_leaves_competence():
+    """0.3.5：“痛快”只解自主，不算做成了什么，也不解闷。"""
+    g = Genome(id="g")
+    d = {**fresh(), "autonomy": 0.6, "competence": 0.5, "novelty": 0.4}
+    kw = dict(ok=True, expected=0.9, novelty=0.9, same=0.0, self_initiated=True, blocked=False, felt=False, fresh=False)
+    N.on_outcome(d, g, **kw, free=True)
+    assert d["autonomy"] == pytest.approx(0.3) and d["competence"] == 0.5 and d["novelty"] == 0.4
+    N.on_outcome(d, g, **kw, free=True)
+    assert d["autonomy"] == 0.0                              # 减到底，不到负数
+    d = {**fresh(), "autonomy": 0.6}
+    N.on_outcome(d, g, **kw)                                 # 没有“痛快”：没感觉的事照旧不动
+    assert d["autonomy"] == 0.6
+
