@@ -48,6 +48,7 @@ SIM_START = 1_796_133_600.0   # 模拟时钟从当地时间 2026-12-01 09:00 开
 MAX_AWAKE_GAP_H = 24.0        # 两个念头之间最多算多少小时醒着
 IDLE_SLACK_S = 600.0          # 超过计划醒来的时刻这么久还没动静，多出来的算机器停机，不算它醒着
 RECENT_KINDS = 10             # “最近总在做同一类事”看最近多少件
+RESULT_TAIL = 400             # 上一刻的结果，除了正文那一页，还留多少字（“接着上次读到的地方……”“这一页还没完……”那两句）
 CAP_CAUSE = "实验额度用完（不是它自己造成的）"   # 到了每条命的花费上限（wallet.life_cap_usd）
 FAST_ONLY_SANDBOX = "真的大脑配模拟时钟（加速）只能用在沙盒里出生的命上"
 FAST_NEEDS_CAP = ("加速（真的大脑 + 模拟时钟）必须给每条命设花费上限：在 config.yaml 里写 wallet.life_cap_usd（比如 5），"
@@ -503,7 +504,7 @@ class Life:
                                    guard_judge=self.mind.outward_judge, world_judge=self.mind.judge, now=now)
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
             info = self._consequence(t, now, result, th, sleepy, runway, urgent)
-            self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + 200]
+            self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + RESULT_TAIL]
             self.meta["last_kind"] = info["kind"]
         else:
             self.meta["last_result"], self.meta["last_kind"] = "", ""

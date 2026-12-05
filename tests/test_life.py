@@ -1448,3 +1448,18 @@ def test_more_of_the_same_kind_eases_boredom_less(tmp_path):
         assert d["appraisal"]["word"] == "新鲜" and d["novelty"] > 0.6
         eased.append((0.9 - d["needs"]["novelty"]) / (0.5 * d["novelty"]))
     assert eased == pytest.approx([1.0, 0.9, 0.8], abs=0.01)                    # 同一类事在最近十件里占得越多，越不解闷
+
+
+def test_reading_on_through_a_long_page_from_one_moment_to_the_next(tmp_path):
+    """c3-a 递的第一张申请：“把读到的地方记下来，下次从断点接着读，而不是每次从头开始。”"""
+    book = "".join(f"第{i}句讲的是另一件事。" for i in range(1, 2001))
+    t = httpx.MockTransport(lambda r: httpx.Response(200, content=book.encode("utf-8"),
+                                                     headers={"content-type": "text/plain; charset=utf-8"}))
+    read = '接着读。\n→ 做：read_web {"url": "https://a.com/book.txt"}'
+    client = Script([read, read, read, "嗯。"])
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=client, life_id="N11", transport=t)
+    life.run(max_steps=4)
+    p = [c.prompt for c in thoughts(client)]
+    assert book[:60] in p[1] and "再打开这个网址，会接着往下读。）" in p[1]          # 整句尾注都到了下一刻
+    assert "（接着上次读到的地方，从第 6001 个字起。）" in p[2] and book[6000:6060] in p[2]
+    assert "（接着上次读到的地方，从第 12001 个字起。）" in p[3] and book[12000:12060] in p[3]
