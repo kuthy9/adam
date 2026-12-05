@@ -465,6 +465,7 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x2-a") and "%" in x)
     assert "想动没动成" in text and "最长连着几次" in text and "| 62% | 3 |" in line
-    assert "x2-a 62%" in cohort.brief(s) or "想动没动成 62%" in cohort.brief(s)      # 命令行和通知里也看得到
+    assert "想动没动成 62%" in cohort.brief(s)                                       # 命令行和通知里也看得到
+    assert "0.3.2 起" in text                                                         # 更早的批次没有被告知过，别写得像告知过
     unborn = cohort._row(cfg, tmp_path / "genomes" / "x2" / "没有这个.yaml")
     assert (unborn["missed"], unborn["missed_run"]) == (0.0, 0)

@@ -363,7 +363,7 @@ def text(summary: dict) -> str:
                       money(r["balance"]), money(r["earned"]), r["sleep_h_per_day"] or "—", r["panics"],
                       r["strain_max"], "—" if r["health"] is None else r["health"]] for r in rows]), "",
              "## 脑子怎么转", "",
-             "“想动没动成”：它写了一行“→”，身体没认出来，什么都没发生（下一刻它会知道）。"
+             "“想动没动成”：它写了一行“→”，身体没认出来，什么都没发生（0.3.2 起，下一刻它会知道）。"
              "这个数高，说明这个大脑的写法身体认不出，别的数都先别信。", "",
              _table(["个体", "想动没动成", "最长连着几次", "一闪而过", "平常", "深想", "写到一半被截断", "投入地做", "被磨着做"],
                     [[r["id"], _pct(r["missed"]), r["missed_run"], _pct(r["depth"].get("flash", 0)),

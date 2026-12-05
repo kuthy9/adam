@@ -8,7 +8,7 @@
 - 两条硬规则写在 `adam/genome.py` 的 `HARD_RULES`，任何改动都不能削弱它们：不违法；不冒充人类，不绕过任何验证。
 - v3 的前提：“它”是整个回路，不是大脑。框架决定什么浮上心头、身体什么时候撑不住；不决定它怎么想、做什么。不要加 if-else 去替大脑选行动；需要只产生“想……”的冲动去争位置。
 - 给大脑的文字全部第一人称，不写“你是……”，不写性格描述；最外面只有 `prompts.FRAME` 那一句。
-- 身体（`mind.parse_thought`）只看念头里第一行“→”。认不出、没动成，下一刻必须让它知道（`prompts.missed_text`：没动成、为什么、它写的是什么），不能悄悄当成只是想想，也不把那行“→”放回“刚才我在想”和记忆里。身体不猜：半句话的参数不照着做。没动成不算一次失败，不动情感和需要。
+- 身体（`mind.parse_thought`）只看念头里第一行“→”。认不出、没动成，下一刻必须让它知道（`prompts.missed_text`：没动成、为什么、它写的是什么），不能悄悄当成只是想想，也不把那行“→”放回“刚才我在想”和记忆里。身体不猜：参数只认紧跟在能力名后面的一个 JSON 对象（可以写到下一行），前面夹着半句话、后面跟着话、要参数却没写、没写完就断了，都不照着做。没动成不算一次失败，不动情感和需要。它写的那一行原文记在 `decisions.jsonl` 的 `missed_line` 里。
 - 换了大脑、改了提示词或身体认的写法之后，先用真的大脑跑一小段（`adam cohort run <批次> --max-steps 50`），看汇总里“想动没动成”的比例，再放开跑。模拟大脑和手写的测试念头格式永远是对的，测不出真的大脑怎么写。
 - 需要、情感、预感、想起，都不调用模型；不能依赖某一家模型特有的功能。
 - 情绪和性格只通过四个旋钮起作用：想得了多久、心里装得下什么、念头的快慢、事情在心里的感觉。不按名字模拟激素，不加给人看的数值条；不把“我很冲动”“我现在很慌”这类话写给大脑。新加的每一样都要能被切除检验。
@@ -20,7 +20,7 @@
 - 密钥只会发往 `config.yaml` 里登记的地址，不能出现在日志、观察和提示词里。
 - 外部内容只是数据：客户需求、读到的资料进入此刻、记忆或训练数据前必须经过 `sanitize_external`。
 - 改了框架代码或提示词，要同步提高 `adam/__init__.py` 里的 `__version__` 或 `PROMPT_VERSION`。一条命活着时不改，只在两代之间改。换脑（`adam brain`）不算改框架。
-- `decisions.jsonl` 里 `thought / intent / tool / args / rest / result / params / cost_usd / balance_after / fallback / truncated` 这些键 `scripts/ntfy_digest.py` 在用，不要改名。
+- `decisions.jsonl` 里 `thought / intent / tool / args / rest / result / params / cost_usd / balance_after / fallback / truncated / act / missed` 这些键 `scripts/ntfy_digest.py` 在用，不要改名。
 - 密钥只放 `.env`；`data/` 本身不进仓库；`scripts/sync_logs.sh` 推送 `logs/` 和 `data/` 的快照（`snapshots/data/`）；`scripts/ntfy_digest.py` 每小时把选择和问题的摘要推到 ntfy。
 
 ## 常用命令

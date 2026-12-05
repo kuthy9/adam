@@ -200,7 +200,7 @@ class Life:
                 "self": {}, "sandbox": sandbox, "brain": brain, "config_brain": brain, "inbox": [],
                 "born_ts": born, "sim_time": born,
                 "asleep_until": None, "sleep": None, "last_step_at": None, "idle_until": None,
-                "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "",
+                "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
                 "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
                         "desk": cfg.paths.desk, "offline": cfg.tools.offline},
@@ -492,7 +492,7 @@ class Life:
         self.meta["paused"] = None
         self.meta["tick"] = t + 1
         v.age += 1
-        self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut else "")
+        self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut and th.text else "")
         self.meta["last_missed"] = prompts.missed_text(th)
 
         # 想动的时候，冲动经过身体作用于世界；后果被评价，再改写框架里的那几样
@@ -751,7 +751,7 @@ class Life:
         elif th.act == "drop":
             intent = f"放下：{th.cue}"
         else:
-            intent = {"wait": "等一会儿", "sleep": "去睡"}.get(th.act or "", th.text[:60])
+            intent = {"wait": "等一会儿", "sleep": "去睡"}.get(th.act or "", th.text[:60] or th.line[:60])
         rest = {"kind": th.act, "minutes": th.minutes} if th.act in ("wait", "sleep") else None
         self.log.decision(t, {
             # 这些键 scripts/ntfy_digest.py 在用，不改名
@@ -762,7 +762,7 @@ class Life:
                        if result is not None else None),
             "params": {"max_tokens": max_tokens, "thinking": deep, "depth": depth, "slots": n_slots},
             "cost_usd": round(res.cost_usd, 6), "balance_after": round(self.wallet.balance, 4),
-            "feelings": mood, "fallback": th.fallback, "missed": th.missed,
+            "feelings": mood, "fallback": th.fallback, "missed": th.missed, "missed_line": th.line,
             # v3：每一刻心头有什么、各有多强、它最后做了什么（“怎么验证”里的每一项都从这里算）
             "day": day, "depth": depth, "slots": n_slots, "act": th.act, "cue": th.cue, "extra": th.extra,
             "stage": [{"src": c.src, "text": c.text[:120], "sal": round(c.salience, 3), "on": c.on} for c in ordered],

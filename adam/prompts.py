@@ -69,7 +69,13 @@ MISSED_NO_CUE = "我没写想起什么"
 MISSED_NO_CONCERN = "我没写放下哪件事"
 MISSED_NO_LENGTH = "我没写清楚歇多久"
 MISSED_CUT = "那一行没写完就断了"
+MISSED_NO_ARGS = "我没写要用它做什么"
 MISSED_EXTRA = "身体一刻只动一下"
+LINE_MAX = 160   # “我写的是：……”里最多带回多少字；长了截短，并且标出来
+
+
+def _shown(line: str) -> str:
+    return line if len(line) <= LINE_MAX else line[:LINE_MAX] + "……"
 
 
 def missed_text(th) -> str:
@@ -77,8 +83,9 @@ def missed_text(th) -> str:
     if not th.missed:
         return ""
     if th.act is None:
-        return f"我刚才想动，但没动成——{th.missed}，什么都没发生。我写的是：{th.line}"
-    return f"我刚才一刻里写了不止一行“→”。{th.missed}：只做了第一行，后面这一行没有做：{th.line}"
+        return f"我刚才想动，但没动成——{th.missed}，什么都没发生。我写的是：{_shown(th.line)}"
+    more = f"（它后面还有 {th.more} 行，也没有做）" if th.more else ""
+    return f"我刚才一刻里写了不止一行“→”。{th.missed}：只做了第一行，后面这一行没有做：{_shown(th.line)}{more}"
 
 
 def moment(day: int, now_text: str, balance: float, mood: str, woke: str, last_thought: str, last_result: str,

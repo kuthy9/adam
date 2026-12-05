@@ -1195,7 +1195,7 @@ def test_the_capability_name_alone_moves_the_body(tmp_path):
     assert not events(life, "fallback")
 
 
-def test_missed_is_said_once_and_not_after_a_night(tmp_path):
+def test_missed_is_said_once_and_not_after_collapsing_into_a_full_sleep(tmp_path):
     client = Script(["先看看市场。\n\n→ sandbox look", "→ sandbox：op=look", "嗯。", "嗯。"])
     life = born(tmp_path, client, "M2")
     life.run(max_steps=3)
@@ -1262,3 +1262,73 @@ def test_the_autopsy_counts_moves_that_did_not_happen(tmp_path):
     life.end("试验结束")
     autopsy = (tmp_path / "logs" / "lives" / "M8" / "尸检.md").read_text(encoding="utf-8")
     assert "想动没动成 2 次" in autopsy and "模型输出坏掉" not in autopsy       # 多写的那一行、一片空白都不算
+
+
+# --- 独立审查之后补的 ---
+
+class DownAt(Script):
+    """第 at 次想的时候大脑出不来（那一次不算数），之后恢复。"""
+
+    def __init__(self, *a, at=2, **kw):
+        super().__init__(*a, **kw)
+        self.at, self.n = at, 0
+
+    def complete(self, req):
+        if req.kind == "thought":
+            self.n += 1
+            if self.n == self.at:
+                from adam.llm import LLMUnavailable
+                raise LLMUnavailable("503")
+        return super().complete(req)
+
+
+def test_the_missed_sentence_survives_a_brain_outage_and_a_nap(tmp_path):
+    client = DownAt(["→ sandbox look", "嗯。", "嗯。"], at=2)
+    life = born(tmp_path, client, "M9")
+    assert life.run(max_steps=1) == "paused" and life.meta["last_missed"]
+    assert life.run(max_steps=1) == "paused" and events(life, "llm_unavailable")      # 大脑出不来：这一刻没想成
+    life.run(max_steps=1)
+    assert "我写的是：→ sandbox look" in thoughts(client)[1].prompt                    # 恢复以后，那句话还在
+    life.run(max_steps=1)
+    assert "没动成" not in thoughts(client)[2].prompt
+    # 小睡醒来还是要知道（只有睡了整觉才不提）
+    nap_brain = Script(["→ sandbox look", "嗯。"])
+    nap = born(tmp_path / "nap", nap_brain, "M10")
+    nap.run(max_steps=1)
+    nap.meta["sleep"] = {"hours": 0.5, "full": False, "forced": False, "dream": None}
+    nap.meta["asleep_until"] = nap.clock.now() + 1800
+    nap.run(max_steps=1)
+    p = thoughts(nap_brain)[1].prompt
+    assert "眯了一会儿" in p and "我写的是：→ sandbox look" in p
+
+
+def test_the_log_keeps_the_line_it_wrote(tmp_path):
+    long_line = "→ sandbox op=do id=hold-9 content=" + "很长的正文" * 80
+    client = Script([long_line, '看。\n→ sandbox {"op":"look"}\n→ diary：记一笔。', "嗯。"])
+    life = born(tmp_path, client, "M11")
+    life.run(max_steps=3)
+    d = decisions(life)
+    assert d[0]["missed_line"] == long_line and d[0]["thought"] == "" and d[0]["intent"].startswith("→ sandbox op=do")
+    assert d[1]["missed_line"] == "→ diary：记一笔。" and d[1]["intent"] != "→ diary：记一笔。" and d[2]["missed_line"] == ""
+    p = thoughts(client)[1].prompt
+    assert "我写的是：→ sandbox op=do" in p and "……" in p and long_line not in p         # 给它看的截短了，而且标了出来
+    assert life.meta["last_missed"] == "" and "last_missed" in json.loads(
+        (born(tmp_path / "fresh", Script([]), "M12").data_dir / "life.json").read_text(encoding="utf-8"))
+
+
+def test_a_cut_off_arrow_only_thought_leaves_no_empty_echo(tmp_path):
+    class Cut(Script):
+        def complete(self, req):
+            res = super().complete(req)
+            res.truncated = req.kind == "thought" and len(thoughts(self)) == 1
+            return res
+    client = Cut(['→ sandbox {"op": "do", "id": "hold-208", "content": "别在跑步机上', "嗯。"])
+    life = born(tmp_path, client, "M13")
+    life.run(max_steps=2)
+    p = thoughts(client)[1].prompt
+    assert "刚才我在想" not in p and "没想完就断了" not in p                             # 没有空的“刚才我在想：……”
+    assert "那一行没写完就断了" in p and "我写的是：→ sandbox" in p
+    words = Cut(["话说到一半，然后", "嗯。"])
+    life = born(tmp_path / "w", words, "M14")
+    life.run(max_steps=2)
+    assert "刚才我在想：话说到一半，然后……（没想完就断了）" in thoughts(words)[1].prompt   # 有话的照旧

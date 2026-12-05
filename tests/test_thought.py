@@ -219,7 +219,6 @@ def test_what_it_cannot_read_is_not_done_and_says_why(tmp_path):
     assert bare.text == "" and bare.line == "→ sandbox look"
     cut = parse_thought('写完了，交。\n→ sandbox {"op": "do", "id": "hold-208", "content": "别在跑步机上', s, truncated=True)
     assert cut.act is None and cut.fallback and "断了" in cut.missed and cut.text == "写完了，交。"
-    assert len(parse_thought("→ sandbox " + "很长" * 400, s).line) <= 160
     for fine in ("今天有点闷。", '→ 做：sandbox {"op": "look"}', "→ 歇：睡", "规律是 3 → 7。"):
         t = parse_thought(fine, s)
         assert t.missed == "" and t.line == "" and not t.fallback, fine
@@ -260,3 +259,74 @@ def test_the_moment_says_when_a_move_did_not_happen():
     assert said.startswith("我刚才想动，但没动成——") and "什么都没发生" in said and said.endswith("我写的是：→ sandbox look")
     assert "你" not in said and "应该" not in said and "请" not in said          # 第一人称，只说发生了什么，不教它怎么做
     assert prompts.missed_text(parse_thought("嗯。", [])) == ""
+
+
+# --- 独立审查之后补的：身体不猜 ---
+
+def test_the_body_does_not_guess_around_a_json_object(tmp_path):
+    """行里某处出现一个 {…} 不等于写清楚了参数：半句话的写法、反悔的话、没写参数，都不照着做。"""
+    s = specs(tmp_path)
+    not_done = [
+        '→ sandbox op=do id=hold-94 content={"name": "拾光柜"}',           # 花括号前面有半句话
+        '→ sandbox do {"id":"research-7","content":"探测 0"}',
+        '→ 做：sandbox do {"id":"research-7","content":"探测 0"}',
+        '→ sandbox 那边我还没看，上次写的是 {"op":"look"}，先想想。',
+        '→ read_web {"url":"https://example.com"} 不对——这是往外发东西的地址，不是查账。',   # 花括号后面跟着反悔的话
+        "→ sandbox", "→ diary", "→ 做：request_account", "→ 做：sandbox",   # 只有能力名，没写要用它做什么
+    ]
+    for raw in not_done:
+        t = parse_thought(raw, s)
+        assert t.act is None and t.tool is None and t.fallback and t.missed and t.line == raw, raw
+    assert "做什么" in parse_thought("→ sandbox", s).missed
+    assert parse_thought('→ sandbox\n{"op": "look"}', s).act is None           # 参数另起一行：不拼
+    for raw in ('→ sandbox {"op":"look"}', '→ sandbox {"op":"look"}。', '**→ sandbox {"op":"look"}**',
+                '→ sandbox：{"op":"look"}；', '→ 做：sandbox {"op": "look"}', '→ sandbox {"op":"look"}）'):
+        assert parse_thought(raw, s).args == {"op": "look"}, raw
+    t = parse_thought('交。\n→ sandbox {"op":"do","id":"hold-1",\n"content":"第一行\\n第二行"}\n（等回音。）', s)
+    assert t.act == "do" and t.args["content"] == "第一行\n第二行" and t.text == "交。\n（等回音。）"   # JSON 跨行：拼到对象结束为止
+    t = parse_thought('→ sandbox {"op":"do","id":"hold-1",\n"content":"正文"} 不，先别交。', s)
+    assert t.act is None and t.fallback                                        # 跨行的对象后面跟着话：一样不做
+    cut = parse_thought('交。\n→ sandbox {"op":"do","id":"hold-1",\n"content":"写到一半', s, truncated=True)
+    assert cut.act is None and "断了" in cut.missed and cut.text == "交。"      # 跨行的参数没写完就断了：那半截不算“刚才我在想”
+    unfinished = parse_thought('→ sandbox {"op":"do","id":"hold-1",\n"content":"写到一半', s)
+    assert unfinished.act is None and "认得的样子" in unfinished.missed
+
+
+def test_an_unknown_capability_is_named_either_way(tmp_path):
+    s = specs(tmp_path)
+    for raw in ('→ send_email {"to": "a@b.c"}', '→ send_email：给房东写封信', '→ 做：send_email {"to": "a@b.c"}'):
+        assert "我没有“send_email”这样东西" in parse_thought(raw, s).missed, raw
+    for raw in ("→ look（看看市场现在有什么活）", "→ Sandbox look", "→ 然后呢"):   # 不像是在用一样能力：只说没认出来
+        assert "认得的样子" in parse_thought(raw, s).missed, raw
+
+
+def test_rest_units_are_whole_words(tmp_path):
+    s = specs(tmp_path)
+    assert parse_thought("→ 歇：5 hold 着", s).act is None                      # h 不是 hold 的开头
+    assert parse_thought("→ 歇：2h", s).minutes == 120.0 and parse_thought("→ 歇：30min", s).minutes == 30.0
+    assert parse_thought("→ 歇：等 5 minutes", s).minutes == 5.0
+    assert parse_thought("→ 歇：2h后再看", s).minutes == 120.0                   # 单位后面紧跟着中文也认
+    assert parse_thought("→ 歇：2 hours", s).minutes == 120.0 and parse_thought("→ 歇：1.5 hrs", s).minutes == 90.0
+    assert parse_thought("→ 歇：20 mins", s).minutes == 20.0 and parse_thought("→ 歇：45 minutes", s).minutes == 45.0
+    assert parse_thought("→ 歇：3 months", s).act is None and parse_thought("→ 歇：2 hands", s).act is None
+
+
+def test_repeated_and_many_arrow_lines(tmp_path):
+    s = specs(tmp_path)
+    same = parse_thought('→ sandbox {"op":"look"}\n→ sandbox {"op":"look"}', s)   # 同一行写了两遍：就是做一次，不说“后面那行没做”
+    assert same.act == "do" and same.extra and same.missed == "" and same.line == ""
+    many = parse_thought('→ sandbox {"op":"look"}\n→ sandbox {"op":"look"}\n→ diary：记一笔。\n→ 歇：睡', s)
+    assert many.act == "do" and "只动一下" in many.missed and many.line == "→ diary：记一笔。" and many.more == 1
+    said = prompts.missed_text(many)
+    assert "后面这一行没有做：→ diary：记一笔。" in said and "还有 1 行" in said
+    assert "还有" not in prompts.missed_text(parse_thought('→ sandbox {"op":"look"}\n→ diary：记一笔。', s))
+
+
+def test_the_echo_is_cut_with_a_mark_and_the_full_line_is_kept(tmp_path):
+    long_line = "→ sandbox op=do id=hold-9 content=" + "很长的正文" * 80
+    t = parse_thought(long_line, specs(tmp_path))
+    assert t.line == long_line                                                  # 留给日志的是它写的全文
+    said = prompts.missed_text(t)
+    shown = said.split("我写的是：")[1]
+    assert shown.endswith("……") and len(shown) <= prompts.LINE_MAX + 2 and long_line not in said
+    assert not prompts.missed_text(parse_thought("→ sandbox look", specs(tmp_path))).endswith("……")
