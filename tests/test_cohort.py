@@ -401,13 +401,17 @@ def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
     def thought(depth, strain, arousal, **more):
         return {"kind": "thought", "depth": depth, "affect": {"strain": strain, "arousal": arousal}, "truncated": False,
                 "fallback": False, **more}
+    def gaps(survival, rest, competence, novelty):
+        return {"survival": survival, "rest": rest, "competence": competence, "autonomy": 0.0, "novelty": novelty}
     rows = [
         thought("flash", 0.1, 0.9, act="do", gut={"kind": "sandbox:business"}, engage={"how": "grind"},
-                appraisal={"word": "发慌"}, fallback=True),
+                appraisal={"word": "发慌", "strength": 0.5}, fallback=True, needs=gaps(0.7, 0.1, 0.0, 0.96)),
         thought("normal", 0.7, 0.2, act="do", gut={"kind": "sandbox:business"}, engage={"how": "grind"},
-                appraisal={"word": "泄气"}, fallback=True),
-        thought("normal", 0.3, 0.95, act="do", gut={"kind": "diary"}, engage={"how": "absorbed"}, truncated=True),
-        thought("deep", 0.2, 0.3, act="wait", gut=None, engage=None),
+                appraisal={"word": "泄气", "strength": 0.2}, fallback=True, needs=gaps(0.5, 0.4, 0.36, 0.95)),
+        thought("normal", 0.3, 0.95, act="do", gut={"kind": "diary"}, engage={"how": "absorbed"}, truncated=True,
+                appraisal={"word": "松了口气", "strength": 0.3}, needs=gaps(0.2, 0.1, 0.1, 0.5)),
+        thought("deep", 0.2, 0.3, act="wait", gut=None, engage=None, appraisal={"word": "踏实", "strength": 0.9},
+                needs=gaps(0.1, 0.34, 0.0, 0.2)),                                                 # 没动：不算有感觉的事
         {"kind": "something-else", "depth": "deep", "affect": {"strain": 0.99}},                 # 不是念头：不算
     ]
     (logs / "decisions.jsonl").write_text("\n".join(json.dumps(x) for x in rows), encoding="utf-8")
@@ -420,7 +424,10 @@ def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
     assert r["account_requests"] == {"stripe": 2, "mail": 1}
     assert (r["status"], r["cause"], r["thoughts"], r["days"]) == ("dead", "饿死", 6, 2.0)
     assert (r["spent_brain"], r["balance"], r["earned"], r["health"]) == (1.2345, 0.25, 0.75, 0.9)
-    assert (r["sleeps"], r["sleep_h_per_day"]) == (2, 9.0)
+    assert (r["sleeps"], r["sleep_h_per_day"], r["nap_h_per_day"]) == (2, 9.0, 0.5)      # 整觉和小睡分开记
+    assert r["loud"] == {"survival": 0.5, "rest": 0.25, "competence": 0.25, "autonomy": 0.0, "novelty": 0.75}
+    assert (r["novelty_pinned"], r["survival_over"], r["relieved"], r["felt_acts"]) == (0.5, 0.25, 1, 3)
+    assert r["wound_by"] == {"发慌": 0.5, "松了口气": 0.3, "泄气": 0.2} and list(r["wound_by"]) == ["发慌", "松了口气", "泄气"]
     assert r["depth"] == {"flash": 0.25, "normal": 0.5, "deep": 0.25}
     assert (r["panics"], r["truncated"], r["grind_acts"], r["absorbed_acts"], r["strain_max"]) == (1, 0.25, 2, 1, 0.7)
     assert r["most_done"] == [{"what": "小市场里的生意活", "share": 0.67}, {"what": "写日记", "share": 0.33}]
@@ -429,8 +436,27 @@ def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
     assert (r["version"], r["brain"]) == ("0.3.0", "deepseek")
     assert s["version"] == "0.3.0" and "deepseek" in s["brain"]        # 这一批是哪个版本、哪个大脑活出来的，不是现在的代码和配置
     text = cohort.text(s)
-    for must in ("$1.23", "$0.75", "9.0", "饿死", "25%", "50%", "写日记", "0.3.0", "递过账号申请 3 次（stripe ×2、mail ×1）"):
+    for must in ("$1.23", "$0.75", "9.0 + 0.5", "饿死", "25%", "50%", "写日记", "0.3.0", "递过账号申请 3 次（stripe ×2、mail ×1）",
+                 "每天睡几小时（整觉 + 小睡）", "| 松了口气 |", "## 需要响没响",
+                 "| 个体 | 生存 | 休息 | 胜任 | 自主 | 求新 | 求新顶着 | 生存过线 |",
+                 "| x1-a | 50% | 25% | 25% | 0% | 75% | 50% | 25% |", "## 让它绷紧的是什么",
+                 "- **x1-a**：发慌 50%、松了口气 30%、泄气 20%（有感觉的事 3 件）"):
         assert must in text, must
+
+
+def test_the_summary_reads_logs_from_before_these_columns(tmp_path):
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "old"
+    fake_life(cfg, folder, "old-a", [{"act": "do", "appraisal": {"word": "踏实"}}, {"act": None}])
+    logs = Path(cfg.paths.logs_dir) / "lives" / "old-a"
+    (logs / "events.jsonl").write_text('{"kind": "nap"}\n{"kind": "sleep", "hours": 8.0}', encoding="utf-8")
+    s = cohort.summarize(cfg, "old", folder)
+    r = s["individuals"][0]
+    assert (r["nap_h_per_day"], r["loud"], r["novelty_pinned"], r["survival_over"]) == (0.0, {}, None, None)
+    assert (r["wound_by"], r["felt_acts"], r["relieved"], r["sleep_h_per_day"]) == ({}, 0, 0, 8.0)
+    text = cohort.text(s)
+    assert "需要响没响" in text and "| old-a | — | — | — | — | — | — | — |" in text and "- **old-a**：—" in text
+    assert "8.0 + 0.0" in text
 
 
 def fake_life(cfg, folder, life_id, rows):

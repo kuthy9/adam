@@ -25,18 +25,23 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
+from .affect import FELT
 from .config import Config, brain_config
 from .filelock import Busy, locked
 from .genome import Genome, load_genome, save_genome
 from .intuition import DISLIKE, LIKE, Gut, kind_name
 from .life import Life
 from .logs import EventLog
+from .needs import IMPULSE_AT
 from .notify import make_notifier
 from .reports import cut_short, missed_move, unread
+from .state import NEEDS
 
 VARY = 0.3            # 每个特质在底稿值上下最多浮动多少
 MOOD_VARY = 0.15      # 心情的底色（joy、anxiety）上下最多浮动多少
 DEFAULT_CAP = 5.0     # 每条命调用大脑最多花多少真钱（美元）
+PINNED_AT = 0.95      # 求新的缺口到这里算“顶着”
+PANIC_AT = 0.6        # 生存的缺口到这里是发慌的线
 PAUSE_WAIT_S = 60.0   # 大脑暂时出不来：等这么久（真实的秒）再试
 MAX_PAUSES = 30       # 连着这么多次都出不来，就先停下；下次 cohort run 接着活
 
@@ -243,7 +248,8 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
            "account_requests": {}, "missed": 0.0, "unread": 0.0, "cut_short": 0.0, "missed_run": 0,
            "flash_cap": None, "flash_floor": None,
-           "sleep_h_per_day": 0.0,
+           "sleep_h_per_day": 0.0, "nap_h_per_day": 0.0,
+           "loud": {}, "novelty_pinned": None, "survival_over": None, "relieved": 0, "felt_acts": 0, "wound_by": {},
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -273,13 +279,32 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     row["earned"] = round(sum(float(x.get("usd", 0.0)) for x in ledger if x.get("kind") == "earn"), 2)
     log = EventLog(Path(cfg.paths.logs_dir) / "lives" / life_id, life_id)
     decisions = [d for d in log.read("decisions.jsonl") if d.get("kind") == "thought"]
-    slept = [float(e.get("hours") or 0.0) for e in log.read("events.jsonl") if e.get("kind") == "sleep"]
+    events = log.read("events.jsonl")
+    slept = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "sleep"]
+    naps = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "nap"]   # 小睡另记（c3：每天还有 3–4 小时）
     row["sleeps"] = len(slept)
     row["sleep_h_per_day"] = round(sum(slept) / row["days"], 1) if row["days"] >= 1 else 0.0
+    row["nap_h_per_day"] = round(sum(naps) / row["days"], 1) if row["days"] >= 1 else 0.0
     if decisions:
         n = len(decisions)
         row["depth"] = {k: round(v / n, 3) for k, v in Counter(d.get("depth") or "normal" for d in decisions).items()}
         row["panics"] = sum(1 for d in decisions if (d.get("appraisal") or {}).get("word") == "发慌")
+        row["relieved"] = sum(1 for d in decisions if (d.get("appraisal") or {}).get("word") == "松了口气")
+        # 需要响没响：每个缺口大到成了冲动的时刻占多少。一直是 0 或一直顶着，这个需要多半没在照设计工作
+        gaps = [d["needs"] for d in decisions if isinstance(d.get("needs"), dict)]
+        if gaps:
+            share = lambda k, line: round(sum(1 for x in gaps if float(x.get(k) or 0.0) >= line) / len(gaps), 3)   # noqa: E731
+            row["loud"] = {k: share(k, IMPULSE_AT) for k in NEEDS}
+            row["novelty_pinned"], row["survival_over"] = share("novelty", PINNED_AT), share("survival", PANIC_AT)
+        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分
+        wound = Counter()
+        for d in decisions:
+            ap = d.get("appraisal") or {}
+            if d.get("act") == "do" and float(ap.get("strength") or 0.0) >= FELT:
+                row["felt_acts"] += 1
+                wound[ap.get("word") or "（说不上来）"] += 0.6 * float(ap["strength"])
+        total = sum(wound.values())
+        row["wound_by"] = {w: round(v / total, 2) for w, v in wound.most_common(5)} if total > 0 else {}
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
         # 一闪而过的念头实际用过的最大长度上限：配置里要是还写着旧的数，这里看得出来
         caps = [int((d.get("params") or {}).get("max_tokens") or 0) for d in decisions if d.get("depth") == "flash"]
@@ -363,6 +388,11 @@ def _pct(x: float) -> str:
 def text(summary: dict) -> str:
     rows = summary["individuals"]
     money = lambda x: "—" if x is None else f"${x:.2f}"   # noqa: E731
+    part = lambda x: "—" if x is None else _pct(x)        # noqa: E731
+
+    def slept(r: dict) -> str:
+        full, nap = r["sleep_h_per_day"], r.get("nap_h_per_day", 0.0)
+        return f"{full} + {nap}" if full or nap else "—"
     flash = (f"一闪而过的念头最长 {summary['flash_cap']}、最短 {summary.get('flash_floor') or summary['flash_cap']} token · "
              if summary.get("flash_cap") else "")   # 这一批实际用到的：看得出配置文件里是不是还压着旧的数
     parts = [f"# 一批个体：{summary['name']}", "",
@@ -370,10 +400,10 @@ def text(summary: dict) -> str:
              f"{flash}汇总于 {summary['at']}", "",
              "同一份底稿基因、同一个大脑；不同的是个体特征和各自的沙盒世界。时间是加速的（模拟时钟），“天”是它过的日子。", "",
              "## 活得怎么样", "",
-             _table(["个体", "状态", "活了几天", "死因", "念头", "花的真钱", "余额", "挣到", "每天睡几小时", "发慌",
-                     "最紧张时", "健康"],
+             _table(["个体", "状态", "活了几天", "死因", "念头", "花的真钱", "余额", "挣到", "每天睡几小时（整觉 + 小睡）",
+                     "发慌", "松了口气", "最紧张时", "健康"],
                     [[r["id"], _status(r), r["days"], r["cause"] or "—", r["thoughts"], money(r["spent_brain"]),
-                      money(r["balance"]), money(r["earned"]), r["sleep_h_per_day"] or "—", r["panics"],
+                      money(r["balance"]), money(r["earned"]), slept(r), r["panics"], r.get("relieved", 0),
                       r["strain_max"], "—" if r["health"] is None else r["health"]] for r in rows]), "",
              "## 脑子怎么转", "",
              "前三列是它没能动的时候。这几个数高，别的数都先别信。", "",
@@ -387,7 +417,21 @@ def text(summary: dict) -> str:
                     [[r["id"], _pct(r["unread"]), _pct(r["cut_short"]), r["missed_run"], _pct(r["depth"].get("flash", 0)),
                       _pct(r["depth"].get("normal", 0)), _pct(r["depth"].get("deep", 0)), _pct(r["truncated"]),
                       r["absorbed_acts"], r["grind_acts"]] for r in rows]), "",
-             "## 把日子花在哪，觉得什么带劲", ""]
+             "## 需要响没响", "",
+             f"每一格是这个需要的缺口大到成了冲动（{IMPULSE_AT} 以上）的时刻占多少。一直是 0% 或者一直接近 100% 的，"
+             "这个需要多半没在照设计工作（0.3.3 的 c3：胜任和自主是 0%，求新 91–95%，原因是缺口按动作的次数记账）。"
+             f"“求新顶着”是求新的缺口在 {PINNED_AT} 以上；“生存过线”是生存的缺口到了发慌的线（{PANIC_AT}）。", "",
+             _table(["个体", "生存", "休息", "胜任", "自主", "求新", "求新顶着", "生存过线"],
+                    [[r["id"]] + [part(r.get("loud", {}).get(k)) for k in ("survival", "rest", "competence", "autonomy",
+                                                                           "novelty")]
+                     + [part(r.get("novelty_pinned")), part(r.get("survival_over"))] for r in rows]), "",
+             "## 让它绷紧的是什么", "",
+             "每件有感觉的事都让它绷紧一下。下面是绷紧的量按感觉词分的份额：大半来自“踏实”的话，"
+             "它是被一连串小事堆得静不下来的，不是被压力逼的。", ""]
+    for r in rows:
+        by = "、".join(f"{w} {_pct(v)}" for w, v in r.get("wound_by", {}).items())
+        parts.append(f"- **{r['id']}**：{by}（有感觉的事 {r.get('felt_acts', 0)} 件）" if by else f"- **{r['id']}**：—")
+    parts += ["", "## 把日子花在哪，觉得什么带劲", ""]
     for r in rows:
         most = "、".join(f"{m['what']}（{_pct(m['share'])}）" for m in r["most_done"]) or "—"
         parts.append(f"- **{r['id']}**：最常做 {most}；带劲：{'、'.join(r['tastes']['like']) or '—'}；"
