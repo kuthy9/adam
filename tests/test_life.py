@@ -190,7 +190,7 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
         assert sum(s["on"] for s in d["stage"]) <= d["slots"]
     acted = [d for d in rows if d["tool"]]
     assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
-    assert all(d["version"] == "0.3.2" and d["prompt_version"] == "p6" for d in rows)
+    assert all(d["version"] == "0.3.3" and d["prompt_version"] == "p7" for d in rows)
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
@@ -1346,3 +1346,17 @@ def test_the_op_word_moves_the_body_and_a_miss_shows_the_way(tmp_path):
     p = thoughts(client)[2].prompt
     assert "身体认得的写法是：→ 做：project {…}，参数（op、name、note）" in p
     assert p.index("我写的是：→ project note") < p.index("身体认得的写法是")
+
+
+def test_the_autopsy_counts_thoughts_cut_off_before_the_action(tmp_path):
+    class Cut(Script):
+        def complete(self, req):
+            res = super().complete(req)
+            res.truncated = req.kind == "thought" and len(thoughts(self)) in (1, 2)
+            return res
+    client = Cut(["话说到一半，然后", '→ sandbox {"op": "do", "id": "hold-1", "content": "写到一半', "嗯。"])
+    life = born(tmp_path, client, "M21")
+    life.run(max_steps=3)
+    life.end("试验结束")
+    autopsy = (tmp_path / "logs" / "lives" / "M21" / "尸检.md").read_text(encoding="utf-8")
+    assert "想动没动成 1 次" in autopsy and "话没说完就断了 1 次" in autopsy

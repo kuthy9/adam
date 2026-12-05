@@ -32,7 +32,7 @@ from .intuition import DISLIKE, LIKE, Gut, kind_name
 from .life import Life
 from .logs import EventLog
 from .notify import make_notifier
-from .reports import missed_move
+from .reports import cut_before, missed_move
 
 VARY = 0.3            # 每个特质在底稿值上下最多浮动多少
 MOOD_VARY = 0.15      # 心情的底色（joy、anxiety）上下最多浮动多少
@@ -241,7 +241,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "traits": {}, "mood": None, "world_seed": None, "days": 0.0, "thoughts": 0, "spent_brain": 0.0,
            "balance": None, "earned": 0.0, "depth": {}, "panics": 0, "truncated": 0.0,
            "tastes": {"like": [], "dislike": []}, "grind_acts": 0, "absorbed_acts": 0, "sleeps": 0,
-           "account_requests": {}, "missed": 0.0, "missed_run": 0,
+           "account_requests": {}, "missed": 0.0, "cut_before": 0.0, "missed_run": 0,
            "sleep_h_per_day": 0.0,
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
@@ -281,10 +281,12 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         row["panics"] = sum(1 for d in decisions if (d.get("appraisal") or {}).get("word") == "发慌")
         row["truncated"] = round(sum(1 for d in decisions if d.get("truncated")) / n, 3)
         lost = [missed_move(d) for d in decisions]   # 想动没动成：它写了“→”，身体没认出来
+        cut = [cut_before(d) for d in decisions]     # 话没说完就断了：还没写到“→”，就被长度上限掐断
         row["missed"] = round(sum(lost) / n, 3)
+        row["cut_before"] = round(sum(cut) / n, 3)
         run = 0
-        for x in lost:
-            run = run + 1 if x else 0
+        for x, y in zip(lost, cut):                  # 连着没能动：两样都算
+            run = run + 1 if x or y else 0
             row["missed_run"] = max(row["missed_run"], run)
         row["grind_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "grind")
         row["absorbed_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "absorbed")
@@ -335,7 +337,7 @@ def brief(summary: dict) -> str:
         if r["stopped"]:
             err += f"（停下了，{r['stopped'][:200]}。修好以后再跑一次 cohort run，它接着活）"
         lines.append(f"  {r['id']}：{_status(r)}{tail}；活了 {r['days']} 天，{r['thoughts']} 个念头，"
-                     f"想动没动成 {_pct(r['missed'])}，花的真钱 ${r['spent_brain']:.2f}{err}")
+                     f"想动没动成 {_pct(r['missed'])}，话被掐断 {_pct(r['cut_before'])}，花的真钱 ${r['spent_brain']:.2f}{err}")
     return "\n".join(lines)
 
 
@@ -365,8 +367,10 @@ def text(summary: dict) -> str:
              "## 脑子怎么转", "",
              "“想动没动成”：它写了一行“→”，身体没认出来，什么都没发生（0.3.2 起，下一刻它会知道）。"
              "这个数高，说明这个大脑的写法身体认不出，别的数都先别信。", "",
-             _table(["个体", "想动没动成", "最长连着几次", "一闪而过", "平常", "深想", "写到一半被截断", "投入地做", "被磨着做"],
-                    [[r["id"], _pct(r["missed"]), r["missed_run"], _pct(r["depth"].get("flash", 0)),
+             "“话没说完就断了”：这一刻的话写到长度上限被掐断，还没写到“→”，什么都没做（它只知道话没说完）。"
+             "这个数高，说明这个大脑的念头比身体给的长度长。“最长连着几次”是连着没能动的次数，两样都算。", "",
+             _table(["个体", "想动没动成", "话没说完就断了", "最长连着几次", "一闪而过", "平常", "深想", "写到一半被截断", "投入地做", "被磨着做"],
+                    [[r["id"], _pct(r["missed"]), _pct(r["cut_before"]), r["missed_run"], _pct(r["depth"].get("flash", 0)),
                       _pct(r["depth"].get("normal", 0)), _pct(r["depth"].get("deep", 0)), _pct(r["truncated"]),
                       r["absorbed_acts"], r["grind_acts"]] for r in rows]), "",
              "## 把日子花在哪，觉得什么带劲", ""]

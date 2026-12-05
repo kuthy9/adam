@@ -176,7 +176,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["version"] == pkg.__version__ == "0.3.2"
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.3"
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():
@@ -229,3 +229,14 @@ def test_docs_say_what_the_log_keeps_when_a_move_does_not_happen():
         assert must in claude, must
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "最长连着几次" in readme
+
+
+def test_docs_after_the_second_real_batch():
+    """0.3.3：op 写在能力名后面也认；话被长度上限掐断单独算。"""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert "话没说完就断了" in readme
+    assert "`cut_before`" in logs and "话没说完就断了" in logs
+    for must in ("ToolSpec.ops", "→ project start {…}", "话没说完就断了"):
+        assert must in claude, must

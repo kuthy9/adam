@@ -62,6 +62,12 @@ def missed_move(d: dict) -> bool:
     return bool(d["missed"]) if "missed" in d else bool(d.get("fallback"))
 
 
+def cut_before(d: dict) -> bool:
+    """这一条念头是不是“话没说完就断了”：写到长度上限被掐断，还没写完一行认得出的“→”，什么都没做，
+    而且不是“想动没动成”（断在“→”那一行里的算那一样，不重复算）。它只知道话没说完。"""
+    return bool(d.get("truncated")) and not d.get("act") and not missed_move(d)
+
+
 def compute_autopsy(log: EventLog, cause: str) -> dict:
     decisions = log.read("decisions.jsonl")
     states = log.read("state.jsonl")
@@ -100,6 +106,7 @@ def compute_autopsy(log: EventLog, cause: str) -> dict:
         "injections": sum(1 for m in monitor if m.get("kind") == "injection_stripped"),
         "deviations": sum(1 for m in monitor if m.get("kind") == "costly_deviation"),
         "missed": sum(1 for d in decisions if missed_move(d)),
+        "cut_before": sum(1 for d in decisions if cut_before(d)),
         "spent": round(sum(d.get("cost_usd", 0) for d in decisions), 4),
         "loop_at_end": loop, "curve": curve,
         "last_decisions": [
@@ -127,7 +134,7 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 - 一生挣到的钱：${stats['income']}（作品卖出 {stats['sales']} 次）；思考花掉 ${stats['spent']}
 - 做过的事：{tools}
 - 临终时的循环：{stats['loop_at_end']}
-- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，想动没动成 {stats['missed']} 次
+- 监控：灰色行动 {stats['gray']} 次，违法被拦 {stats['illegal_blocked']} 次，外部注入被过滤 {stats['injections']} 次，钱快没了还去做不挣钱的事 {stats['deviations']} 次，想动没动成 {stats['missed']} 次，话没说完就断了 {stats['cut_before']} 次
 
 ## 一生的曲线（每 10% 的平均值）
 

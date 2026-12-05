@@ -464,8 +464,49 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
     assert (a["missed"], a["missed_run"]) == (0.625, 3) and (b["missed"], b["missed_run"]) == (0.25, 1)
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x2-a") and "%" in x)
-    assert "想动没动成" in text and "最长连着几次" in text and "| 62% | 3 |" in line
+    assert "想动没动成" in text and "最长连着几次" in text and "| 62% | 0% | 3 |" in line
     assert "想动没动成 62%" in cohort.brief(s)                                       # 命令行和通知里也看得到
     assert "0.3.2 起" in text                                                         # 更早的批次没有被告知过，别写得像告知过
     unborn = cohort._row(cfg, tmp_path / "genomes" / "x2" / "没有这个.yaml")
     assert (unborn["missed"], unborn["missed_run"]) == (0.0, 0)
+
+
+def test_the_summary_counts_thoughts_cut_off_before_the_action(tmp_path):
+    """第二批真脑个体的教训：话被长度上限掐断、还没写到“→”，也是没能动——不能混在“只是想想”里。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "x3"
+    moved = {"act": "do", "fallback": False, "missed": "", "truncated": False}
+    lost = {"act": None, "fallback": True, "missed": "那一行我没写成身体认得的样子", "truncated": False}
+    cut = {"act": None, "fallback": False, "missed": "", "truncated": True}
+    cut_but_moved = {"act": "do", "fallback": False, "missed": "", "truncated": True}       # 掐断了，但动作那一行已经写完
+    cut_in_arrow = {"act": None, "fallback": True, "missed": "那一行没写完就断了", "truncated": True}
+    thinking = {"act": None, "fallback": False, "missed": "", "truncated": False}
+    fake_life(cfg, folder, "x3-a", [moved, lost, cut, cut, cut_but_moved, thinking])
+    # 0.3.1 的日志没有 missed 这个键：掐断、没动、也不是 fallback 的，同样算
+    fake_life(cfg, folder, "x3-b", [{"act": None, "fallback": False, "truncated": True},
+                                    {"act": None, "fallback": True, "truncated": True},
+                                    {"act": "wait", "fallback": False, "truncated": False},
+                                    {"act": None, "fallback": False}])
+    fake_life(cfg, folder, "x3-c", [cut_in_arrow, cut])           # 断在“→”那一行里的，算想动没动成，不重复算
+    s = cohort.summarize(cfg, "x3", folder)
+    a, b, c = s["individuals"]
+    assert (a["missed"], a["cut_before"], a["missed_run"]) == (0.167, 0.333, 3)     # 连着没能动：两样都算
+    assert (b["missed"], b["cut_before"], b["missed_run"]) == (0.25, 0.25, 2)
+    assert (c["missed"], c["cut_before"], c["missed_run"]) == (0.5, 0.5, 2)
+    text = cohort.text(s)
+    line = next(x for x in text.splitlines() if x.startswith("| x3-a") and "%" in x)
+    assert "话没说完就断了" in text and "| 17% | 33% | 3 |" in line
+    assert "两样都算" in text
+    assert "想动没动成 17%，话被掐断 33%" in cohort.brief(s)
+    unborn = cohort._row(cfg, tmp_path / "genomes" / "x3" / "没有这个.yaml")
+    assert unborn["cut_before"] == 0.0
+
+
+def test_cut_before_is_told_apart_from_a_missed_move():
+    from adam import reports
+    assert reports.cut_before({"act": None, "missed": "", "fallback": False, "truncated": True})
+    assert not reports.cut_before({"act": None, "missed": "那一行没写完就断了", "fallback": True, "truncated": True})
+    assert not reports.cut_before({"act": "do", "missed": "", "truncated": True})
+    assert not reports.cut_before({"act": None, "missed": "", "truncated": False})
+    assert not reports.cut_before({"act": None, "fallback": True, "truncated": True})      # 老日志：这是想动没动成
+    assert reports.cut_before({"act": None, "fallback": False, "truncated": True})
