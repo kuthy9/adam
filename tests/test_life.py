@@ -190,7 +190,7 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
         assert sum(s["on"] for s in d["stage"]) <= d["slots"]
     acted = [d for d in rows if d["tool"]]
     assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
-    assert all(d["version"] == "0.3.1" and d["prompt_version"] == "p5" for d in rows)
+    assert all(d["version"] == "0.3.2" and d["prompt_version"] == "p6" for d in rows)
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
@@ -1181,3 +1181,154 @@ def test_the_fast_flag_changes_nothing_it_lives_through(tmp_path):
         return [{k: d.get(k) for k in keep} for d in decisions(life)]
     fast, slow = live("fast", True), live("slow", False)
     assert len(fast) == 80 and fast == slow            # 同一份基因、同一个世界、同一个大脑：加速不加速，经历逐条一样
+
+
+# --- 身体认得它的写法；没动成时它下一刻知道 ---
+
+def test_the_capability_name_alone_moves_the_body(tmp_path):
+    client = Script(['看一眼。\n\n→ sandbox {"op":"look"}', "嗯。"])
+    life = born(tmp_path, client, "M1")
+    life.run(max_steps=2)
+    d = decisions(life)
+    assert (d[0]["act"], d[0]["tool"], d[0]["fallback"], d[0]["missed"]) == ("do", "sandbox", False, "")
+    assert d[0]["result"]["activity"] == "sandbox:look" and "我刚才做的那件事的结果" in thoughts(client)[1].prompt
+    assert not events(life, "fallback")
+
+
+def test_missed_is_said_once_and_not_after_collapsing_into_a_full_sleep(tmp_path):
+    client = Script(["先看看市场。\n\n→ sandbox look", "→ sandbox：op=look", "嗯。", "嗯。"])
+    life = born(tmp_path, client, "M2")
+    life.run(max_steps=3)
+    p = [c.prompt for c in thoughts(client)]
+    assert "我刚才想动，但没动成" in p[1] and "什么都没发生" in p[1] and "我写的是：→ sandbox look" in p[1]
+    assert "刚才我在想：先看看市场。" in p[1] and p[1].count("→ sandbox look") == 1               # 那行箭头只出现在“没动成”那句里
+    assert "我写的是：→ sandbox：op=look" in p[2] and "刚才我在想" not in p[2]                    # 只有一行箭头的念头：没有空的“刚才我在想：”
+    d = decisions(life)
+    assert d[0]["missed"] and d[0]["fallback"] and d[0]["act"] is None and d[2]["missed"] == ""
+    assert len(events(life, "fallback")) == 2
+    assert not any("→" in e["text"] for e in life.memory.episodes())                              # 记忆里也不带那行
+    life.run(max_steps=1)
+    assert "没动成" not in thoughts(client)[3].prompt                                             # 只说一次
+    # 没动成之后还没来得及再想，身体就撑不住昏睡了一整觉：醒来不带着昨天那句
+    night = Script(["→ sandbox look", "嗯。"], other={"consolidate": dict(DAY_JSON)})
+    life = born(tmp_path / "n", night, "M3", clock=FakeClock(SIM_START + 13 * 3600))
+    life.run(max_steps=1)
+    assert "没动成" in life.meta["last_missed"]
+    life.inner.vitals.sleep_pressure, life.inner.vitals.overtime_h = 1.0, 9.0
+    life.run(max_steps=2)
+    assert events(life, "collapse") and len(thoughts(night)) == 2
+    assert "昏睡" in thoughts(night)[1].prompt and "没动成" not in thoughts(night)[1].prompt
+    assert life.meta["last_missed"] == ""
+
+
+def test_missing_is_not_a_failure(tmp_path):
+    """没动成不算一次失败：需要和情感只按时间走，和安安静静想了一下一样。"""
+    quiet = born(tmp_path / "q", Script(["嗯。", "嗯。"]), "M4")
+    quiet.run(max_steps=2)
+    missed = born(tmp_path / "m", Script(["→ sandbox look", "嗯。"]), "M5")
+    missed.run(max_steps=2)
+    assert decisions(missed)[1]["needs"] == decisions(quiet)[1]["needs"]
+    assert decisions(missed)[1]["affect"] == decisions(quiet)[1]["affect"]
+    assert missed.meta["gut"] == quiet.meta["gut"]
+
+
+def test_a_second_arrow_line_is_reported_as_not_done(tmp_path):
+    client = Script(['交掉。\n→ sandbox {"op":"look"}\n→ diary：今天看了一眼市场。', "嗯。"])
+    life = born(tmp_path, client, "M7")
+    life.run(max_steps=2)
+    d = decisions(life)[0]
+    assert d["act"] == "do" and d["tool"] == "sandbox" and d["extra"] and "只动一下" in d["missed"]
+    p = thoughts(client)[1].prompt
+    assert "我刚才做的那件事的结果" in p and "后面这一行没有做：→ diary：今天看了一眼市场。" in p
+    assert not (life.data_dir / "diary.md").exists() or "今天看了一眼市场" not in (life.data_dir / "diary.md").read_text(encoding="utf-8")
+
+
+def test_a_life_saved_before_this_resumes(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    life = born(tmp_path, Script(["嗯。"]), "M6", cfg=cfg)
+    life.run(max_steps=1)
+    meta = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
+    meta.pop("last_missed", None)
+    (life.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")       # 0.3.1 存下来的样子
+    client = Script(["嗯。"])
+    again = Life.resume("M6", cfg, client=client)
+    assert again.run(max_steps=1) == "paused" and "没动成" not in thoughts(client)[0].prompt
+
+
+def test_the_autopsy_counts_moves_that_did_not_happen(tmp_path):
+    client = Script(["→ sandbox look", '看。\n→ sandbox {"op":"look"}\n→ diary：记一笔。', "→ sandbox：op=look", "   ", "嗯。"])
+    life = born(tmp_path, client, "M8")
+    life.run(max_steps=5)
+    life.end("试验结束")
+    autopsy = (tmp_path / "logs" / "lives" / "M8" / "尸检.md").read_text(encoding="utf-8")
+    assert "想动没动成 2 次" in autopsy and "模型输出坏掉" not in autopsy       # 多写的那一行、一片空白都不算
+
+
+# --- 独立审查之后补的 ---
+
+class DownAt(Script):
+    """第 at 次想的时候大脑出不来（那一次不算数），之后恢复。"""
+
+    def __init__(self, *a, at=2, **kw):
+        super().__init__(*a, **kw)
+        self.at, self.n = at, 0
+
+    def complete(self, req):
+        if req.kind == "thought":
+            self.n += 1
+            if self.n == self.at:
+                from adam.llm import LLMUnavailable
+                raise LLMUnavailable("503")
+        return super().complete(req)
+
+
+def test_the_missed_sentence_survives_a_brain_outage_and_a_nap(tmp_path):
+    client = DownAt(["→ sandbox look", "嗯。", "嗯。"], at=2)
+    life = born(tmp_path, client, "M9")
+    assert life.run(max_steps=1) == "paused" and life.meta["last_missed"]
+    assert life.run(max_steps=1) == "paused" and events(life, "llm_unavailable")      # 大脑出不来：这一刻没想成
+    life.run(max_steps=1)
+    assert "我写的是：→ sandbox look" in thoughts(client)[1].prompt                    # 恢复以后，那句话还在
+    life.run(max_steps=1)
+    assert "没动成" not in thoughts(client)[2].prompt
+    # 小睡醒来还是要知道（只有睡了整觉才不提）
+    nap_brain = Script(["→ sandbox look", "嗯。"])
+    nap = born(tmp_path / "nap", nap_brain, "M10")
+    nap.run(max_steps=1)
+    nap.meta["sleep"] = {"hours": 0.5, "full": False, "forced": False, "dream": None}
+    nap.meta["asleep_until"] = nap.clock.now() + 1800
+    nap.run(max_steps=1)
+    p = thoughts(nap_brain)[1].prompt
+    assert "眯了一会儿" in p and "我写的是：→ sandbox look" in p
+
+
+def test_the_log_keeps_the_line_it_wrote(tmp_path):
+    long_line = "→ sandbox op=do id=hold-9 content=" + "很长的正文" * 80
+    client = Script([long_line, '看。\n→ sandbox {"op":"look"}\n→ diary：记一笔。', "嗯。"])
+    life = born(tmp_path, client, "M11")
+    life.run(max_steps=3)
+    d = decisions(life)
+    assert d[0]["missed_line"] == long_line and d[0]["thought"] == "" and d[0]["intent"].startswith("→ sandbox op=do")
+    assert d[1]["missed_line"] == "→ diary：记一笔。" and d[1]["intent"] != "→ diary：记一笔。" and d[2]["missed_line"] == ""
+    p = thoughts(client)[1].prompt
+    assert "我写的是：→ sandbox op=do" in p and "……" in p and long_line not in p         # 给它看的截短了，而且标了出来
+    assert life.meta["last_missed"] == "" and "last_missed" in json.loads(
+        (born(tmp_path / "fresh", Script([]), "M12").data_dir / "life.json").read_text(encoding="utf-8"))
+
+
+def test_a_cut_off_arrow_only_thought_leaves_no_empty_echo(tmp_path):
+    class Cut(Script):
+        def complete(self, req):
+            res = super().complete(req)
+            res.truncated = req.kind == "thought" and len(thoughts(self)) == 1
+            return res
+    client = Cut(['→ sandbox {"op": "do", "id": "hold-208", "content": "别在跑步机上', "嗯。"])
+    life = born(tmp_path, client, "M13")
+    life.run(max_steps=2)
+    p = thoughts(client)[1].prompt
+    assert "刚才我在想" not in p and "没想完就断了" not in p                             # 没有空的“刚才我在想：……”
+    assert "那一行没写完就断了" in p and "我写的是：→ sandbox" in p
+    words = Cut(["话说到一半，然后", "嗯。"])
+    life = born(tmp_path / "w", words, "M14")
+    life.run(max_steps=2)
+    assert "刚才我在想：话说到一半，然后……（没想完就断了）" in thoughts(words)[1].prompt   # 有话的照旧

@@ -176,7 +176,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["version"] == pkg.__version__ == "0.3.1"
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.2"
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():
@@ -203,6 +203,9 @@ def test_docs_tell_kris_how_to_run_a_cohort():
     for gone in ("一批里的个体没有“读网页”", "一批个体够不着外面的世界", "一批里的个体够不着外面", "每递一次你的手机会收到"):
         assert gone not in readme + logs + claude, gone          # 文档不能还说它们够不着、还说每次申请都通知
     assert "offline" in example and "一律是 true" not in example
+    # 第一批真脑个体之后（0.3.2）：换大脑或改提示词后先跑一小段，看“想动没动成”
+    assert "想动没动成" in readme and "--max-steps 50" in readme and "想动没动成" in claude
+    assert "`missed`" in logs and "想动没动成" in logs
 
 
 def test_compose_runs_cohorts_in_a_service_that_never_restarts():
@@ -214,3 +217,15 @@ def test_compose_runs_cohorts_in_a_service_that_never_restarts():
     assert batch["volumes"] == life["volumes"] and batch["image"] == life["image"]    # 同一个镜像、同一份数据
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "docker compose run -d --name adam-c1 cohort adam cohort run c1" in readme
+
+
+def test_docs_say_what_the_log_keeps_when_a_move_does_not_happen():
+    """0.3.2：日志里看得到它写的那一行；规矩里写清楚身体不猜到什么程度。"""
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    for must in ("`missed_line`", "不带“→”那一行", "`fallback`（事件）"):
+        assert must in logs, must
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    for must in ("紧跟在能力名后面的一个 JSON 对象", "missed_line", "act / missed"):
+        assert must in claude, must
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "最长连着几次" in readme

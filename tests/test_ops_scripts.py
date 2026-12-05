@@ -133,7 +133,7 @@ def test_digest_summarizes_choices_and_problems(tmp_path):
     assert "写问候卡" in body and "客户不满意" in body   # 没做成的事
     assert "生意的回报减半" in body          # 危机
     assert "我是第一代" not in body          # 自我叙事不算问题
-    assert "输出出错 1 次" in body
+    assert "想动没动成 1 次" in body and "输出出错" not in body
     assert len(body.encode("utf-8")) <= dg.MAX_BODY_BYTES
     assert body.index("问题") < body.index("在做")     # 问题放最前面，太长时先截掉次要的
 
@@ -376,3 +376,17 @@ def test_sync_still_pushes_logs_when_snapshot_fails(tmp_path):
     assert run.returncode == 0, run.stdout + run.stderr
     assert "logs/lives/L1/decisions.jsonl" in _pushed(remote)
     assert "快照" in run.stderr
+
+
+def test_digest_counts_only_moves_that_did_not_happen(tmp_path):
+    """0.3.2 起的日志：动了的（哪怕后面多写了一行）、一片空白的，都不算“想动没动成”。"""
+    dg = _load("ntfy_digest")
+    logs = _repo(tmp_path)
+    moved = dict(_decision(0, "去做：看市场"), act="do", missed="身体一刻只动一下", missed_line="→ diary：记一笔。")
+    blank = dict(_decision(1, "", tool=None), act=None, missed="", missed_line="", fallback=True, result=None)
+    missed = dict(_decision(2, "→ sandbox look", tool=None), act=None, fallback=True, result=None, thought="",
+                  missed="那一行我没写成身体认得的样子", missed_line="→ sandbox look")
+    _write_jsonl(logs / "decisions.jsonl", [moved, blank, missed])
+    _, body, _ = dg.build_digest(tmp_path)
+    assert "想动没动成 1 次" in body
+    assert "→ sandbox look" in body          # “最近的打算”里看得到它写的那一行，不是一片空白
