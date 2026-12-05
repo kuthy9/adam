@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import json
+
 from .genome import Genome
 
 
@@ -27,8 +29,10 @@ def inner_system(genome: Genome, specs: list, story: str, values: list, concerns
         whole, _, frac = f"{rent:.4f}".rstrip("0").partition(".")   # 扣多少就写多少：至少两位小数，多的不抹掉
         rent_line = f"我住的地方要交房租：每天 ${whole}.{frac.ljust(2, '0')}，随着时间一点一点从账上扣，睡着也扣。"
     rules = "\n".join(f"- {r}" for r in genome.red_lines)
+    # 每样能力下面一行可以照着写的写法：c3 里写法不认 15%，每次被告知都改对，过后又犯——清单里原来只有一行通用的模板
     body = "\n".join(
         f"- {t.name}：{t.does}\n  参数：" + ("；".join(f"{k}（{v}）" for k, v in t.args.items()) or "无")
+        + "".join(f"\n  写法：{line}" for line in shapes(t))
         for t in specs) or "- （现在什么也做不了）"
     instincts = ("\n生来就有的直觉：\n" + _bullets(genome.instincts, "") + "\n") if genome.instincts else ""
     return f"""{FRAME}
@@ -80,10 +84,30 @@ MISSED_EXTRA = "身体一刻只动一下"
 LINE_MAX = 160   # “我写的是：……”里最多带回多少字；长了截短，并且标出来
 
 
-def usage(spec) -> str:
-    """这样能力，身体认得的写法（没动成而且看得出它想用哪样能力时，跟在那句话后面）。"""
-    return (f"身体认得的写法是：→ 做：{spec.name} {{…}}，用得到的参数（{'、'.join(spec.args)}）写在花括号里，"
-            "花括号前后不带别的字。")
+def shapes(spec, op: str = "") -> list[str]:
+    """这样能力身体认得的写法，一行一种，可以照着写；值都写成“…”。
+    没有 op 的能力：一行，带上全部参数（或者 spec.shown 点名的那几个）。
+    有 op 的能力：不带别的参数也成一件事的 op（bare_ops）各一行；再加一行带参数的，op 取第一个要带参数的。
+    op 给了、而且是这样能力声明过的：只给那个 op 的一行。"""
+    keys = [k for k in (spec.shown or spec.args) if k != "op"]
+
+    def line(o: str = "") -> str:
+        fields = ({"op": o} if o else {}) | ({} if o in spec.bare_ops else {k: "…" for k in keys})
+        return f"→ 做：{spec.name}" + (" " + json.dumps(fields, ensure_ascii=False) if fields else "")
+    if not spec.ops:
+        return [line()]
+    if op in spec.ops:
+        return [line(op)]
+    full = next((o for o in spec.ops if o not in spec.bare_ops), None)
+    return [line(o) for o in spec.bare_ops] + ([line(full)] if full else [])
+
+
+def usage(spec, op: str = "") -> str:
+    """这样能力，身体认得的写法（没动成而且看得出它想用哪样能力时，跟在那句话后面）。
+    看得出它想用哪个 op 的，只给那个 op 的一行。"""
+    lines = shapes(spec, op)
+    tail = "，花括号前后不带别的字。" if any("{" in x for x in lines) else "。"
+    return "身体认得的写法是：" + "　或　".join(lines) + tail
 
 
 def _shown(line: str) -> str:

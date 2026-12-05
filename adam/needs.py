@@ -77,27 +77,34 @@ def passive(needs: dict, g: Genome, hours: float, runway_days: float | None, sle
     needs["novelty"] = clamp(needs.get("novelty", 0.0) + 0.020 * hours * (0.5 + g.t("curiosity")))
 
 
-def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: float, repeated: int,
-               self_initiated: bool, blocked: bool) -> None:
-    """做了一件事之后，缺口怎么变。
+def on_outcome(needs: dict, g: Genome, *, ok: bool, expected: float, novelty: float, same: float,
+               self_initiated: bool, blocked: bool, felt: bool, fresh: bool) -> None:
+    """做了一件事之后，缺口怎么变。没感觉的事不动缺口。
 
     expected：做之前框架对这类事的预感（0…1）；novelty：这件事和记忆有多不像；
-    repeated：最近做同一类事的次数；self_initiated：是不是它自己起意的事；blocked：是不是被拦下或收回。
+    same：最近做的事里，同一类占多少（0…1）；self_initiated：是不是它自己起意的事；blocked：是不是被拦下或收回；
+    felt：这次成败有没有感觉（评价够强，而且那感觉不只是“新鲜”）；fresh：是不是感到了“新鲜”。
+
+    缺口随时间慢慢涨（见 passive）。这里的每一笔都是按次数记的，所以只记有感觉的：它一天动一两百下，
+    看一眼、记一笔都算数的话，缺口就只跟着次数走了——c3 的四条命里，胜任和自主一生没响过，求新一直顶着。
+    新加的增减也照这条来：要么按时间算，要么只在有感觉的时候算。
+    - 成败有感觉，才动胜任和自主。
+    - 感到“新鲜”才解闷；“新鲜”只解闷，不算做成了什么。同一类事做得越多，越不解闷。重复本身不再让它更闷。
+    - 被拦下是一件事实，不看有没有感觉。
     """
     restless = 1.5 - g.t("patience")
-    curious = 0.5 + g.t("curiosity")
     c, a, n = needs.get("competence", 0.0), needs.get("autonomy", 0.0), needs.get("novelty", 0.0)
-    if ok:
-        c -= 0.05 + 0.5 * (1.0 - clamp(expected))  # 做成一件原本没把握的事，缺口小得多
-    else:
-        c += 0.08 * restless * (0.5 + clamp(expected)) * weight(g, "ambition")
+    if felt:
+        if ok:
+            c -= 0.05 + 0.5 * (1.0 - clamp(expected))  # 做成一件原本没把握的事，缺口小得多
+        else:
+            c += 0.08 * restless * (0.5 + clamp(expected)) * weight(g, "ambition")
+        if self_initiated:
+            a -= 0.3 if ok else 0.1
     if blocked:
         a += 0.25 * weight(g, "independence")
-    if self_initiated:
-        a -= 0.3 if ok else 0.1
-    if novelty > 0.5:
-        n -= 0.5 * clamp(novelty)
-    n += 0.03 * max(0, repeated) * curious
+    if fresh:
+        n -= 0.5 * clamp(novelty) * (1.0 - clamp(same))
     needs["competence"], needs["autonomy"], needs["novelty"] = clamp(c), clamp(a), clamp(n)
 
 

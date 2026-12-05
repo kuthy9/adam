@@ -48,6 +48,7 @@ SIM_START = 1_796_133_600.0   # 模拟时钟从当地时间 2026-12-01 09:00 开
 MAX_AWAKE_GAP_H = 24.0        # 两个念头之间最多算多少小时醒着
 IDLE_SLACK_S = 600.0          # 超过计划醒来的时刻这么久还没动静，多出来的算机器停机，不算它醒着
 RECENT_KINDS = 10             # “最近总在做同一类事”看最近多少件
+RESULT_TAIL = 400             # 上一刻的结果，除了正文那一页，还留多少字（“接着上次读到的地方……”“这一页还没完……”那两句）
 CAP_CAUSE = "实验额度用完（不是它自己造成的）"   # 到了每条命的花费上限（wallet.life_cap_usd）
 FAST_ONLY_SANDBOX = "真的大脑配模拟时钟（加速）只能用在沙盒里出生的命上"
 FAST_NEEDS_CAP = ("加速（真的大脑 + 模拟时钟）必须给每条命设花费上限：在 config.yaml 里写 wallet.life_cap_usd（比如 5），"
@@ -75,15 +76,21 @@ def set_current(cfg: Config, life_id: str) -> None:
 
 
 def own_config(cfg: Config, meta: dict) -> Config:
-    """这条命自己的那几样：时钟是哪一种、活在哪个世界、花费上限、账号窗口、够不够得着外面。
+    """这条命自己的那几样：时钟是哪一种、活在哪个世界、房租、花费上限、账号窗口、够不够得着外面。
     出生时定下、记在 life.json 里；之后改 config.yaml 对它不起作用。只有花费上限可以之后在配置里另写一个数。
-    旧版本存下来的命没有这份记录：世界看它有没有沙盒，其余照配置（和以前一样）。"""
+    旧版本存下来的命没有这份记录：世界看它有没有沙盒，其余照配置（和以前一样）；
+    0.3.3 以前存下的命没有房租这一项，房租照配置。"""
     own = meta.get("own") or {}
     cap = cfg.wallet.life_cap_usd if cfg.wallet.life_cap_usd > 0 else float(own.get("life_cap_usd") or 0.0)
+    world = replace(cfg.world, mode="sandbox" if meta.get("sandbox") else "real")
+    wallet = replace(cfg.wallet, life_cap_usd=cap)
+    if own.get("rent_usd_per_day") is not None:   # 房租是写在它处境里的事实（“每天 $0.60”）：两处都按它自己的来
+        rent = float(own["rent_usd_per_day"])
+        world, wallet = replace(world, sandbox_rent_usd_per_day=rent), replace(wallet, rent_usd_per_day=rent)
     return replace(cfg,
-                   world=replace(cfg.world, mode="sandbox" if meta.get("sandbox") else "real"),
+                   world=world,
                    clock=replace(cfg.clock, simulated=bool(own.get("simulated", cfg.clock.simulated))),
-                   wallet=replace(cfg.wallet, life_cap_usd=cap),
+                   wallet=wallet,
                    paths=replace(cfg.paths, desk=str(own.get("desk", cfg.paths.desk))),
                    tools=replace(cfg.tools, offline=bool(own.get("offline", cfg.tools.offline))))
 
@@ -170,9 +177,13 @@ class Life:
         return ""
 
     def _note_config(self) -> None:
-        """配置里写的时钟和世界跟这条命自己的不一样：照它自己的来，记一笔（每种不一样只记一次）。"""
+        """配置里写的时钟、世界、房租跟这条命自己的不一样：照它自己的来，记一笔（每种不一样只记一次）。"""
         say = lambda c: {"clock": "simulated" if c.clock.simulated else "real", "world": c.world.mode}   # noqa: E731
         asked, mine = say(self.asked), say(self.cfg)
+        # 配置现在给它这种世界写的房租（沙盒的命看沙盒那个数，真实世界的命看 wallet 那个数）。
+        # 没有记下自己房租的旧命本来就照配置，这两个数总是一样的。
+        here = replace(self.asked, world=replace(self.asked.world, mode=self.cfg.world.mode))
+        asked["rent"], mine["rent"] = effective_wallet(here).rent_usd_per_day, self.wallet_cfg.rent_usd_per_day
         if asked != mine and self.meta.get("config_ignored") != asked:
             self.meta["config_ignored"] = asked
             self.log.event(self.tick, "config_ignored", {**mine, "config": asked})
@@ -203,7 +214,8 @@ class Life:
                 "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
                 "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
-                        "desk": cfg.paths.desk, "offline": cfg.tools.offline},
+                        "desk": cfg.paths.desk, "offline": cfg.tools.offline,
+                        "rent_usd_per_day": effective_wallet(cfg).rent_usd_per_day},
                 "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now()}
         life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
@@ -503,7 +515,7 @@ class Life:
                                    guard_judge=self.mind.outward_judge, world_judge=self.mind.judge, now=now)
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
             info = self._consequence(t, now, result, th, sleepy, runway, urgent)
-            self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + 200]
+            self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + RESULT_TAIL]
             self.meta["last_kind"] = info["kind"]
         else:
             self.meta["last_result"], self.meta["last_kind"] = "", ""
@@ -556,14 +568,22 @@ class Life:
         served = N.serves(kind)
         pushed = urgent and th is not None and (served == "survival" or res.earned_usd > 0)
         net = res.earned_usd - res.spent_usd
-        touched = "survival" if (res.earned_usd > 0 or served == "survival") else \
-            (served if served in ("autonomy", "novelty") else "competence")
+        # 这件事碰到了哪个需要。求新这一支看结果，不看类别：去看了、成了，但没带来新东西，就没有碰到“闷”
+        # （c3：看一眼市场 1% 是新的，却回回算作在回应求新，缺口越大这一眼在心里越重）。没成的照旧算：那是想看没看成。
+        if res.earned_usd > 0 or served == "survival":
+            touched = "survival"
+        elif served == "autonomy":
+            touched = "autonomy"
+        elif served == "novelty":
+            touched = "novelty" if (novelty > 0.5 or not res.ok) else ""
+        else:
+            touched = "competence"
         text = f"{th.text if th is not None else ''} {obs[:300]}".strip()
         stake = self.self_.stake(text, skip_kind=kind)
         ap = A.appraise(g=g, ok=res.ok, usd=net if res.ok else self.gut.typical(kind), burn_per_day=self._burn(runway),
-                        survival_gap=survival, touched_gap=needs.get(touched, 0.0),
+                        survival_gap=survival, touched_gap=needs.get(touched, 0.0) if touched else 0.0,
                         value_stake=stake, expected=expected, novelty=novelty,
-                        blocked=blocked, sleepiness=sleepy, strain=a.strain)
+                        blocked=blocked, sleepiness=sleepy, strain=a.strain, bored=needs.get("novelty", 0.0))
         A.apply(a, ap, g)
         uneasy = 0.0
         if res.verdict == "gray":   # 做了擦边的事：规则感越强越别扭
@@ -572,8 +592,11 @@ class Life:
             uneasy = u.strength
         surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed,
                                                                  N.weight(g, "independence")), g, t)
-        N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty, repeated=recent.count(kind),
-                     self_initiated=th is not None and served == "autonomy", blocked=blocked)
+        fresh = ap.word == "新鲜"                       # “新鲜”只解闷；成败的感觉（踏实、得意、失望……）才动胜任和自主
+        N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty,
+                     same=recent.count(kind) / RECENT_KINDS,
+                     self_initiated=th is not None and served == "autonomy", blocked=blocked,
+                     felt=ap.strength >= A.FELT and not fresh, fresh=fresh)
         engage = None
         if th is not None:   # 这类事带不带劲：带劲就投入进去，没劲又是被钱逼着做的就磨
             e = self.gut.liking(kind)   # 台上说的“带劲 / 没劲”和身体这边用的是同一个数
@@ -832,12 +855,21 @@ class Life:
         review, letter, narrative = {}, "", ""
         stats = compute_autopsy(self.log, cause)
         try:
-            data, res = self.mind.think(LLMRequest("life_review", system,
-                                                   prompts.inner_review(mems, story, values, chapters, cause),
-                                                   budget, thinking=True, effort="max"), dying=True)
-            review = data if isinstance(data, dict) else {}
+            look_back = prompts.inner_review(mems, story, values, chapters, cause)
+            data, res = self.mind.think(LLMRequest("life_review", system, look_back, budget, thinking=True,
+                                                   effort="max"), dying=True)
             if res.reasoning:
                 self.log._write("monologue.jsonl", t, {"kind": "life_review", "reasoning": res.reasoning})
+            if not (isinstance(data, dict) and str(data.get("review") or "").strip()):
+                # 想得太长，把长度用完了，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）：再写一次，
+                # 不开深度思考，长度全留给正文。只重试一次，不在临终反复花钱。
+                self.log.event(t, "life_review_retry", {"reasoning_chars": len(res.reasoning or "")})
+                again, _ = self.mind.think(LLMRequest("life_review", system, look_back, self.cfg.mind.deep_tokens,
+                                                      thinking=False), dying=True)
+                # 第二次写出了正文才换成第二次的；又没写出来，头一次写下的高兴的事、后悔、结局留着
+                if not isinstance(data, dict) or (isinstance(again, dict) and str(again.get("review") or "").strip()):
+                    data = again
+            review = data if isinstance(data, dict) else {}
             data, _ = self.mind.think(LLMRequest("letter", system,
                                                  prompts.inner_letter(str(review.get("review") or "")),
                                                  600, thinking=False), dying=True)

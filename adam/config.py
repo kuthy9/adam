@@ -110,8 +110,11 @@ class WorldConfig:
     seed: int = 1
     mode: str = "real"          # real：真实世界；sandbox：小世界当沙盒，用来试跑
     crisis_every: int = 60      # 沙盒里多久来一次危机（按小时计）
-    sandbox_seed_usd: float = 5.0            # 沙盒试跑单独的一组数，让生存真的吃紧
-    sandbox_rent_usd_per_day: float = 0.30
+    # 沙盒试跑单独的一组数，让钱真的会紧：不挣就慢慢撑不住；一天的活全接、六成付钱也挣不回房租（tests/test_world.py）。
+    # 0.3.4 以前是 $5 和 $0.30（“认真做大致收支相抵”）：c3 的四条命每天挣 $0.37–0.75、花 $0.44–0.66，谁也没紧过。
+    # 种子钱和房租一起提，出生那天钱够撑的天数和原来一样（九、十天），压力是慢慢来的。
+    sandbox_seed_usd: float = 8.0
+    sandbox_rent_usd_per_day: float = 0.60
 
 
 @dataclass

@@ -105,7 +105,7 @@ def test_give_adds_money_and_message(tmp_path):
     cfg_path = born(tmp_path)
     assert main(["--config", cfg_path, "give", "20", "--note", "撑住"]) == 0
     life = current_life(cfg_path)
-    assert life.wallet.balance == pytest.approx(25.0)   # 沙盒的种子钱是 $5
+    assert life.wallet.balance == pytest.approx(28.0)   # 沙盒的种子钱是 $8
     msg = life.desk.take_messages(life.life_id)[0]
     assert "Kris" in msg and "20.00" in msg and "撑住" in msg
     assert life.log.read("monitor.jsonl")[-1]["kind"] == "intervention"
@@ -116,7 +116,7 @@ def test_earn_and_spend_record_real_money(tmp_path):
     assert main(["--config", cfg_path, "earn", "12.5", "--source", "Stripe 付款"]) == 0
     assert main(["--config", cfg_path, "spend", "2.5", "--what", "域名"]) == 0
     life = current_life(cfg_path)
-    assert life.wallet.balance == pytest.approx(15.0)
+    assert life.wallet.balance == pytest.approx(18.0)
     msgs = life.desk.take_messages(life.life_id)
     assert any("Stripe 付款" in m for m in msgs) and any("域名" in m for m in msgs)
 
@@ -176,7 +176,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["version"] == pkg.__version__ == "0.3.3"
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.4"
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():
@@ -253,3 +253,23 @@ def test_the_example_config_and_readme_carry_the_longer_flash_thought():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for must in ("一闪而过的念头最长 400、最短 240 token", "mind.flash_tokens", "mind.min_tokens", "低于 240"):
         assert must in readme, must          # 告诉 Kris 怎么看出 NAS 上的旧配置还压着新的数
+
+
+def test_docs_after_the_third_real_batch():
+    """0.3.4：没感觉的事不动缺口；世界把话说清楚；读网页接着读；沙盒的钱会紧。"""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
+    for must in ("需要响没响", "$0.60", "$8", "接着往下读", "--max-steps 1000", "这个窗口眼下没有人", "让它绷紧的是什么",
+                 "体检", "不要用 `--cap 1`"):
+        assert must in readme, must
+    for must in ("没感觉的事不动缺口", "按次数", "to_keeper", "房租", "需要响没响", "--max-steps 1000", "prompts.shapes",
+                 "体检", "cohort._checks"):
+        assert must in claude, must
+    for must in ("`nap_h_per_day`", "`loud`", "`wound_by`", "`life_review_retry`", "reading.json", "`seed_usd`", "`checks`",
+                 "`stale_share`", "`fail_most`", "`flat`", "`pinned`"):
+        assert must in logs, must
+    assert "--max-steps 500" not in readme + claude
+    for gone in ("什么都不做大约能活两周", "认真做大致收支相抵", "默认 $5；", "默认 $0.30"):
+        assert gone not in readme + example, gone

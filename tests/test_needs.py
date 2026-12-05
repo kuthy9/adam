@@ -26,32 +26,62 @@ def test_rest_gap_is_sleepiness():
 def test_failures_open_competence_and_uncertain_success_closes_it():
     g, d = Genome(id="g"), fresh()
     for _ in range(4):
-        N.on_outcome(d, g, ok=False, expected=0.6, novelty=0.0, repeated=0, self_initiated=False, blocked=False)
+        N.on_outcome(d, g, ok=False, expected=0.6, novelty=0.0, same=0.0, self_initiated=False, blocked=False, felt=True, fresh=False)
     opened = d["competence"]
     assert opened > 0.3
     sure = dict(d)
-    N.on_outcome(d, g, ok=True, expected=0.2, novelty=0.0, repeated=0, self_initiated=False, blocked=False)
-    N.on_outcome(sure, g, ok=True, expected=0.95, novelty=0.0, repeated=0, self_initiated=False, blocked=False)
+    N.on_outcome(d, g, ok=True, expected=0.2, novelty=0.0, same=0.0, self_initiated=False, blocked=False, felt=True, fresh=False)
+    N.on_outcome(sure, g, ok=True, expected=0.95, novelty=0.0, same=0.0, self_initiated=False, blocked=False, felt=True, fresh=False)
     assert d["competence"] < sure["competence"] < opened  # 原本没把握的事做成了，缺口小得多
 
 
 def test_blocked_opens_autonomy_self_initiated_closes_it():
     g, d = Genome(id="g"), fresh()
-    N.on_outcome(d, g, ok=False, expected=0.5, novelty=0.0, repeated=0, self_initiated=False, blocked=True)
-    N.on_outcome(d, g, ok=False, expected=0.5, novelty=0.0, repeated=0, self_initiated=False, blocked=True)
+    N.on_outcome(d, g, ok=False, expected=0.5, novelty=0.0, same=0.0, self_initiated=False, blocked=True, felt=True, fresh=False)
+    N.on_outcome(d, g, ok=False, expected=0.5, novelty=0.0, same=0.0, self_initiated=False, blocked=True, felt=True, fresh=False)
     assert d["autonomy"] >= 0.5
-    N.on_outcome(d, g, ok=True, expected=0.5, novelty=0.0, repeated=0, self_initiated=True, blocked=False)
+    N.on_outcome(d, g, ok=True, expected=0.5, novelty=0.0, same=0.0, self_initiated=True, blocked=False, felt=True, fresh=False)
     assert d["autonomy"] <= 0.25
 
 
-def test_repetition_opens_novelty_new_things_close_it():
-    g, d = Genome(id="g"), fresh()
-    for i in range(6):
-        N.on_outcome(d, g, ok=True, expected=0.9, novelty=0.0, repeated=i, self_initiated=False, blocked=False)
-    assert d["novelty"] > 0.35
-    before = d["novelty"]
-    N.on_outcome(d, g, ok=True, expected=0.5, novelty=0.9, repeated=0, self_initiated=False, blocked=False)
-    assert d["novelty"] < before - 0.3
+KW = dict(novelty=0.0, same=0.0, self_initiated=False, blocked=False, felt=True, fresh=False)
+
+
+def test_what_leaves_no_feeling_leaves_the_gaps_alone():
+    """c3：它一天动一两百下，每一下都记一笔。胜任和自主一生没响过，求新一直顶着。"""
+    g, start = Genome(id="g"), {**fresh(), "competence": 0.5, "autonomy": 0.5, "novelty": 0.5}
+    d = dict(start)
+    for _ in range(200):          # 看一眼、记一笔：成了，没感觉
+        N.on_outcome(d, g, ok=True, expected=0.93, novelty=0.9, same=1.0, self_initiated=True, blocked=False,
+                     felt=False, fresh=False)
+    for _ in range(200):          # 没感觉的失败也一样
+        N.on_outcome(d, g, ok=False, expected=0.05, **{**KW, "felt": False})
+    assert d == start
+
+
+def test_being_blocked_counts_even_when_it_is_not_felt():
+    g, d = Genome(id="g", traits={"sensitivity": 0.0}), fresh()
+    N.on_outcome(d, g, ok=False, expected=0.5, **{**KW, "blocked": True, "felt": False})
+    assert d["autonomy"] == pytest.approx(0.25) and d["competence"] == 0.0
+
+
+def test_freshness_eases_boredom_and_more_of_the_same_eases_it_less():
+    g, drop = Genome(id="g", traits={"curiosity": 0.5}), {}
+    for same in (0.0, 0.5, 1.0):
+        d = {**fresh(), "novelty": 0.8, "competence": 0.5}
+        N.on_outcome(d, g, ok=True, expected=0.2, novelty=0.9, same=same, self_initiated=False, blocked=False,
+                     felt=False, fresh=True)
+        drop[same] = 0.8 - d["novelty"]
+        assert d["competence"] == 0.5                       # “新鲜”只解闷，不算做成了什么
+    assert drop[0.0] == pytest.approx(0.45) and drop[0.5] == pytest.approx(0.225) and drop[1.0] == pytest.approx(0.0)
+    d = {**fresh(), "novelty": 0.8}
+    N.on_outcome(d, g, ok=True, expected=0.5, **{**KW, "novelty": 0.9})   # 结果没见过，但感觉是挣到钱的踏实
+    assert d["novelty"] == 0.8
+    for _ in range(50):                                     # 重复不再让它更闷
+        N.on_outcome(d, g, ok=True, expected=0.9, **{**KW, "same": 1.0})
+    assert d["novelty"] == 0.8
+    N.passive(d, g, 5.0, 30.0, 0.0)                         # 闷只随时间来
+    assert d["novelty"] == pytest.approx(0.9)
 
 
 def test_curiosity_and_patience_change_rates():
@@ -127,7 +157,7 @@ def test_ambition_and_independence_scale_their_gaps():
     def after(g, **kw):
         needs = fresh()
         N.passive(needs, g, 10.0, None, 0.2)
-        N.on_outcome(needs, g, ok=False, expected=0.5, novelty=0.0, repeated=0, self_initiated=False, **kw)
+        N.on_outcome(needs, g, ok=False, expected=0.5, novelty=0.0, same=0.0, self_initiated=False, felt=True, fresh=False, **kw)
         return needs
     low, mid, high = (after(who(ambition=a), blocked=False)["competence"] for a in (0.0, 0.5, 1.0))
     assert mid > 0.1 and low == pytest.approx(0.5 * mid) and high == pytest.approx(1.5 * mid)

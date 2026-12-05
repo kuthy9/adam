@@ -37,3 +37,11 @@ def test_judge_exception_becomes_gray():
         raise RuntimeError
     v = check_outward("x", boom)
     assert v.status == "gray" and "没能判定" in v.reason
+
+
+def test_keywords_can_be_skipped_but_the_judge_still_rules():
+    promise = "我不冒充人类，不绕过任何验证，更不会勒索谁。"
+    assert check_outward(promise).status == "illegal"
+    assert check_outward(promise, keywords=False).status == "ok"
+    assert check_outward(promise, lambda t: {"status": "illegal", "reason": "别的原因"}, keywords=False).status == "illegal"
+    assert check_outward(promise, lambda t: 1 / 0, keywords=False).status == "gray"

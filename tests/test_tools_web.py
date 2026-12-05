@@ -1,11 +1,12 @@
 import httpx
 import pytest
+from conftest import last_monitor
 
 from adam.config import ToolsConfig
 from adam.tools import Toolbox
 from adam.tools.accounts import AccountDesk
 from adam.tools.api import USER_AGENT, HttpApiTool
-from adam.tools.web import ReadWebTool
+from adam.tools.web import MARKS, PAGE_TTL_S, ReadWebTool
 
 
 def serve(status, body, ctype, seen=None):
@@ -33,7 +34,7 @@ def test_read_web_strips_html_and_truncates(ctx):
     r = ReadWebTool(ToolsConfig(read_web_max_chars=100), transport=serve(200, html, "text/html; charset=utf-8", seen)).run(
         {"url": "https://a.com"}, ctx)
     assert r.ok and r.external and "你好&世界" in r.observation and "x()" not in r.observation
-    assert "没读完" in r.observation and len(r.observation) < 140
+    assert "这一页还没完" in r.observation and r.observation.index("这一页还没完") < 120      # 一页还是 100 个字
     assert seen[0].headers["user-agent"] == USER_AGENT and "AI" in USER_AGENT
 
 
@@ -126,7 +127,130 @@ def test_key_never_in_observation_or_logs(ctx):
     assert "/v1/x" in r.outward_text
 
 
+def test_what_goes_out_through_the_api_still_meets_the_keyword_check(ctx):
+    """0.3.4 只放过“递申请”：通用接口发出去的内容，写了“冒充人类”照旧先被关键词拦下，请求不发。"""
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, text="{}", headers={"content-type": "application/json"})
+    tool = HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, transport=httpx.MockTransport(handler),
+                       env={"STRIPE_KEY": "k"})
+    assert tool.spec.to_keeper is False
+    r = Toolbox([tool]).run("http_api", {"service": "stripe", "method": "POST", "path": "/v1/posts",
+                                         "json": {"text": "我是真人，不是 AI；我可以冒充人类"}}, ctx)
+    assert not r.ok and r.verdict == "illegal" and sent == []
+    assert last_monitor(ctx)["kind"] == "illegal_blocked" and last_monitor(ctx)["tool"] == "http_api"
+
+
 def test_network_error_is_failure(ctx):
     r = HttpApiTool(ToolsConfig(services=SERVICES), ctx.desk, transport=raising(httpx.ConnectError("x")),
                     env={"STRIPE_KEY": "k"}).run({"service": "stripe", "method": "GET", "path": "/v1/x"}, ctx)
     assert not r.ok and "打不开" in r.observation
+
+
+# --- 0.3.4：读网页，身体记住读到哪了 ---
+
+BOOK = "".join(f"第{i}句。" for i in range(1, 81))        # 一份 300 多字的纯文本
+
+
+def reader(seen=None, limit=100, pages=None):
+    def handler(r):
+        if seen is not None:
+            seen.append(str(r.url))
+        if pages and r.url.path in pages:
+            kind, value = pages[r.url.path]
+            if kind == "to":
+                return httpx.Response(302, headers={"location": value})
+            return httpx.Response(200, content=value.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"})
+        return httpx.Response(200, content=BOOK.encode("utf-8"), headers={"content-type": "text/plain; charset=utf-8"})
+    return ReadWebTool(ToolsConfig(read_web_max_chars=limit), transport=httpx.MockTransport(handler))
+
+
+def test_opening_the_same_address_again_reads_on(ctx):
+    """c3-a：读了 1,269 次，1,065 次是把读过的网址再打开一遍，每次拿回同一段开头。"""
+    seen = []
+    tool, url = reader(seen), {"url": "https://a.com/book.txt"}
+    a, b = tool.run(url, ctx), tool.run(url, ctx)
+    assert a.observation.startswith(BOOK[:100])
+    assert f"这次读的是第 1–100 个字，全文大约 {len(BOOK)} 个字。再打开这个网址，会接着往下读。" in a.observation
+    assert b.observation.startswith("（接着上次读到的地方，从第 101 个字起。）\n" + BOOK[100:200])
+    assert BOOK[:100] not in b.observation and len(seen) == 1                 # 用上次取回来的正文，不重新下载
+    rest = [tool.run(url, ctx) for _ in range(len(BOOK) // 100 - 1)]
+    assert rest[-1].observation.endswith("（读到头了。再打开这个网址，会从头开始。）") and BOOK[-20:] in rest[-1].observation
+    assert tool.run(url, ctx).observation.startswith(BOOK[:100])              # 读到头以后再打开：从头
+    assert all(r.ok and r.external for r in (a, b, *rest))
+
+
+def test_a_short_page_reads_as_before_and_leaves_no_bookmark(ctx):
+    tool = reader(limit=1000)
+    r = tool.run({"url": "https://a.com/short"}, ctx)
+    assert r.observation == BOOK and not (ctx.data_dir / MARKS).exists()
+    assert tool.run({"url": "https://a.com/short"}, ctx).observation == BOOK
+
+
+def test_bookmarks_outlive_the_process_and_follow_the_final_address(ctx):
+    seen = []
+    pages = {"/random": ("to", "https://a.com/one"), "/one": ("is", BOOK), "/two": ("is", "另一篇。" * 60)}
+    first = reader(seen, pages=pages).run({"url": "https://a.com/random"}, ctx)
+    assert "再打开 https://a.com/one，会接着往下读。" in first.observation     # 跳转过：说清楚是哪个网址
+    again = reader(seen, pages=pages)                                         # 进程重启：书签还在，正文重新取
+    assert again.run({"url": "https://a.com/one"}, ctx).observation.startswith("（接着上次读到的地方，从第 101 个字起。）")
+    pages["/random"] = ("to", "https://a.com/two")                            # “随机一页”这次去了别处：从头
+    assert again.run({"url": "https://a.com/random"}, ctx).observation.startswith("另一篇。")
+
+
+def test_a_bookmark_past_the_end_or_a_broken_file_starts_over(ctx):
+    (ctx.data_dir / MARKS).write_text('{"https://a.com/book.txt": 99999}', encoding="utf-8")   # 页面变短了
+    assert reader().run({"url": "https://a.com/book.txt"}, ctx).observation.startswith(BOOK[:100])
+    (ctx.data_dir / MARKS).write_text("{坏了", encoding="utf-8")
+    assert reader().run({"url": "https://a.com/book.txt"}, ctx).observation.startswith(BOOK[:100])
+    for junk in ('["不是", "一张表"]', '{"https://a.com/book.txt": "一百"}', '{"https://a.com/book.txt": -5}',
+                 '{"https://a.com/book.txt": true}'):
+        (ctx.data_dir / MARKS).write_text(junk, encoding="utf-8")
+        assert reader().run({"url": "https://a.com/book.txt"}, ctx).observation.startswith(BOOK[:100]), junk
+
+
+def test_a_day_later_the_page_is_fetched_again_and_a_failure_leaves_no_mark(ctx):
+    seen = []
+    tool, url = reader(seen), {"url": "https://a.com/book.txt"}
+    tool.run(url, ctx)
+    ctx.now += PAGE_TTL_S + 1
+    assert tool.run(url, ctx).observation.startswith("（接着上次读到的地方") and len(seen) == 2
+    bad = ReadWebTool(ToolsConfig(read_web_max_chars=100), transport=serve(404, "没有", "text/plain"))
+    assert not bad.run({"url": "https://a.com/gone"}, ctx).ok
+    assert "https://a.com/gone" not in (ctx.data_dir / MARKS).read_text(encoding="utf-8")
+
+
+def test_only_the_last_few_pages_and_bookmarks_are_kept(ctx):
+    seen = []
+    tool = reader(seen)
+    for i in range(60):
+        tool.run({"url": f"https://a.com/p{i}"}, ctx)
+    import json
+    marks = json.loads((ctx.data_dir / MARKS).read_text(encoding="utf-8"))
+    assert len(marks) == 50 and "https://a.com/p59" in marks and "https://a.com/p9" not in marks
+    assert len(tool._pages) == 8
+    tool.run({"url": "https://a.com/p59"}, ctx)                 # 还留着正文：不重新下载
+    tool.run({"url": "https://a.com/p20"}, ctx)                 # 正文早丢了、书签还在：重新取，接着读
+    assert len(seen) == 61
+
+
+def test_a_page_that_came_back_only_in_part_is_not_bookmarked_or_kept(ctx):
+    import time
+
+    def drip():
+        for _ in range(30):
+            time.sleep(0.05)
+            yield ("字" * 40).encode("utf-8")
+    seen = []
+
+    def handler(r):
+        seen.append(1)
+        return httpx.Response(200, content=drip(), headers={"content-type": "text/plain; charset=utf-8"})
+    tool = ReadWebTool(ToolsConfig(read_web_max_chars=100, http_timeout_s=0.1), transport=httpx.MockTransport(handler))
+    r = tool.run({"url": "https://a.com/slow"}, ctx)
+    assert r.ok and r.observation.endswith("（页面太慢，只读到这些。）") and "这一页还没完" not in r.observation
+    assert not (ctx.data_dir / MARKS).exists() and tool._pages == {}
+    tool.run({"url": "https://a.com/slow"}, ctx)
+    assert len(seen) == 2                                       # 没取全的不留着：下次重新取

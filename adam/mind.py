@@ -162,7 +162,7 @@ def parse_thought(raw: str, specs: list, truncated: bool = False) -> Thought:
                 else:
                     why = why or prompts.MISSED_UNREADABLE
                     if why in (prompts.MISSED_UNREADABLE, prompts.MISSED_NO_ARGS):   # 写法的事：告诉它这样能力怎么写才认得
-                        hint = prompts.usage(spec)
+                        hint = prompts.usage(spec, op)
         elif verb in ("想起", "放下"):
             if rest:
                 t.act, t.cue = ("recall" if verb == "想起" else "drop"), rest[:200]

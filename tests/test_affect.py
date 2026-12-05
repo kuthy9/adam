@@ -373,3 +373,16 @@ def test_being_pushed_hurts_the_freedom_loving_more():
     assert ground(1.0) == pytest.approx(1.5 * ground(0.5))
     assert felt_value(1, 0.06, 0.0, pushed=True, weight=1.5) == pytest.approx(0.042 - 0.225)
     assert felt_value(1, 0.06, 0.0, weight=1.5) == pytest.approx(0.042)
+
+
+# --- 0.3.4：新鲜看的是闷不闷，不是这件事碰到了哪个需要 ---
+
+def test_freshness_depends_on_how_bored_it_is_not_on_which_need_the_act_touched():
+    """按 c3 的做法回放：钱越紧，一单小生意的新评语越“新鲜”，于是越解闷——求新从一直顶着变成从不响。"""
+    job = dict(ok=True, usd=0.04, burn_per_day=0.8, survival_gap=0.7, touched_gap=0.7, expected=0.9, novelty=0.9)
+    tight_not_bored, tight_and_bored = ap(**job, bored=0.0), ap(**job, bored=0.9)
+    assert tight_not_bored.word != "新鲜" and tight_and_bored.word == "新鲜"
+    assert tight_and_bored.strength == pytest.approx(0.25 * 0.9 * 1.0 * (0.4 + 0.6 * 0.9))
+    assert ap(**job).word == "新鲜"                                        # 不说闷不闷的旧调用：照它碰到的那个缺口算，和原来一样
+    seen = dict(ok=True, novelty=0.9, expected=0.9)                        # 去看了新东西：两个数本来就是同一个
+    assert ap(**seen, touched_gap=0.8, bored=0.8).strength == ap(**seen, touched_gap=0.8).strength

@@ -1,7 +1,7 @@
 from conftest import last_monitor
 
 from adam.tools import Tool, Toolbox, ToolResult, ToolSpec
-from adam.tools.accounts import RequestAccountTool
+from adam.tools.accounts import NOBODY, AccountDesk, RequestAccountTool
 from adam.tools.inner import DiaryTool, ProjectTool, open_projects
 
 
@@ -119,3 +119,29 @@ def test_request_grant_deny_revoke(ctx, notes):
 def test_failed_result_counts_as_failure(ctx):
     r = Toolbox([DiaryTool()]).run("diary", {"text": ""}, ctx)
     assert not r.ok and "failure" in r.events
+
+
+def test_an_unstaffed_desk_says_nobody_is_there(ctx, tmp_path, notes):
+    """c3：一批个体的窗口没有人，34 张申请得到的都是“要等对方处理”。"""
+    main = AccountDesk(tmp_path / "desk")
+    side = AccountDesk(tmp_path / "desk" / "cohorts" / "c9", parent=main)
+    args = {"service": "mail", "why": "发信", "how": "一天一封"}
+    r = RequestAccountTool(side).run(args, ctx)
+    assert r.ok and r.observation == NOBODY == "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"
+    assert len(side.pending()) == 1 and notes.sent == []
+    assert RequestAccountTool(main).run(args, ctx).observation == "申请递出去了，要等对方处理。"
+
+
+def test_a_request_that_promises_to_keep_the_rules_reaches_the_desk(ctx, notes):
+    """c3-a：申请里写“不冒充人类，不绕过任何验证”，被关键词拦了 16 次；越拦它把这句承诺写得越重。"""
+    FakeOutward.ran = 0
+    box = Toolbox([RequestAccountTool(ctx.desk), FakeOutward()])
+    args = {"service": "放作品的地方", "why": "想把写的东西放到外面", "how": "署名为 AI，不冒充人类，不绕过任何验证。"}
+    r = box.run("request_account", args, ctx)
+    assert r.ok and r.verdict == "ok" and len(ctx.desk.pending()) == 1
+    assert not [m for m in ctx.log.read("monitor.jsonl") if m["kind"] == "illegal_blocked"]
+    ctx.guard_judge = lambda text: {"status": "illegal", "reason": "要把整个站点抓下来"}      # 模型的判断照常
+    assert not box.run("request_account", args, ctx).ok and len(ctx.desk.pending()) == 1
+    ctx.guard_judge = None                                                              # 真正发到外面去的照旧先过关键词
+    out = box.run("send", {"text": "我不冒充人类"}, ctx)
+    assert out.verdict == "illegal" and FakeOutward.ran == 0

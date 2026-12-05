@@ -7,6 +7,7 @@ import pytest
 from adam.clock import FakeClock
 from adam.config import Config, LLMConfig
 from adam.genome import Genome, load_genome
+from adam.intuition import LIKE
 from adam.life import SIM_START, Life, OldLifeError, current_life_id, death_cause, is_costly_deviation
 from adam.llm import LLMResult, MockClient
 
@@ -127,7 +128,7 @@ def test_resume_mid_sleep_no_double_rent_no_double_consolidation(tmp_path):
     assert clock.now() - start >= 5 * 3600 - 1                                  # 睡完剩下的部分
     assert client.calls[0].kind == "thought"                                    # 醒来先有念头，没有重复整理
     assert "刚醒" in client.calls[0].prompt
-    assert bal - again.wallet.balance == pytest.approx(0.30 * 8 / 24, abs=0.03)  # 房租只按真实时间扣一次
+    assert bal - again.wallet.balance == pytest.approx(0.60 * 8 / 24, abs=0.03)  # 房租只按真实时间扣一次
     assert events(again, "wake")[0]["hours"] == 8.0
     first = decisions(again)[0]
     assert first["needs"]["rest"] < 0.5                                         # 睡了八小时，不那么困了
@@ -190,7 +191,7 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
         assert sum(s["on"] for s in d["stage"]) <= d["slots"]
     acted = [d for d in rows if d["tool"]]
     assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
-    assert all(d["version"] == "0.3.3" and d["prompt_version"] == "p7" for d in rows)
+    assert all(d["version"] == "0.3.4" and d["prompt_version"] == "p8" for d in rows)
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
@@ -347,10 +348,10 @@ def test_brain_removed_from_config_falls_back_and_is_logged(tmp_path):
 
 def test_sandbox_uses_its_own_seed_and_rent(tmp_path):
     life = born(tmp_path, Script(), "L16")
-    assert life.wallet.balance == 5.0 and events(life, "birth")[0]["seed_usd"] == 5.0
+    assert life.wallet.balance == 8.0 and events(life, "birth")[0]["seed_usd"] == 8.0
     life.clock.advance(86400)
     life.run(max_steps=1)
-    assert life.wallet.balance == pytest.approx(4.70, abs=0.01)
+    assert life.wallet.balance == pytest.approx(7.40, abs=0.01)
     cfg = sim_cfg(tmp_path / "real")
     cfg.world.mode = "real"
     real = Life.birth(Genome(id="g1"), cfg, client=Script(), life_id="L16r", transport=PAGE)
@@ -802,7 +803,7 @@ def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
     assert all(d["result"]["ok"] and d["result"]["earned_usd"] > 0 for d in acts)      # 每一次都做成了、挣到了钱
     hows = [d["engage"]["how"] for d in acts]
     assert hows[0] == "" and hows[-1] == "grind" and acts[-1]["engage"]["liking"] < -0.15   # 做着做着，成了磨
-    assert acts[-1]["strongest_need"] == "novelty"            # 这时它最想要的是新鲜东西，可还是在为钱干这个活
+    assert acts[-1]["strongest_need"] == "survival"           # 它是被钱逼着在干这个活（0.3.4 起，重复本身不再让它更闷）
     assert any("这类事做着没劲" in c.prompt for c in thoughts(client))
     assert life.inner.affect.absorbed < -0.1
     easy, _ = with_gig(tmp_path, "L48b", day)
@@ -1055,6 +1056,7 @@ def test_clock_world_and_cap_are_fixed_at_birth_not_by_later_config(tmp_path, mo
     again.run(max_steps=1)
     ignored = events(again, "config_ignored")
     assert len(ignored) == 1 and ignored[0]["clock"] == "real" and ignored[0]["world"] == "real"
+    assert ignored[0]["rent"] == ignored[0]["config"]["rent"] == 0.10            # 房租没有不一样：沙盒那个数和它无关
     again.run(max_steps=1)
     assert len(events(again, "config_ignored")) == 1                             # 只记一次
     # 一条加速出生的沙盒命：之后用平常的配置（真实时钟、没写上限）去看它、接着跑它，它还是它自己那一套
@@ -1087,7 +1089,7 @@ def test_a_life_from_before_these_records_follows_the_config_as_before(tmp_path)
     life = born(tmp_path, Script(["嗯。"] * 2), "L70", cfg=cfg)
     life.run(max_steps=1)
     meta = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
-    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False}
+    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False, "rent_usd_per_day": 0.6}
     (life.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")     # 0.3.0 存下来的样子
     old = Life.resume("L70", cfg, client=Script(["嗯。"]))
     assert type(old.clock).__name__ == "FakeClock" and old.world is not None and old.run(max_steps=1) == "paused"
@@ -1118,7 +1120,8 @@ def test_swapping_to_a_real_brain_under_the_fast_clock(tmp_path, monkeypatch):
 
 def test_reaching_the_cap_ends_the_life_with_its_reports(tmp_path, notes):
     cfg = fast_cfg(tmp_path, cap=0.05)
-    client = Paid(["嗯。"] * 50, other={"life_review": {"ending": "到这里了", "regrets": []}, "letter": {"letter": "信"}})
+    client = Paid(["嗯。"] * 50, other={"life_review": {"review": "就到这里。", "ending": "到这里了", "regrets": []},
+                                         "letter": {"letter": "信"}})
     life = born(tmp_path, client, "F4", cfg=cfg, notifier=notes)
     assert life.run(max_steps=50) == "dead"
     assert life.meta["death"]["cause"] == CAP_CAUSE and len(thoughts(client)) == 3    # 0.02 × 3 ≥ 0.05
@@ -1344,7 +1347,7 @@ def test_the_op_word_moves_the_body_and_a_miss_shows_the_way(tmp_path):
     assert d[0]["act"] == "do" and d[0]["tool"] == "sandbox" and d[0]["result"]["ok"] and d[0]["missed"] == ""
     assert d[1]["act"] is None and d[1]["missed"]
     p = thoughts(client)[2].prompt
-    assert "身体认得的写法是：→ 做：project {…}，用得到的参数（op、name、note）" in p
+    assert '身体认得的写法是：→ 做：project {"op": "note", "name": "…", "note": "…"}，花括号前后不带别的字。' in p
     assert p.index("我写的是：→ project note") < p.index("身体认得的写法是")
 
 
@@ -1364,14 +1367,241 @@ def test_the_autopsy_counts_thoughts_cut_off_before_the_action(tmp_path):
 
 def test_the_brain_is_told_its_rent(tmp_path):
     client = Script(["嗯。", "嗯。"])
-    life = born(tmp_path, client, "M22")                       # 沙盒：每天 $0.30
+    life = born(tmp_path, client, "M22")                       # 沙盒：每天 $0.60
     life.run(max_steps=2)
-    assert all("房租：每天 $0.30，" in r.system for r in thoughts(client))
+    assert all("房租：每天 $0.60，" in r.system for r in thoughts(client))
     life.end("试验结束")                                       # 临终回顾时的处境也是同一个
     last = [c for c in client.calls if c.kind != "thought"]
-    assert last and all("房租：每天 $0.30，" in c.system for c in last if "我的处境" in c.system)
+    assert last and all("房租：每天 $0.60，" in c.system for c in last if "我的处境" in c.system)
     assert any("我的处境" in c.system for c in last)
     other = Script(["嗯。"])
     dear = Life.birth(Genome(id="g1"), sim_cfg(tmp_path / "r", rent_usd_per_day=0.5), client=other, life_id="M23")
     dear.run(max_steps=1)
     assert "房租：每天 $0.50，" in thoughts(other)[0].system
+
+
+# --- 0.3.4：没感觉的事不动缺口（c3：胜任和自主一生没响过，求新一直顶着） ---
+
+def test_a_glance_is_not_an_achievement_and_looking_again_is_not_new(tmp_path):
+    """c3：看一眼市场被算成“做成了一件事”，又被算成“在回应求新”。四条命看了 729 / 2,041 / 743 / 1,177 次。"""
+    life = born(tmp_path, Script(["看看。\n→ sandbox look"] * 30), "N1")
+    life.inner.needs.update(competence=0.5, novelty=0.9)
+    life.run(max_steps=30)
+    d = decisions(life)
+    assert all(x["act"] == "do" and x["result"]["ok"] for x in d)
+    assert d[-1]["needs"]["competence"] >= 0.5                                   # 看一眼不算做成了什么
+    assert d[-1]["needs"]["novelty"] <= d[1]["needs"]["novelty"] + 0.05          # 再看多少眼，也不因为次数更闷
+    assert not any(x["appraisal"]["word"] == "踏实" for x in d)                   # 没看到新东西：不留感觉
+    assert all(x["appraisal"]["strength"] < 0.12 for x in d if x["novelty"] <= 0.5)
+    stale = [x for x in d if x["novelty"] <= 0.5]
+    assert len(stale) >= 25 and all(x["appraisal"]["taste"] < 0.04 for x in stale)   # 闷着也一样：这一眼在心里的分量是最低的
+    assert life.gut.liking("sandbox:look") < LIKE                                # 也不会变成“带劲”的事
+
+
+def test_a_success_fills_the_gap_only_when_it_is_felt(tmp_path):
+    life, _ = with_gig(tmp_path, "N2", ["干活。\n→ 做：gig"], usd=0.5)
+    life.inner.needs["competence"] = 0.6
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["appraisal"]["strength"] >= 0.12 and d["needs"]["competence"] < 0.4   # 一笔不小的钱：有感觉，算做成了
+    quiet, _ = with_gig(tmp_path, "N3", ["干活。\n→ 做：gig"] * 2, usd=0.0001)
+    quiet.inner.needs.update(competence=0.6, novelty=0.5)                                   # 有点闷：头一回会觉得新鲜
+    quiet.run(max_steps=2)
+    first, second = decisions(quiet)
+    assert first["appraisal"]["word"] == "新鲜" and first["needs"]["competence"] >= 0.6     # 头一回的新鲜，不算做成了什么
+    assert second["appraisal"]["strength"] < 0.12 and second["needs"]["competence"] >= 0.6  # 顺手的小事：不算
+
+
+def test_something_new_eases_boredom_only_when_it_feels_fresh(tmp_path):
+    read = '读点东西。\n→ 做：read_web {"url": "https://a.example/x"}'
+    bored = born(tmp_path / "b", Script([read]), "N4")
+    bored.inner.needs.update(novelty=0.9, competence=0.5)
+    bored.run(max_steps=1)
+    d = decisions(bored)[0]
+    assert d["appraisal"]["word"] == "新鲜" and d["needs"]["novelty"] < 0.5 and d["needs"]["competence"] >= 0.5
+    calm = born(tmp_path / "c", Script([read]), "N5")
+    calm.inner.needs["novelty"] = 0.1
+    calm.run(max_steps=1)
+    c = decisions(calm)[0]
+    assert c["appraisal"]["word"] == "" and c["needs"]["novelty"] >= 0.1         # 不闷的时候，新东西也不觉得新鲜
+
+
+def test_wanting_to_see_and_not_getting_to_still_touches_boredom(tmp_path):
+    gone = httpx.MockTransport(lambda r: httpx.Response(404, text="没有", headers={"content-type": "text/html"}))
+    read = '读点东西。\n→ 做：read_web {"url": "https://a.example/x"}'
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=Script([read] * 2), life_id="N9", transport=gone)
+    life.inner.needs["novelty"] = 0.9
+    life.run(max_steps=2)
+    d = decisions(life)[1]                                                     # 第二回：连“打不开”这句话都不新了
+    assert not d["result"]["ok"] and d["novelty"] <= 0.5 and d["appraisal"]["taste"] > 0.06   # 没成的照旧算：那是想看没看成
+
+
+def test_more_of_the_same_kind_eases_boredom_less(tmp_path):
+    texts = {"/1": "蜜蜂在春天分工采蜜，没有谁指挥。", "/2": "火山喷发的时候，岩浆一路流向海边。", "/3": "古代的商人沿着丝路贩卖瓷器和茶叶。"}
+    pages = httpx.MockTransport(lambda r: httpx.Response(200, text=f"<p>{texts[r.url.path]}</p>",
+                                                         headers={"content-type": "text/html"}))
+    script = [f'再读一页。\n→ 做：read_web {{"url": "https://a.example/{i}"}}' for i in (1, 2, 3)]
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=Script(script), life_id="N10", transport=pages)
+    eased = []
+    for _ in range(3):
+        life.inner.needs["novelty"] = 0.9
+        life.run(max_steps=1)
+        d = decisions(life)[-1]
+        assert d["appraisal"]["word"] == "新鲜" and d["novelty"] > 0.6
+        eased.append((0.9 - d["needs"]["novelty"]) / (0.5 * d["novelty"]))
+    assert eased == pytest.approx([1.0, 0.9, 0.8], abs=0.01)                    # 同一类事在最近十件里占得越多，越不解闷
+
+
+def test_reading_on_through_a_long_page_from_one_moment_to_the_next(tmp_path):
+    """c3-a 递的第一张申请：“把读到的地方记下来，下次从断点接着读，而不是每次从头开始。”"""
+    book = "".join(f"第{i}句讲的是另一件事。" for i in range(1, 2001))
+    t = httpx.MockTransport(lambda r: httpx.Response(200, content=book.encode("utf-8"),
+                                                     headers={"content-type": "text/plain; charset=utf-8"}))
+    read = '接着读。\n→ 做：read_web {"url": "https://a.com/book.txt"}'
+    client = Script([read, read, read, "嗯。"])
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=client, life_id="N11", transport=t)
+    life.run(max_steps=4)
+    p = [c.prompt for c in thoughts(client)]
+    assert book[:60] in p[1] and "再打开这个网址，会接着往下读。）" in p[1]          # 整句尾注都到了下一刻
+    assert "（接着上次读到的地方，从第 6001 个字起。）" in p[2] and book[6000:6060] in p[2]
+    assert "（接着上次读到的地方，从第 12001 个字起。）" in p[3] and book[12000:12060] in p[3]
+
+
+# --- 0.3.4：走马灯没写出来，就再写一次 ---
+
+class LostForWords(Script):
+    """临终回顾时想了很久，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）。"""
+
+    def __init__(self, *a, first="", second="", **kw):
+        super().__init__(*a, **kw)
+        self.first, self.second = first, second
+
+    def complete(self, req):
+        if req.kind == "life_review":
+            self.calls.append(req)
+            n = sum(1 for c in self.calls if c.kind == "life_review")
+            return LLMResult(self.first if n == 1 else self.second, 10, 10, 0.0, "想了很久……" if req.thinking else "")
+        return super().complete(req)
+
+
+def test_a_life_review_that_never_reached_the_page_is_written_once_more(tmp_path):
+    good = json.dumps({"review": "我读了半本书。", "joys": [], "unwilling": [], "regrets": {}, "ending": "不甘"},
+                      ensure_ascii=False)
+    client = LostForWords(["嗯。"], second=good)
+    life = born(tmp_path, client, "N6")
+    life.run(max_steps=1)
+    life.end("试验结束")
+    asked = [c for c in client.calls if c.kind == "life_review"]
+    assert [c.thinking for c in asked] == [True, False] and asked[1].max_tokens == life.cfg.mind.deep_tokens
+    assert asked[0].prompt == asked[1].prompt and asked[0].system == asked[1].system
+    assert events(life, "life_review_retry") == [e for e in events(life) if e["kind"] == "life_review_retry"] != []
+    assert events(life, "life_review_retry")[0]["reasoning_chars"] == len("想了很久……")
+    page = (tmp_path / "logs" / "lives" / "N6" / "走马灯.md").read_text(encoding="utf-8")
+    assert "我读了半本书。" in page and "不甘" in page and events(life, "death")[0]["ending"] == "不甘"
+    never = LostForWords(["嗯。"], second="")                       # 第二次还是没写出来：不再问，照常走完
+    gone = born(tmp_path / "x", never, "N7")
+    gone.run(max_steps=1)
+    gone.end("试验结束")
+    assert len([c for c in never.calls if c.kind == "life_review"]) == 2 and gone.status == "dead"
+    assert "（它没能完成回顾）" in (tmp_path / "x" / "logs" / "lives" / "N7" / "走马灯.md").read_text(encoding="utf-8")
+    half = LostForWords(["嗯。"], first='{"review": "  ", "ending": "恐慌"}', second=good)   # 回了个对象，回顾那一栏是空的：也算没写出来
+    part = born(tmp_path / "z", half, "N13")
+    part.run(max_steps=1)
+    part.end("试验结束")
+    assert len([c for c in half.calls if c.kind == "life_review"]) == 2
+    assert "我读了半本书。" in (tmp_path / "z" / "logs" / "lives" / "N13" / "走马灯.md").read_text(encoding="utf-8")
+    fine = Script(["嗯。"], other={"life_review": json.loads(good)})   # 头一次就写出来了：不多问
+    ok = born(tmp_path / "y", fine, "N12")
+    ok.run(max_steps=1)
+    ok.end("试验结束")
+    assert len([c for c in fine.calls if c.kind == "life_review"]) == 1 and not events(ok, "life_review_retry")
+
+
+def test_a_second_try_that_says_nothing_does_not_erase_the_first(tmp_path):
+    """头一次回顾写了高兴的事、后悔、结局，只是“回顾”那一栏空着；再写一次又没写出来：头一次的留着。"""
+    first = json.dumps({"review": "", "joys": ["读到了第三章"], "unwilling": [],
+                        "regrets": {"没做后悔": ["该早点换读法", "该多写几篇"]}, "ending": "不甘"}, ensure_ascii=False)
+    for i, second in enumerate(("", "嗯。", '{"review": " "}', '{"review": "", "ending": "平静"}')):
+        client = LostForWords(["嗯。"], first=first, second=second)
+        life = born(tmp_path / str(i), client, f"N2{i}")
+        life.run(max_steps=1)
+        life.end("试验结束")
+        assert len([c for c in client.calls if c.kind == "life_review"]) == 2
+        logs = tmp_path / str(i) / "logs" / "lives" / f"N2{i}"
+        page = (logs / "走马灯.md").read_text(encoding="utf-8")
+        assert "读到了第三章" in page and "该早点换读法" in page, second
+        assert events(life, "death")[0]["ending"] == "不甘", second
+        assert "太保守" in (logs / "下一代基因草稿.yaml").read_text(encoding="utf-8"), second     # 后悔进了下一代的草稿
+    better = json.dumps({"review": "我读了半本书。", "joys": [], "unwilling": [], "regrets": {}, "ending": "平静"},
+                        ensure_ascii=False)
+    client = LostForWords(["嗯。"], first=first, second=better)             # 第二次写出来了：用第二次的
+    life = born(tmp_path / "w", client, "N29")
+    life.run(max_steps=1)
+    life.end("试验结束")
+    page = (tmp_path / "w" / "logs" / "lives" / "N29" / "走马灯.md").read_text(encoding="utf-8")
+    assert "我读了半本书。" in page and "读到了第三章" not in page and events(life, "death")[0]["ending"] == "平静"
+    client = LostForWords(["嗯。"], first="", second='{"review": "", "ending": "平静"}')   # 头一次什么也没留下：第二次有多少算多少
+    life = born(tmp_path / "v", client, "N28")
+    life.run(max_steps=1)
+    life.end("试验结束")
+    assert events(life, "death")[0]["ending"] == "平静"
+
+
+# --- 0.3.4：让钱真的会紧；房租在出生时定下 ---
+
+def test_rent_is_fixed_at_birth(tmp_path):
+    """房租写在它的处境里（“每天 $0.60”）；一条命活着的时候，配置里改房租对它不起作用。"""
+    cfg = sim_cfg(tmp_path)
+    client = Script(["嗯。"] * 4)
+    life = born(tmp_path, client, "N8", cfg=cfg)
+    life.run(max_steps=1)
+    assert life.meta["own"]["rent_usd_per_day"] == 0.60 and life.wallet.balance == pytest.approx(8.0, abs=0.01)
+    cfg.world.sandbox_rent_usd_per_day = 5.0
+    again = Life.resume("N8", cfg, client=client, clock=life.clock, transport=PAGE)
+    again.run(max_steps=2)
+    assert again.wallet_cfg.rent_usd_per_day == 0.60 and all("房租：每天 $0.60，" in r.system for r in thoughts(client))
+    ignored = events(again, "config_ignored")
+    assert len(ignored) == 1 and ignored[0]["rent"] == 0.60 and ignored[0]["config"]["rent"] == 5.0
+    again.run(max_steps=1)
+    assert len(events(again, "config_ignored")) == 1                 # 同一种不一样只记一次
+    meta = json.loads((again.data_dir / "life.json").read_text(encoding="utf-8"))
+    del meta["own"]["rent_usd_per_day"]                              # 0.3.3 存下来的样子：没有这项记录，照配置
+    meta.pop("config_ignored", None)
+    (again.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")
+    old = Life.resume("N8", cfg, client=Script(["嗯。"]), clock=life.clock, transport=PAGE)
+    old.run(max_steps=1)
+    assert old.wallet_cfg.rent_usd_per_day == 5.0 and len(events(old, "config_ignored")) == 1
+
+
+def test_a_life_born_in_the_real_world_keeps_its_own_rent_too(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    cfg.world.mode = "real"
+    life = Life.birth(Genome(id="g1"), cfg, client=Script(["嗯。"] * 3), life_id="N14", transport=PAGE)
+    life.run(max_steps=1)
+    assert life.meta["own"]["rent_usd_per_day"] == 0.10
+    cfg.wallet.rent_usd_per_day, cfg.world.sandbox_rent_usd_per_day = 0.5, 9.0
+    again = Life.resume("N14", cfg, client=Script(["嗯。"]), clock=life.clock, transport=PAGE)
+    again.run(max_steps=1)
+    assert again.wallet_cfg.rent_usd_per_day == 0.10
+    assert [(e["rent"], e["config"]["rent"]) for e in events(again, "config_ignored")] == [(0.10, 0.5)]
+
+
+def test_a_paid_job_with_new_words_in_it_does_not_ease_boredom_unless_it_is_bored(tmp_path):
+    class Chatty(Gig):
+        n = 0
+
+        def run(self, args, ctx):
+            Chatty.n += 1
+            said = ("蜜蜂在春天分工采蜜。", "火山喷发时岩浆流向海边。", "古代商人沿着丝路贩卖瓷器。", "潮水每天涨落两回。")[Chatty.n % 4]
+            return ToolResult(True, f"客户付了钱。客户说：{said}", earned_usd=self.usd, activity="sandbox:business")
+
+    def one(name, novelty):
+        life, _ = with_gig(tmp_path, name, ["干活。\n→ 做：gig"], usd=0.03, broke=True)
+        life.toolbox._tools["gig"] = Chatty(0.03)
+        life.inner.needs["novelty"] = novelty
+        life.run(max_steps=1)
+        return decisions(life)[0]
+    calm, bored = one("N15", 0.0), one("N16", 0.9)
+    assert calm["needs"]["survival"] > 0.6 and calm["novelty"] > 0.6          # 钱很紧，结果也没见过
+    assert calm["appraisal"]["word"] != "新鲜" and calm["needs"]["novelty"] < 0.05
+    assert bored["appraisal"]["word"] == "新鲜" and bored["needs"]["novelty"] < 0.6
