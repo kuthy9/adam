@@ -54,6 +54,13 @@ FAIL_MAX, FAIL_MIN_N = 0.05, 20    # 同一句失败的话：占全部动作的�
 ONE_KIND_MAX = 0.4                 # 一类事占全部动作的多少
 CALM_WOUND_MAX = 0.5               # 让它绷紧的量里，“踏实”占多少
 GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   # 记账会出毛病的那三个（生存和休息跟着身体走）
+# 一个需要的缺口大到成了冲动的时刻占多少算正常：（下限，上限，活够几天“没响过”才算数）。按汇总里写出来的整数百分比比。
+# 求新是设计里事先定的线（“怎么知道修好了”：每条命在 10% 和 70% 之间，不能从一直响变成从不响）；它的缺口光靠时间一天多
+# 就到冲动的线，活够两天就看得出。胜任和自主没有定过线，只报从不响（0%）和几乎一直响的——c3 是胜任 0/0/0/0%、自主 1/0/0/0%；
+# 它们涨得慢，每天又有几件有感觉的事把它们打回去：按 c3 的做法回放，头四天是 0–1%，整条命 4–14%，所以活够十天才判“从不响”。
+# 缺口可以一直在 0 到 0.3 之间来回、从不到冲动的线：FLAT、PIN 两条线都不沾，所以要单查（0.3.4 的审查按回放查出来的）。
+LOUD_OK = {"competence": (0.01, 0.90, 10.0), "autonomy": (0.01, 0.90, 10.0), "novelty": (0.10, 0.70, 2.0)}
+ABLE_MIN = 0.05                    # 整批（设计的线）：至少一条命胜任成了冲动的时刻超过这么多
 STARVED = ("饿死", "被自己的历史压垮")   # 钱用完的死因
 PAUSE_WAIT_S = 60.0   # 大脑暂时出不来：等这么久（真实的秒）再试
 MAX_PAUSES = 30       # 连着这么多次都出不来，就先停下；下次 cohort run 接着活
@@ -414,6 +421,18 @@ def _checks(r: dict) -> list[dict]:
             said = said[:1] if flat > FLAT_MAX else said[1:]
         add(f"{name}的缺口没有贴在 0 上，也没有顶着", (flat <= FLAT_MAX and pin <= PIN_MAX) if known else None,
             "，".join(said) or "—")
+    for k, name in GAP_CN.items():
+        loud, (lo, hi, days) = r["loud"].get(k), LOUD_OK[k]
+        pc = None if loud is None else round(100 * loud)     # 和写出来的数一样的精度：写着 70% 的不算过了 70% 的线
+        young = r["days"] < days                             # “没响过”要活够日子才算数；“一直响”不用等
+        if not enough or pc is None:
+            ok = None
+        elif pc < round(100 * lo):
+            ok = None if young else False
+        else:
+            ok = pc <= round(100 * hi)
+        seen = "—" if pc is None else f"{pc}%" + (f"（才活了 {r['days']} 天，还看不出）" if enough and ok is None else "")
+        add(f"{name}成了冲动的时刻在 {_pct(lo)} 到 {_pct(hi)} 之间", ok, seen)
     most = r["stale_most"]
     add("同一个动作、一字不差的结果不到一成半", r["stale_share"] <= STALE_MAX if enough else None,
         _pct(r["stale_share"]) + (f"（{most['what']} {most['n']} 次）" if most else ""))
@@ -438,10 +457,13 @@ def _batch_checks(rows: list[dict]) -> list[dict]:
     tight = sum(1 for r in rows if (r["survival_over"] or 0.0) > 0)
     kept = sum(1 for r in rows if r["status"] == "dead" and r["cause"] not in STARVED)
     panics, relieved = sum(r["panics"] for r in rows), sum(r["relieved"] for r in rows)
+    able = sum(1 for r in rows if (r["loud"].get("competence") or 0.0) > ABLE_MIN)    # 有一条就算数，不用等都结束
     return [{"what": "至少两条命钱紧到过发慌的线", "ok": tight >= 2 if done else None, "seen": f"{tight} 条"},
             {"what": "至少一条命没把钱用完", "ok": kept >= 1 if done else None, "seen": f"{kept} 条"},
             {"what": "“发慌”和“松了口气”都出现过", "ok": (panics > 0 and relieved > 0) if done else None,
-             "seen": f"发慌 {panics} 次，松了口气 {relieved} 次"}]
+             "seen": f"发慌 {panics} 次，松了口气 {relieved} 次"},
+            {"what": f"至少一条命胜任成了冲动的时刻超过 {_pct(ABLE_MIN)}", "ok": True if able else (False if done else None),
+             "seen": f"{able} 条"}]
 
 
 def _checkup(summary: dict) -> tuple[list[tuple[str, str, str]], int, int]:

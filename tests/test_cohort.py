@@ -461,7 +461,7 @@ def test_the_summary_reads_logs_from_before_these_columns(tmp_path):
     assert "8.0 + 0.0" in text
 
 
-def fake_life(cfg, folder, life_id, rows):
+def fake_life(cfg, folder, life_id, rows, days=1.0):
     """手写一条命留下的最少的东西：一份基因、一份存档、一份念头的日志。"""
     from dataclasses import asdict
     g = Genome(id=life_id)
@@ -469,7 +469,7 @@ def fake_life(cfg, folder, life_id, rows):
     data, logs = lives(cfg, life_id), Path(cfg.paths.logs_dir) / "lives" / life_id
     data.mkdir(parents=True), logs.mkdir(parents=True)
     (data / "life.json").write_text(json.dumps({"life_id": life_id, "genome": asdict(g), "status": "dead", "tick": len(rows),
-                                                "born_ts": 0.0, "sim_time": 86400.0, "sandbox": {"seed": 1}}),
+                                                "born_ts": 0.0, "sim_time": 86400.0 * days, "sandbox": {"seed": 1}}),
                                     encoding="utf-8")
     (logs / "decisions.jsonl").write_text("\n".join(json.dumps({"kind": "thought", "depth": "normal", **r}) for r in rows),
                                           encoding="utf-8")
@@ -490,6 +490,12 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
     s = cohort.summarize(cfg, "x2", folder)
     a, b = s["individuals"]
     assert (a["missed"], a["missed_run"]) == (0.625, 3) and (b["missed"], b["missed_run"]) == (0.25, 1)
+    # 体检里的两条线：x2-a 八个念头里五个没动成（两成的线）；连着三次没到线，x2-c 连着六次过了
+    fake_life(cfg, folder, "x2-c", [moved] * 30 + [lost] * 6)
+    c = cohort.summarize(cfg, "x2", folder)["individuals"][2]
+    assert (check(a, "写法不认")["ok"], check(a, "写法不认")["seen"]) == (False, "62%") and check(b, "写法不认")["ok"] is False
+    assert (check(a, "连着没能动")["ok"], check(c, "连着没能动")["ok"], check(c, "连着没能动")["seen"]) == (True, False, "6 次")
+    assert check(c, "写法不认")["ok"] is True                                       # 36 个里 6 个：17%，在两成以内
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x2-a") and "%" in x)
     assert "写法不认" in text and "最长连着几次" in text and "| 62% | 0% | 3 |" in line
@@ -610,10 +616,10 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
                    kind="sandbox:none")] * 100
             + [did("写日记", "我写下了。", tool="diary", args=json.dumps({"text": f"第{i}篇"}), needs=stuck, kind="diary")
                for i in range(100)])
-    fake_life(cfg, folder, "k-a", rows)
+    fake_life(cfg, folder, "k-a", rows, days=20)
     fine = []
     for i in range(400):
-        gaps = {"survival": 0.2, "rest": 0.1, "competence": 0.1 + 0.4 * (i % 2), "autonomy": 0.05 + 0.3 * (i % 3 == 0),
+        gaps = {"survival": 0.2, "rest": 0.1, "competence": 0.1 + 0.4 * (i % 2), "autonomy": 0.05 + 0.35 * (i % 3 == 0),
                 "novelty": 0.2 + 0.3 * (i % 4 == 0)}
         kind = ("sandbox:business", "project", "read_web:a.com", "sandbox:academic", "diary")[i % 5]
         fine.append(did(kind, f"第 {i} 回的结果，各不相同。", ok=i % 10 != 0, tool=kind.split(":")[0],
@@ -621,24 +627,30 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
                         kind=kind))
     fake_life(cfg, folder, "k-b", fine)
     fake_life(cfg, folder, "k-c", [did("去小市场看看", "清单", needs=stuck)] * 50)     # 念头太少：大多数还看不出
-    for who in ("k-a", "k-b", "k-c"):
+    # 同一个动作做了四百次、每次的结果都不一样（清单在变）：不算一字不差
+    fake_life(cfg, folder, "k-d", [did("去小市场看看", f"第 {i} 小时的清单", kind=("sandbox:look", "diary", "project")[i % 3])
+                                   for i in range(400)])
+    for who in ("k-a", "k-b", "k-c", "k-d"):
         (Path(cfg.paths.logs_dir) / "lives" / who / "走马灯.md").write_text("# 走马灯\n\n我做了些事。\n", encoding="utf-8")
     s = cohort.summarize(cfg, "k", folder)
-    a, b, c = s["individuals"]
+    a, b, c, d = s["individuals"]
+    assert d["stale_share"] == 0.0 and d["stale_most"] is None and check(d, "一字不差")["ok"] is True
     assert a["stale_share"] == pytest.approx(199 / 400, abs=0.001) and a["stale_most"] == {"what": "去小市场看看", "n": 199}
     assert a["fail_most"] == {"said": "这件活我已经交过了。", "n": 100, "share": 0.25}
     assert a["flat"] == {"competence": 1.0, "autonomy": 1.0, "novelty": 0.0} and a["pinned"]["novelty"] == 1.0
     bad = [c["what"] for c in a["checks"] if c["ok"] is False]
-    for what in ("胜任的缺口", "自主的缺口", "求新的缺口", "一字不差", "同一句失败", "哪一类事", "踏实"):
+    for what in ("胜任的缺口", "自主的缺口", "求新的缺口", "一字不差", "同一句失败", "哪一类事", "踏实",
+                 "胜任成了冲动", "自主成了冲动", "求新成了冲动"):
         assert any(what in x for x in bad), (what, bad)
     assert check(a, "写法不认")["ok"] is True and check(a, "连着没能动")["ok"] is True
     assert "去小市场看看 199 次" in check(a, "一字不差")["seen"] and "这件活我已经交过了。" in check(a, "同一句失败")["seen"]
     assert check(a, "求新的缺口")["seen"] == "顶在 0.95 以上的时刻 100%" and check(a, "胜任的缺口")["seen"] == "贴在 0 上的时刻 100%"
     assert check(b, "胜任的缺口")["seen"] == "贴在 0 上的时刻 0%，顶在 0.95 以上的时刻 0%"     # 正常的：两头都写
     assert not [c for c in b["checks"] if c["ok"] is False], [c for c in b["checks"] if c["ok"] is False]
-    stuck_kind = ("的缺口", "一字不差", "同一句失败", "哪一类事", "踏实")                # 卡没卡住的那几条：念头太少，还看不出
+    stuck_kind = ("的缺口", "成了冲动", "一字不差", "同一句失败", "哪一类事", "踏实")     # 卡没卡住的那几条：念头太少，还看不出
     assert {x["ok"] for x in c["checks"] if any(k in x["what"] for k in stuck_kind)} == {None}
     assert check(c, "写法不认")["ok"] is True and check(c, "申请")["ok"] is True
+    assert check(c, "胜任成了冲动")["seen"] == "0%"                # 看不出是因为念头太少，不说成“才活了几天”
     text = cohort.text(s)
     top = text[text.index("## 体检"):text.index("## 活得怎么样")]
     assert text.index("## 体检") < text.index("## 活得怎么样")                         # 先看这里
@@ -647,13 +659,67 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
     assert "- 要看 · 胜任的缺口没有贴在 0 上，也没有顶着——k-a 贴在 0 上的时刻 100%" in top
     assert "k-b" not in top and "还看不出" in top and "正常" in top
     # 通知里只说几处、是谁的：细节在汇总最上面（三条命都结束了，所以整批的线也判了）
-    assert cohort.brief(s).splitlines()[-1] == "体检：9 处要看（k-a 7 处、整批 2 处）。先别放开跑，看汇总最上面的“体检”。"
+    assert cohort.brief(s).splitlines()[-1] == "体检：12 处要看（k-a 10 处、整批 2 处）。先别放开跑，看汇总最上面的“体检”。"
     fake_life(cfg, tmp_path / "genomes" / "k2", "k2-a", fine)
     meta_path = lives(cfg, "k2-a") / "life.json"
     meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "status": "alive"}), encoding="utf-8")
     ok = cohort.summarize(cfg, "k2", tmp_path / "genomes" / "k2")      # 一条还活着、没毛病的命
-    assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（10 条，还看不出的 4 条）"
-    assert "- 要看" not in cohort.text(ok) and "- 正常的 10 条" in cohort.text(ok)
+    # 三个需要都响过、也没有一直响（才活了一天也看得出）；整批里有一条命胜任响过，不用等都结束
+    assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（14 条，还看不出的 4 条）"
+    assert "- 要看" not in cohort.text(ok) and "- 正常的 14 条" in cohort.text(ok)
+
+
+def test_the_checkup_says_when_a_need_never_speaks_or_never_stops(tmp_path):
+    """审查查出来的：换了账以后求新可能从一直响变成几乎不响——缺口在 0 到 0.3 之间来回，
+    “贴在 0 上”“顶着”两条线都不沾，体检报了“正常”。设计里事先定的线（求新 10%–70%，至少一条命胜任超过 5%）要自己报出来。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "q"
+
+    def life(novelty, competence, autonomy):
+        return [did(f"第{i}件", f"第 {i} 回的结果。", tool="diary", args=json.dumps({"n": i}), kind=("diary", "project", "x")[i % 3],
+                    needs={"survival": 0.2, "rest": 0.1, "competence": competence(i), "autonomy": autonomy(i),
+                           "novelty": novelty(i)}) for i in range(400)]
+    saw = lambda i: 0.1 * (i % 4)                                   # noqa: E731  0、0.1、0.2、0.3：从不到冲动的线，也不贴在 0 上
+    some = lambda i: 0.5 if i % 5 == 0 else 0.1                     # noqa: E731  两成的时刻在响
+    fake_life(cfg, folder, "q-a", life(saw, some, lambda i: 0.2), days=12)                   # 求新、自主从不响
+    fake_life(cfg, folder, "q-b", life(lambda i: 0.4 + 0.1 * (i % 5), some, some), days=6)   # 求新一直响，没顶着
+    fake_life(cfg, folder, "q-c", life(some, lambda i: 0.2, some), days=12)                  # 胜任从不响
+    fake_life(cfg, folder, "q-d", life(saw, lambda i: 0.2, some), days=1.5)                  # 才活了一天半：没响过还不算数
+    fake_life(cfg, folder, "q-e", life(lambda i: 0.5 if i % 100 < 8 else 0.1, lambda i: 0.2, some), days=6)   # 求新 8%：线是 10%
+    edge = lambda i: 0.5 if i % 100 < 70 or i == 399 else 0.1      # noqa: E731  70.25%：写出来是 70%，不算过了 70% 的线
+    fake_life(cfg, folder, "q-f", life(edge, some, lambda i: 0.5 if i % 100 == 0 else 0.1), days=12)   # 自主 1%：响过
+    for who in "abcdef":
+        (Path(cfg.paths.logs_dir) / "lives" / f"q-{who}" / "走马灯.md").write_text("# 走马灯\n\n我做了些事。\n", encoding="utf-8")
+    s = cohort.summarize(cfg, "q", folder)
+    a, b, c, d, e, f = s["individuals"]
+    for r in (a, b, c, d, e, f):                                    # 原来的两条线都不沾
+        assert [check(r, f"{n}的缺口")["ok"] for n in ("胜任", "自主", "求新")] == [True, True, True]
+    line = "求新成了冲动的时刻在 10% 到 70% 之间"
+    assert (check(a, line)["ok"], check(a, line)["seen"]) == (False, "0%")
+    assert (check(a, "自主成了冲动的时刻在 1% 到 90% 之间")["ok"], check(a, "胜任成了冲动")["ok"]) == (False, True)
+    assert (check(b, line)["ok"], check(b, line)["seen"]) == (False, "100%")
+    assert (check(c, "胜任成了冲动的时刻在 1% 到 90% 之间")["ok"], check(c, line)["ok"]) == (False, True)
+    assert (check(d, line)["ok"], check(d, line)["seen"]) == (None, "0%（才活了 1.5 天，还看不出）")
+    assert check(d, "胜任成了冲动")["ok"] is None and check(d, "自主成了冲动")["ok"] is True
+    # 求新一天多就涨得到冲动的线，活够两天就判；胜任和自主涨得慢，活够十天才判“从不响”
+    assert (check(e, line)["ok"], check(e, line)["seen"]) == (False, "8%")
+    assert (check(e, "胜任成了冲动")["ok"], check(e, "胜任成了冲动")["seen"]) == (None, "0%（才活了 6.0 天，还看不出）")
+    assert (check(f, line)["ok"], check(f, line)["seen"]) == (True, "70%")
+    assert (check(f, "自主成了冲动")["ok"], check(f, "自主成了冲动")["seen"]) == (True, "1%")
+    whole = next(x for x in s["checks"] if "胜任成了冲动的时刻超过 5%" in x["what"])
+    assert (whole["what"], whole["ok"], whole["seen"]) == ("至少一条命胜任成了冲动的时刻超过 5%", True, "3 条")
+    top = cohort.text(s)
+    top = top[top.index("## 体检"):top.index("## 活得怎么样")]
+    assert f"- 要看 · {line}——q-a 0%；q-b 100%；q-e 8%" in top
+    assert "- 要看 · 自主成了冲动的时刻在 1% 到 90% 之间——q-a 0%" in top
+    # 一条胜任都没响过的批次：都结束了才判“要看”，还有活着的先说看不出
+    fake_life(cfg, tmp_path / "genomes" / "q2", "q2-a", life(some, lambda i: 0.2, some), days=6)
+    done = cohort.summarize(cfg, "q2", tmp_path / "genomes" / "q2")
+    assert next(x for x in done["checks"] if "胜任成了冲动的时刻超过" in x["what"])["ok"] is False
+    meta_path = lives(cfg, "q2-a") / "life.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "status": "alive"}), encoding="utf-8")
+    going = cohort.summarize(cfg, "q2", tmp_path / "genomes" / "q2")
+    assert next(x for x in going["checks"] if "胜任成了冲动的时刻超过" in x["what"])["ok"] is None
 
 
 def test_the_checkup_reads_the_monitor_the_last_words_and_the_whole_batch(tmp_path):
@@ -675,7 +741,7 @@ def test_the_checkup_reads_the_monitor_the_last_words_and_the_whole_batch(tmp_pa
     assert (check(a, "申请")["ok"], check(a, "申请")["seen"]) == (False, "1 次") and check(b, "申请")["ok"] is True
     assert check(a, "走马灯")["ok"] is False and check(b, "走马灯")["ok"] is True
     whole = {c["what"]: c for c in s["checks"]}                    # 整批的线：都结束了才判
-    assert [c["ok"] for c in s["checks"]] == [False, True, False]
+    assert [c["ok"] for c in s["checks"]] == [False, True, False, False]             # 最后一条：没有一条命胜任响过
     assert any("钱紧到过发慌的线" in k for k in whole) and any("发慌" in k and "松了口气" in k for k in whole)
     assert "- 要看 · 至少两条命钱紧到过发慌的线——整批 0 条" in cohort.text(s)
     meta_path = lives(cfg, "m-b") / "life.json"
@@ -683,7 +749,7 @@ def test_the_checkup_reads_the_monitor_the_last_words_and_the_whole_batch(tmp_pa
     meta["status"] = "alive"
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     again = cohort.summarize(cfg, "m", folder)
-    assert [c["ok"] for c in again["checks"]] == [None, None, None]                 # 还有活着的：整批的线还看不出
+    assert [c["ok"] for c in again["checks"]] == [None, None, None, None]           # 还有活着的：整批的线还看不出
     assert check(again["individuals"][1], "走马灯")["ok"] is None
 
 
