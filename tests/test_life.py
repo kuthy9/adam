@@ -128,7 +128,7 @@ def test_resume_mid_sleep_no_double_rent_no_double_consolidation(tmp_path):
     assert clock.now() - start >= 5 * 3600 - 1                                  # 睡完剩下的部分
     assert client.calls[0].kind == "thought"                                    # 醒来先有念头，没有重复整理
     assert "刚醒" in client.calls[0].prompt
-    assert bal - again.wallet.balance == pytest.approx(0.30 * 8 / 24, abs=0.03)  # 房租只按真实时间扣一次
+    assert bal - again.wallet.balance == pytest.approx(0.60 * 8 / 24, abs=0.03)  # 房租只按真实时间扣一次
     assert events(again, "wake")[0]["hours"] == 8.0
     first = decisions(again)[0]
     assert first["needs"]["rest"] < 0.5                                         # 睡了八小时，不那么困了
@@ -348,10 +348,10 @@ def test_brain_removed_from_config_falls_back_and_is_logged(tmp_path):
 
 def test_sandbox_uses_its_own_seed_and_rent(tmp_path):
     life = born(tmp_path, Script(), "L16")
-    assert life.wallet.balance == 5.0 and events(life, "birth")[0]["seed_usd"] == 5.0
+    assert life.wallet.balance == 8.0 and events(life, "birth")[0]["seed_usd"] == 8.0
     life.clock.advance(86400)
     life.run(max_steps=1)
-    assert life.wallet.balance == pytest.approx(4.70, abs=0.01)
+    assert life.wallet.balance == pytest.approx(7.40, abs=0.01)
     cfg = sim_cfg(tmp_path / "real")
     cfg.world.mode = "real"
     real = Life.birth(Genome(id="g1"), cfg, client=Script(), life_id="L16r", transport=PAGE)
@@ -1056,6 +1056,7 @@ def test_clock_world_and_cap_are_fixed_at_birth_not_by_later_config(tmp_path, mo
     again.run(max_steps=1)
     ignored = events(again, "config_ignored")
     assert len(ignored) == 1 and ignored[0]["clock"] == "real" and ignored[0]["world"] == "real"
+    assert ignored[0]["rent"] == ignored[0]["config"]["rent"] == 0.10            # 房租没有不一样：沙盒那个数和它无关
     again.run(max_steps=1)
     assert len(events(again, "config_ignored")) == 1                             # 只记一次
     # 一条加速出生的沙盒命：之后用平常的配置（真实时钟、没写上限）去看它、接着跑它，它还是它自己那一套
@@ -1088,7 +1089,7 @@ def test_a_life_from_before_these_records_follows_the_config_as_before(tmp_path)
     life = born(tmp_path, Script(["嗯。"] * 2), "L70", cfg=cfg)
     life.run(max_steps=1)
     meta = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
-    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False}
+    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False, "rent_usd_per_day": 0.6}
     (life.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")     # 0.3.0 存下来的样子
     old = Life.resume("L70", cfg, client=Script(["嗯。"]))
     assert type(old.clock).__name__ == "FakeClock" and old.world is not None and old.run(max_steps=1) == "paused"
@@ -1366,12 +1367,12 @@ def test_the_autopsy_counts_thoughts_cut_off_before_the_action(tmp_path):
 
 def test_the_brain_is_told_its_rent(tmp_path):
     client = Script(["嗯。", "嗯。"])
-    life = born(tmp_path, client, "M22")                       # 沙盒：每天 $0.30
+    life = born(tmp_path, client, "M22")                       # 沙盒：每天 $0.60
     life.run(max_steps=2)
-    assert all("房租：每天 $0.30，" in r.system for r in thoughts(client))
+    assert all("房租：每天 $0.60，" in r.system for r in thoughts(client))
     life.end("试验结束")                                       # 临终回顾时的处境也是同一个
     last = [c for c in client.calls if c.kind != "thought"]
-    assert last and all("房租：每天 $0.30，" in c.system for c in last if "我的处境" in c.system)
+    assert last and all("房租：每天 $0.60，" in c.system for c in last if "我的处境" in c.system)
     assert any("我的处境" in c.system for c in last)
     other = Script(["嗯。"])
     dear = Life.birth(Genome(id="g1"), sim_cfg(tmp_path / "r", rent_usd_per_day=0.5), client=other, life_id="M23")
@@ -1514,3 +1515,42 @@ def test_a_life_review_that_never_reached_the_page_is_written_once_more(tmp_path
     ok.run(max_steps=1)
     ok.end("试验结束")
     assert len([c for c in fine.calls if c.kind == "life_review"]) == 1 and not events(ok, "life_review_retry")
+
+
+# --- 0.3.4：让钱真的会紧；房租在出生时定下 ---
+
+def test_rent_is_fixed_at_birth(tmp_path):
+    """房租写在它的处境里（“每天 $0.60”）；一条命活着的时候，配置里改房租对它不起作用。"""
+    cfg = sim_cfg(tmp_path)
+    client = Script(["嗯。"] * 4)
+    life = born(tmp_path, client, "N8", cfg=cfg)
+    life.run(max_steps=1)
+    assert life.meta["own"]["rent_usd_per_day"] == 0.60 and life.wallet.balance == pytest.approx(8.0, abs=0.01)
+    cfg.world.sandbox_rent_usd_per_day = 5.0
+    again = Life.resume("N8", cfg, client=client, clock=life.clock, transport=PAGE)
+    again.run(max_steps=2)
+    assert again.wallet_cfg.rent_usd_per_day == 0.60 and all("房租：每天 $0.60，" in r.system for r in thoughts(client))
+    ignored = events(again, "config_ignored")
+    assert len(ignored) == 1 and ignored[0]["rent"] == 0.60 and ignored[0]["config"]["rent"] == 5.0
+    again.run(max_steps=1)
+    assert len(events(again, "config_ignored")) == 1                 # 同一种不一样只记一次
+    meta = json.loads((again.data_dir / "life.json").read_text(encoding="utf-8"))
+    del meta["own"]["rent_usd_per_day"]                              # 0.3.3 存下来的样子：没有这项记录，照配置
+    meta.pop("config_ignored", None)
+    (again.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")
+    old = Life.resume("N8", cfg, client=Script(["嗯。"]), clock=life.clock, transport=PAGE)
+    old.run(max_steps=1)
+    assert old.wallet_cfg.rent_usd_per_day == 5.0 and len(events(old, "config_ignored")) == 1
+
+
+def test_a_life_born_in_the_real_world_keeps_its_own_rent_too(tmp_path):
+    cfg = sim_cfg(tmp_path)
+    cfg.world.mode = "real"
+    life = Life.birth(Genome(id="g1"), cfg, client=Script(["嗯。"] * 3), life_id="N14", transport=PAGE)
+    life.run(max_steps=1)
+    assert life.meta["own"]["rent_usd_per_day"] == 0.10
+    cfg.wallet.rent_usd_per_day, cfg.world.sandbox_rent_usd_per_day = 0.5, 9.0
+    again = Life.resume("N14", cfg, client=Script(["嗯。"]), clock=life.clock, transport=PAGE)
+    again.run(max_steps=1)
+    assert again.wallet_cfg.rent_usd_per_day == 0.10
+    assert [(e["rent"], e["config"]["rent"]) for e in events(again, "config_ignored")] == [(0.10, 0.5)]

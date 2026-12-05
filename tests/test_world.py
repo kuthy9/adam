@@ -122,7 +122,7 @@ def test_research_pays_five_per_difficulty():
 
 
 def test_a_diligent_day_roughly_breaks_even():
-    # 认真做大致收支相抵：一天里接下所有普通的活、六成付钱，收入和一天的房租（$0.30）在一个量级
+    # 认真做能持平：一天里接下所有普通的活、六成付钱，收入和一天的房租（0.3.4 起 $0.60）在一个量级
     from adam.tools.sandbox import SANDBOX_USD_PER_ENERGY
     w, total, n = World(2, WorldConfig()), 0.0, 0
     for slot in range(24 * 30):

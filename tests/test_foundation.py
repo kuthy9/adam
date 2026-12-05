@@ -14,7 +14,7 @@ def test_new_config_defaults():
     assert (c.mind.slots, c.mind.idle_min_minutes, c.mind.idle_max_minutes) == (7, 5.0, 30.0)
     assert (c.memory.fade_after_days, c.memory.max_day_events, c.memory.chapter_every_days) == (3.0, 25, 7)
     assert (c.self_.max_values, c.self_.top_concerns) == (5, 3)
-    assert (c.world.sandbox_seed_usd, c.world.sandbox_rent_usd_per_day) == (5.0, 0.30)
+    assert (c.world.sandbox_seed_usd, c.world.sandbox_rent_usd_per_day) == (8.0, 0.60)
     assert c.llm.thinking_style == "auto" and c.brain == "" and c.brains == {}
 
 
@@ -30,7 +30,7 @@ def test_effective_wallet_sandbox_vs_real():
     assert (effective_wallet(c).seed_usd, effective_wallet(c).rent_usd_per_day) == (100.0, 0.10)
     c.world.mode = "sandbox"
     w = effective_wallet(c)
-    assert (w.seed_usd, w.rent_usd_per_day) == (5.0, 0.30)
+    assert (w.seed_usd, w.rent_usd_per_day) == (8.0, 0.60)
     assert w.monthly_cap_usd == c.wallet.monthly_cap_usd and w.dying_reserve_usd == c.wallet.dying_reserve_usd
     assert c.wallet.seed_usd == 100.0  # 原来的配置不被改动
 

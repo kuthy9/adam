@@ -105,7 +105,7 @@ def test_give_adds_money_and_message(tmp_path):
     cfg_path = born(tmp_path)
     assert main(["--config", cfg_path, "give", "20", "--note", "撑住"]) == 0
     life = current_life(cfg_path)
-    assert life.wallet.balance == pytest.approx(25.0)   # 沙盒的种子钱是 $5
+    assert life.wallet.balance == pytest.approx(28.0)   # 沙盒的种子钱是 $8
     msg = life.desk.take_messages(life.life_id)[0]
     assert "Kris" in msg and "20.00" in msg and "撑住" in msg
     assert life.log.read("monitor.jsonl")[-1]["kind"] == "intervention"
@@ -116,7 +116,7 @@ def test_earn_and_spend_record_real_money(tmp_path):
     assert main(["--config", cfg_path, "earn", "12.5", "--source", "Stripe 付款"]) == 0
     assert main(["--config", cfg_path, "spend", "2.5", "--what", "域名"]) == 0
     life = current_life(cfg_path)
-    assert life.wallet.balance == pytest.approx(15.0)
+    assert life.wallet.balance == pytest.approx(18.0)
     msgs = life.desk.take_messages(life.life_id)
     assert any("Stripe 付款" in m for m in msgs) and any("域名" in m for m in msgs)
 

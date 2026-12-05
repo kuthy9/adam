@@ -76,15 +76,21 @@ def set_current(cfg: Config, life_id: str) -> None:
 
 
 def own_config(cfg: Config, meta: dict) -> Config:
-    """这条命自己的那几样：时钟是哪一种、活在哪个世界、花费上限、账号窗口、够不够得着外面。
+    """这条命自己的那几样：时钟是哪一种、活在哪个世界、房租、花费上限、账号窗口、够不够得着外面。
     出生时定下、记在 life.json 里；之后改 config.yaml 对它不起作用。只有花费上限可以之后在配置里另写一个数。
-    旧版本存下来的命没有这份记录：世界看它有没有沙盒，其余照配置（和以前一样）。"""
+    旧版本存下来的命没有这份记录：世界看它有没有沙盒，其余照配置（和以前一样）；
+    0.3.3 以前存下的命没有房租这一项，房租照配置。"""
     own = meta.get("own") or {}
     cap = cfg.wallet.life_cap_usd if cfg.wallet.life_cap_usd > 0 else float(own.get("life_cap_usd") or 0.0)
+    world = replace(cfg.world, mode="sandbox" if meta.get("sandbox") else "real")
+    wallet = replace(cfg.wallet, life_cap_usd=cap)
+    if own.get("rent_usd_per_day") is not None:   # 房租是写在它处境里的事实（“每天 $0.60”）：两处都按它自己的来
+        rent = float(own["rent_usd_per_day"])
+        world, wallet = replace(world, sandbox_rent_usd_per_day=rent), replace(wallet, rent_usd_per_day=rent)
     return replace(cfg,
-                   world=replace(cfg.world, mode="sandbox" if meta.get("sandbox") else "real"),
+                   world=world,
                    clock=replace(cfg.clock, simulated=bool(own.get("simulated", cfg.clock.simulated))),
-                   wallet=replace(cfg.wallet, life_cap_usd=cap),
+                   wallet=wallet,
                    paths=replace(cfg.paths, desk=str(own.get("desk", cfg.paths.desk))),
                    tools=replace(cfg.tools, offline=bool(own.get("offline", cfg.tools.offline))))
 
@@ -171,9 +177,13 @@ class Life:
         return ""
 
     def _note_config(self) -> None:
-        """配置里写的时钟和世界跟这条命自己的不一样：照它自己的来，记一笔（每种不一样只记一次）。"""
+        """配置里写的时钟、世界、房租跟这条命自己的不一样：照它自己的来，记一笔（每种不一样只记一次）。"""
         say = lambda c: {"clock": "simulated" if c.clock.simulated else "real", "world": c.world.mode}   # noqa: E731
         asked, mine = say(self.asked), say(self.cfg)
+        # 配置现在给它这种世界写的房租（沙盒的命看沙盒那个数，真实世界的命看 wallet 那个数）。
+        # 没有记下自己房租的旧命本来就照配置，这两个数总是一样的。
+        here = replace(self.asked, world=replace(self.asked.world, mode=self.cfg.world.mode))
+        asked["rent"], mine["rent"] = effective_wallet(here).rent_usd_per_day, self.wallet_cfg.rent_usd_per_day
         if asked != mine and self.meta.get("config_ignored") != asked:
             self.meta["config_ignored"] = asked
             self.log.event(self.tick, "config_ignored", {**mine, "config": asked})
@@ -204,7 +214,8 @@ class Life:
                 "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
                 "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
-                        "desk": cfg.paths.desk, "offline": cfg.tools.offline},
+                        "desk": cfg.paths.desk, "offline": cfg.tools.offline,
+                        "rent_usd_per_day": effective_wallet(cfg).rent_usd_per_day},
                 "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now()}
         life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
