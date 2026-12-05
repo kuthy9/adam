@@ -152,7 +152,9 @@ class Self:
             same = (c.kind == kind and c.source == source and source != "project") if kind \
                 else (not c.kind and _norm(c.text) == _norm(text))
             if same:
-                c.heat = clamp(max(c.heat, heat) + 0.15)   # 同一类事又没做成：更放不下，不重复开
+                # 同一类事又没做成：不重复开。热度看这一次有多大感觉，取大的，不按次数往上加——
+                # 它一天动一两百下，按次数加的热度会把一件心事顶在 1.0（c4：55–86% 的时刻）
+                c.heat = clamp(max(c.heat, heat))
                 c.text = text or c.text
                 return c
         c = Concern(self._next, text, kind or "", clamp(heat), source, int(tick))
@@ -216,7 +218,7 @@ class Self:
                 self._next += 1
                 self.concerns.append(c)
             elif int(p.get("updated_tick") or 0) >= self._synced:
-                c.heat = clamp(max(c.heat, 0.5) + 0.1)   # 刚动过它：又热起来
+                c.heat = max(c.heat, 0.5)   # 刚动过它：回到心上。动一下是 0.5，动几十下也是 0.5
         self._synced = int(tick)
         return closed
 
