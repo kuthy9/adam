@@ -44,7 +44,8 @@ class HttpApiTool(Tool):
                           for name, svc in self.cfg.services.items() if isinstance(svc, dict))
         return ToolSpec("http_api", f"调用我手里有钥匙的服务的接口。登记过的服务：\n{lines}",
                         {"service": "服务名", "method": "GET / POST / PUT / DELETE …", "path": "以 / 开头的路径",
-                         "json": "JSON 请求体（可选）", "form": "表单请求体（可选，和 json 二选一）"}, outward=True)
+                         "json": "JSON 请求体（可选）", "form": "表单请求体（可选，和 json 二选一）"}, outward=True,
+                        shown=("service", "method", "path"))
 
     def available(self) -> bool:
         # 只要登记过服务就一直在：钥匙被收回或还没给时，用的时候会看到原因，而不是这件能力凭空消失

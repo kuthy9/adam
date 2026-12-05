@@ -388,11 +388,14 @@ def test_declared_ops_match_what_the_brain_is_shown(tmp_path):
 def test_a_missed_move_says_what_the_body_would_read(tmp_path):
     s = specs(tmp_path)
     t = parse_thought("→ project note 研究课题 #1：骨架 x²+9x+4", s)
-    assert t.hint == "身体认得的写法是：→ 做：project {…}，用得到的参数（op、name、note）写在花括号里，花括号前后不带别的字。"
+    assert t.hint == '身体认得的写法是：→ 做：project {"op": "note", "name": "…", "note": "…"}，花括号前后不带别的字。'
     said = prompts.missed_text(t)
     assert said.index("我写的是：→ project note") < said.index("身体认得的写法是")     # 认得的写法放在最后
-    assert parse_thought("→ sandbox", s).hint.startswith("身体认得的写法是：→ 做：sandbox {…}，用得到的参数（op、id、content）")
-    assert parse_thought('→ read_web <url: "https://example.com">', s).hint.startswith("身体认得的写法是：→ 做：read_web {…}，用得到的参数（url）")
+    assert parse_thought("→ sandbox", s).hint == ('身体认得的写法是：→ 做：sandbox {"op": "look"}　或　'
+                                                  '→ 做：sandbox {"op": "do", "id": "…", "content": "…"}，花括号前后不带别的字。')
+    assert parse_thought("→ sandbox do", s).hint == ('身体认得的写法是：→ 做：sandbox {"op": "do", "id": "…", "content": "…"}，'
+                                                     "花括号前后不带别的字。")              # 看得出它要哪个 op，就只给那一行
+    assert parse_thought('→ read_web <url: "https://example.com">', s).hint == '身体认得的写法是：→ 做：read_web {"url": "…"}，花括号前后不带别的字。'
     for raw, kw in (('→ 读_网页 {"url":"https://example.com"}', {}), ("→ 歇：3", {}), ("→ 然后呢", {}),
                     ('→ 做：sandbox {"op":"do', {"truncated": True})):
         t = parse_thought(raw, s, **kw)
@@ -408,7 +411,7 @@ def test_an_op_word_is_never_taken_as_free_content(tmp_path):
     assert parse_thought("→ 做：lamp：off。", one).args == {"op": "off"}
     for raw in ("→ 做：lamp on 一会儿再关", "→ lamp：on 然后睡"):
         t = parse_thought(raw, one)
-        assert t.act is None and t.hint.startswith("身体认得的写法是：→ 做：lamp {…}，用得到的参数（op）"), raw
+        assert t.act is None and t.hint == '身体认得的写法是：→ 做：lamp {"op": "on"}，花括号前后不带别的字。', raw
     assert parse_thought("→ 做：lamp 亮一点", one).args == {"op": "亮一点"}      # 不是 op 词：照旧是“只有一个参数的能力直接写内容”
 
 
@@ -451,7 +454,7 @@ def test_an_op_word_alone_is_done_only_when_it_is_a_whole_action(tmp_path):
     cut = parse_thought('想好了。\n→ sandbox do\n{"id": "hold-1", "content": "咖啡', s, truncated=True)
     assert cut.act is None and cut.tool is None
     said = prompts.missed_text(parse_thought("→ sandbox do", s))
-    assert "我没写要用它做什么" in said and said.endswith("花括号前后不带别的字。") and "→ 做：sandbox {…}" in said
+    assert "我没写要用它做什么" in said and said.endswith("花括号前后不带别的字。") and '→ 做：sandbox {"op": "do", "id": "…", "content": "…"}' in said
 
 
 def test_op_word_strictness(tmp_path):
@@ -465,3 +468,41 @@ def test_op_word_strictness(tmp_path):
     assert t.act == "do" and t.text == "交。\n（等回音。）"            # 折到下一行的参数不算念头
     t = parse_thought('交。\n→ sandbox do {"op":"look",\n"id":"hold-1"}\n（等回音。）', s)
     assert t.act is None and '"id":"hold-1"}' in t.text              # 没做：那几行还是它写下的话
+
+
+# --- 0.3.4：能力清单里写出每样能力确切的写法 ---
+
+def test_each_capability_shows_a_line_that_can_be_copied(tmp_path):
+    """c3：写法不认 15%，61% 出在 project 上；每次被告知都改对，过后又犯。清单里原来只有一行通用的模板。"""
+    from adam.genome import Genome
+    s = specs(tmp_path)
+    system = prompts.inner_system(Genome(id="g"), s, "", [], [], [])
+    for line in ('  写法：→ 做：project {"op": "start", "name": "…", "note": "…"}',
+                 '  写法：→ 做：sandbox {"op": "look"}\n  写法：→ 做：sandbox {"op": "do", "id": "…", "content": "…"}',
+                 '  写法：→ 做：diary {"text": "…"}', '  写法：→ 做：read_web {"url": "…"}',
+                 '  写法：→ 做：request_account {"service": "…", "why": "…", "how": "…"}'):
+        assert line in system, line
+    shown = [x.removeprefix("  写法：") for x in system.splitlines() if x.startswith("  写法：")]
+    assert len(shown) >= len(s)
+    for line in shown:                                   # 清单里的每一行，身体自己都认
+        t = parse_thought(line, s)
+        assert t.act == "do" and not t.missed and not t.fallback, line
+    assert "→ 做：<能力> <参数，写成 JSON>" in system      # 通用的那一行还在
+    for one in s:                                        # 每样能力的“写法”紧跟在它自己的“参数”后面
+        block = system.split(f"- {one.name}：", 1)[1].split("\n- ", 1)[0]
+        assert block.index("参数：") < block.index(f"写法：→ 做：{one.name}"), one.name
+
+
+def test_shapes_for_capabilities_with_optional_or_no_arguments():
+    from adam.tools import ToolSpec
+    api = ToolSpec("http_api", "接口", {"service": "", "method": "", "path": "", "json": "", "form": ""},
+                   shown=("service", "method", "path"))
+    assert prompts.shapes(api) == ['→ 做：http_api {"service": "…", "method": "…", "path": "…"}']
+    assert prompts.shapes(ToolSpec("gig", "小活", {})) == ["→ 做：gig"]
+    assert prompts.usage(ToolSpec("gig", "小活", {})) == "身体认得的写法是：→ 做：gig。"
+    lamp = ToolSpec("lamp", "开灯或者关灯。", {"op": "on / off"}, ops=("on", "off"), bare_ops=("on", "off"))
+    assert prompts.shapes(lamp) == ['→ 做：lamp {"op": "on"}', '→ 做：lamp {"op": "off"}']
+    assert prompts.shapes(lamp, "off") == ['→ 做：lamp {"op": "off"}']
+    assert prompts.shapes(lamp, "dim") == prompts.shapes(lamp)          # 不是它声明过的 op：给全部
+    proj = ToolSpec("project", "项目", {"op": "start / done", "name": "项目名"}, ops=("start", "done"))
+    assert prompts.shapes(proj, "done") == ['→ 做：project {"op": "done", "name": "…"}']

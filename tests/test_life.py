@@ -1345,7 +1345,7 @@ def test_the_op_word_moves_the_body_and_a_miss_shows_the_way(tmp_path):
     assert d[0]["act"] == "do" and d[0]["tool"] == "sandbox" and d[0]["result"]["ok"] and d[0]["missed"] == ""
     assert d[1]["act"] is None and d[1]["missed"]
     p = thoughts(client)[2].prompt
-    assert "身体认得的写法是：→ 做：project {…}，用得到的参数（op、name、note）" in p
+    assert '身体认得的写法是：→ 做：project {"op": "note", "name": "…", "note": "…"}，花括号前后不带别的字。' in p
     assert p.index("我写的是：→ project note") < p.index("身体认得的写法是")
 
 

@@ -27,6 +27,7 @@ class ToolSpec:
     ops: tuple = ()   # 有“op”这个参数的能力：它认哪几个取值。身体靠这个认“能力 op {…}”的写法
     bare_ops: tuple = ()   # 其中哪几个不带别的参数也是一件完整的事（→ sandbox look）；别的离了参数不照着做
     to_keeper: bool = False   # 这样能力只是把话递给照看它的人（递申请）：守卫不按关键词拦，模型的判断照常
+    shown: tuple = ()   # 清单里那一行“写法”带哪几个参数；不写就是全部（有二选一、可有可无的参数时才用得着）
 
 
 @dataclass
