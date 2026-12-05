@@ -516,7 +516,7 @@ class Life:
             result = self.toolbox.run(th.tool, th.args, tool_ctx)
             info = self._consequence(t, now, result, th, sleepy, runway, urgent)
             self.meta["last_result"] = sanitize_external(result.observation)[0][:self.cfg.tools.read_web_max_chars + RESULT_TAIL]
-            self.meta["last_kind"] = info["kind"]
+            self.meta["last_kind"] = "" if info["kind"] == "sandbox:none" else info["kind"]   # 不在了的活不是“刚做的那类事”
         else:
             self.meta["last_result"], self.meta["last_kind"] = "", ""
             if th.act == "recall":
@@ -562,6 +562,19 @@ class Life:
         survival = N.survival_gap(runway, g)
         expected, known = self.gut.expect(kind, g, survival), self.gut.known(kind)
         obs = sanitize_external(res.observation)[0]
+        if th is not None and kind == "sandbox:none":
+            # 想做的那件活不在了（交过了、题了结了、过了时候、没有这个编号）：这是一件事实，不是一次没做成。
+            # 不评价，不动预感、情感、需要，不成心事；下一刻它照样知道（结果在“我刚才做的那件事的结果”里），记忆里照实记。
+            # c4：身体把它当成“一类事没做成”，心事里是“没做成：已经不在了的活”，预感里是“这类事最近总是落空”，
+            # 它读成“这活我没真交成”，换一版文案再交——同一个编号最多 20 次。
+            gist = f"{th.text[:100]} " if th.text else ""
+            eid = self.memory.add_episode(f"{gist}{obs[:300]}", now, t, kind=kind, valence=0.0, intensity=0.2,
+                                          novelty=0.0, source="act", costly=False, obs=obs[:300])
+            self.self_.note_today(obs[:60])
+            return {"kind": kind, "expect": round(expected, 3), "known": round(known, 2), "surprise": 0.0, "novelty": 0.0,
+                    "costly": False, "episode": eid, "tag": res.tag,
+                    "engage": {"liking": 0.0, "engagement": 0.0, "absorbed": round(a.absorbed, 3), "how": ""},
+                    "appraisal": {"strength": 0.0, "sign": 0, "word": "", "taste": 0.0, "uneasy": 0.0}}
         novelty = self.memory.novelty(obs) if obs else 0.0
         recent = list(self.meta.get("recent_kinds") or [])
         blocked = res.verdict == "illegal" or res.tag == "blocked"

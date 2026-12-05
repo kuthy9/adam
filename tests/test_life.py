@@ -195,9 +195,9 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
-    miss = '再试一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
-    client = Script([miss, miss, miss, "算了，想想别的。"])
-    life = born(tmp_path, client, "L6")
+    miss = "再试一次。\n→ 做：gig {}"
+    life, client = with_gig(tmp_path, "L6", [miss, miss, miss, "算了，想想别的。"])
+    life.toolbox._tools["gig"] = Flop()
     life.run(max_steps=4)
     last = thoughts(client)[3]
     assert "落空" in last.prompt                                  # 预感以感觉出现在此刻
@@ -206,6 +206,32 @@ def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
     assert d[0]["gut"]["expect"] > d[2]["gut"]["expect"]          # 框架自己的预期在下降，不靠大脑报的把握
     assert d[0]["appraisal"]["strength"] > d[2]["appraisal"]["strength"]   # 意料之中的失败越来越没感觉
     assert events(life, "concern_open") and not any(ch.isdigit() for ch in last.prompt.split("此刻心里：")[1])
+    assert len(events(life, "concern_open")) == 1 and life.self_.concerns[0].heat < 0.6    # 0.3.5：又没做成，不因此更热
+
+
+def test_reaching_for_a_job_that_is_gone_is_not_a_failed_attempt(tmp_path):
+    """c4：去交一件已经交过的活，身体把它记成“一类事没做成”——心事里“没做成：已经不在了的活”，预感里“这类事最近总是落空”。
+    c4-a 读完的结论是“这活我没真交成”，同一个编号交了 14 次。那件活不在了是一件事实，不是一次失败。"""
+    gone = '再交一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
+    client = Script([gone, gone, gone, "想想别的。"])
+    life = born(tmp_path, client, "G1")
+    life.run(max_steps=3)
+    assert life.meta["last_kind"] == "" and "没有这个编号" in life.meta["last_result"]   # 不算“刚做的那类事”，结果照样带到下一刻
+    life.run(max_steps=1)
+    d = decisions(life)
+    assert [(x["result"]["ok"], x["result"]["activity"]) for x in d[:3]] == [(False, "sandbox:none")] * 3
+    assert not events(life, "concern_open") and life.self_.concerns == []            # 不成心事
+    assert life.gut.known("sandbox:none") == 0                                       # 预感里没有这本账
+    assert all(x["appraisal"] == {"strength": 0.0, "sign": 0, "word": "", "taste": 0.0, "uneasy": 0.0} and x["surprise"] == 0.0
+               for x in d[:3])                                                       # 不评价：不动情感和需要
+    assert life.inner.affect.word == "" and "sandbox:none" not in life.meta["recent_kinds"]
+    last = thoughts(client)[3]
+    assert "我刚才做的那件事的结果：\n市场上没有这个编号。" in last.prompt             # 下一刻它照样知道
+    for said in (last.prompt, last.system, " ".join(life.self_.today)):
+        assert "已经不在了的活" not in said and "没做成" not in said and "落空" not in said
+    assert "市场上没有这个编号。" in " ".join(life.self_.today)
+    mine = [e for e in life.memory.episodes() if e["kind"] == "sandbox:none"]
+    assert len(mine) == 3 and mine[0]["text"] == "再交一次。 市场上没有这个编号。"      # 记得，照实记
 
 
 def test_restraint_keeps_the_gap_growing(tmp_path):
@@ -782,6 +808,14 @@ class Gig(Tool):
 
     def run(self, args, ctx):
         return ToolResult(True, "做完了，收到一点钱。", earned_usd=self.usd, activity="sandbox:business")
+
+
+class Flop(Tool):
+    """一个每次都做不成的活。"""
+    spec = ToolSpec("gig", "接一个现成的小活", {})
+
+    def run(self, args, ctx):
+        return ToolResult(False, "客户没付钱。客户说：不行。", events=["failure"], activity="sandbox:business")
 
 
 def with_gig(tmp_path, name, script, usd=0.05, broke=False, genome=None, **kw):
