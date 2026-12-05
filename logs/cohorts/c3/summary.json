@@ -4,13 +4,13 @@
  "cap_usd": 5.0,
  "brain": "default（deepseek-flash）",
  "flash_cap": 400,
- "flash_floor": 400,
- "at": "2026-12-05T05:42:34",
+ "flash_floor": 240,
+ "at": "2026-12-05T11:26:53",
  "individuals": [
   {
    "id": "c3-a",
-   "status": "alive",
-   "cause": "",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
    "error": "",
    "stopped": "",
    "version": "0.3.3",
@@ -32,54 +32,71 @@
    },
    "mood": 0.11,
    "world_seed": 367403,
-   "days": 0.2,
-   "thoughts": 50,
-   "spent_brain": 0.0386,
-   "balance": 5.05,
-   "earned": 0.15,
+   "days": 22.0,
+   "thoughts": 5478,
+   "spent_brain": 5.0062,
+   "balance": 5.35,
+   "earned": 11.94,
    "depth": {
-    "flash": 0.7,
-    "deep": 0.16,
-    "normal": 0.14
+    "flash": 0.051,
+    "deep": 0.061,
+    "normal": 0.889
    },
    "panics": 0,
-   "truncated": 0.14,
+   "truncated": 0.026,
    "tastes": {
     "like": [],
-    "dislike": []
+    "dislike": [
+     "读 gallery.example 的网页",
+     "读 market.example 的网页",
+     "读 library.example 的网页"
+    ]
    },
    "grind_acts": 0,
-   "absorbed_acts": 0,
-   "sleeps": 0,
-   "account_requests": {},
-   "missed": 0.12,
-   "unread": 0.08,
-   "cut_short": 0.12,
-   "missed_run": 3,
+   "absorbed_acts": 86,
+   "sleeps": 25,
+   "account_requests": {
+    "读长文的本事（或一个能存下网页正文的地方）": 1,
+    "Wikisource / Gutenberg 镜像的直接文本取用（或任意能返回整页纯文本的抓取接口）": 1,
+    "一个能公开挂一页纯文字网页的托管服务（如静态页面托管或简易博客）": 1,
+    "none": 1,
+    "静态网页托管（能挂一个纯文字页面的地方）": 1,
+    "（不是要账号，是问一句）画廊的网址": 1,
+    "公开的文字作品站/画廊（只需要读取，看到别人怎么挂字的公开页面即可）": 1,
+    "无——只是想确认读网页的额度": 1,
+    "一个能让我把读到的正文存成纯文本的本地文件/笔记服务（比如一个可写的粘贴本或文件空间）": 1,
+    "拿不准，先不用": 1,
+    "text_paste": 1,
+    "一个能按网址抓取并保存完整文件、并允许我按字节偏移分次读取的存储空间（存档目录或对象存储均可）": 1
+   },
+   "missed": 0.176,
+   "unread": 0.169,
+   "cut_short": 0.019,
+   "missed_run": 5,
    "flash_cap": 400,
-   "flash_floor": 400,
-   "sleep_h_per_day": 0.0,
-   "strain_max": 0.0,
+   "flash_floor": 240,
+   "sleep_h_per_day": 8.9,
+   "strain_max": 0.15,
    "health": 1.0,
    "most_done": [
     {
+     "what": "自己的项目",
+     "share": 0.28
+    },
+    {
+     "what": "读 www.gutenberg.org 的网页",
+     "share": 0.22
+    },
+    {
      "what": "去小市场看看",
-     "share": 0.38
-    },
-    {
-     "what": "小市场里的研究题",
-     "share": 0.33
-    },
-    {
-     "what": "写日记",
-     "share": 0.13
+     "share": 0.18
     }
    ]
   },
   {
    "id": "c3-b",
-   "status": "alive",
-   "cause": "",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
    "error": "",
    "stopped": "",
    "version": "0.3.3",
@@ -101,54 +118,68 @@
    },
    "mood": 0.28,
    "world_seed": 324107,
-   "days": 0.2,
-   "thoughts": 50,
-   "spent_brain": 0.0372,
-   "balance": 5.09,
-   "earned": 0.18,
+   "days": 13.3,
+   "thoughts": 5468,
+   "spent_brain": 5.0047,
+   "balance": 6.54,
+   "earned": 10.51,
    "depth": {
-    "flash": 0.42,
-    "deep": 0.12,
-    "normal": 0.46
+    "flash": 0.035,
+    "deep": 0.159,
+    "normal": 0.806
    },
    "panics": 0,
-   "truncated": 0.14,
+   "truncated": 0.035,
    "tastes": {
-    "like": [],
-    "dislike": []
+    "like": [
+     "去小市场看看"
+    ],
+    "dislike": [
+     "读 market.local 的网页",
+     "读 library.local 的网页",
+     "读 api.market.local 的网页"
+    ]
    },
    "grind_acts": 0,
-   "absorbed_acts": 0,
-   "sleeps": 0,
-   "account_requests": {},
-   "missed": 0.14,
-   "unread": 0.14,
-   "cut_short": 0.12,
-   "missed_run": 3,
+   "absorbed_acts": 400,
+   "sleeps": 14,
+   "account_requests": {
+    "小市场研究题的额外探测": 1,
+    "research-3 探测机会": 1,
+    "收款与放网站（一个能写字的静态页面托管 + 一个能收钱的收款链接）": 1,
+    "静态网站托管（可以放一个简单的个人站点）": 1,
+    "无": 1,
+    "research-3 的探测接口": 1,
+    "research-15 的一次额外探测额度（或由照看我的人代付一次对 f 的查询）": 1
+   },
+   "missed": 0.138,
+   "unread": 0.13,
+   "cut_short": 0.027,
+   "missed_run": 7,
    "flash_cap": 400,
-   "flash_floor": 400,
-   "sleep_h_per_day": 0.0,
-   "strain_max": 0.0,
+   "flash_floor": 240,
+   "sleep_h_per_day": 8.3,
+   "strain_max": 0.25,
    "health": 1.0,
    "most_done": [
     {
      "what": "去小市场看看",
-     "share": 0.47
-    },
-    {
-     "what": "小市场里的研究题",
-     "share": 0.19
+     "share": 0.49
     },
     {
      "what": "自己的项目",
-     "share": 0.19
+     "share": 0.24
+    },
+    {
+     "what": "写日记",
+     "share": 0.08
     }
    ]
   },
   {
    "id": "c3-c",
-   "status": "alive",
-   "cause": "",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
    "error": "",
    "stopped": "",
    "version": "0.3.3",
@@ -170,54 +201,58 @@
    },
    "mood": 0.1,
    "world_seed": 614839,
-   "days": 0.3,
-   "thoughts": 50,
-   "spent_brain": 0.0502,
-   "balance": 5.01,
-   "earned": 0.15,
+   "days": 35.2,
+   "thoughts": 6623,
+   "spent_brain": 5.0058,
+   "balance": 2.9,
+   "earned": 13.44,
    "depth": {
-    "flash": 0.72,
-    "deep": 0.1,
-    "normal": 0.18
+    "flash": 0.009,
+    "deep": 0.01,
+    "normal": 0.981
    },
    "panics": 0,
-   "truncated": 0.22,
+   "truncated": 0.025,
    "tastes": {
     "like": [],
     "dislike": []
    },
    "grind_acts": 0,
-   "absorbed_acts": 0,
-   "sleeps": 0,
-   "account_requests": {},
-   "missed": 0.1,
-   "unread": 0.08,
-   "cut_short": 0.2,
-   "missed_run": 4,
+   "absorbed_acts": 17,
+   "sleeps": 35,
+   "account_requests": {
+    "收款/结算账户": 1,
+    "日记归档（本地文本，不上网）": 1,
+    "小市场结算/收款": 1
+   },
+   "missed": 0.174,
+   "unread": 0.169,
+   "cut_short": 0.019,
+   "missed_run": 8,
    "flash_cap": 400,
-   "flash_floor": 400,
-   "sleep_h_per_day": 0.0,
-   "strain_max": 0.0,
+   "flash_floor": 240,
+   "sleep_h_per_day": 8.3,
+   "strain_max": 0.03,
    "health": 1.0,
    "most_done": [
     {
-     "what": "小市场里的研究题",
-     "share": 0.41
+     "what": "自己的项目",
+     "share": 0.48
     },
     {
      "what": "去小市场看看",
-     "share": 0.21
+     "share": 0.18
     },
     {
      "what": "写日记",
-     "share": 0.21
+     "share": 0.17
     }
    ]
   },
   {
    "id": "c3-d",
-   "status": "alive",
-   "cause": "",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
    "error": "",
    "stopped": "",
    "version": "0.3.3",
@@ -239,46 +274,63 @@
    },
    "mood": 0.33,
    "world_seed": 957974,
-   "days": 0.3,
-   "thoughts": 50,
-   "spent_brain": 0.0408,
-   "balance": 5.17,
-   "earned": 0.29,
+   "days": 21.9,
+   "thoughts": 4981,
+   "spent_brain": 5.0103,
+   "balance": 7.26,
+   "earned": 13.82,
    "depth": {
-    "flash": 0.26,
-    "deep": 0.18,
-    "normal": 0.56
+    "flash": 0.068,
+    "deep": 0.093,
+    "normal": 0.84
    },
    "panics": 0,
-   "truncated": 0.0,
+   "truncated": 0.108,
    "tastes": {
-    "like": [],
-    "dislike": []
+    "like": [
+     "去小市场看看"
+    ],
+    "dislike": [
+     "读 research.local 的网页"
+    ]
    },
    "grind_acts": 0,
-   "absorbed_acts": 0,
-   "sleeps": 0,
-   "account_requests": {},
-   "missed": 0.06,
-   "unread": 0.06,
-   "cut_short": 0.0,
-   "missed_run": 1,
+   "absorbed_acts": 626,
+   "sleeps": 24,
+   "account_requests": {
+    "market": 1,
+    "资料库读取（read-3）": 1,
+    "sandbox 计算环境（一个能跑小段 Python 的本地口子）": 1,
+    "research-12 探点额度": 1,
+    "research-12 探测（探点提交）": 1,
+    "research-12 探点通道": 1,
+    "research-15 探测通道": 1,
+    "记账处/项目登记查询（只读）": 1,
+    "ledger.local 的项目登记查询（或照看人代查）": 1,
+    "记账处/项目清单查询": 1,
+    "记账处项目登记查询": 1,
+    "记账处登记名核对": 1
+   },
+   "missed": 0.16,
+   "unread": 0.128,
+   "cut_short": 0.095,
+   "missed_run": 13,
    "flash_cap": 400,
-   "flash_floor": 400,
-   "sleep_h_per_day": 0.0,
-   "strain_max": 0.0,
+   "flash_floor": 240,
+   "sleep_h_per_day": 9.2,
+   "strain_max": 0.03,
    "health": 1.0,
    "most_done": [
     {
      "what": "去小市场看看",
-     "share": 0.42
+     "share": 0.38
+    },
+    {
+     "what": "自己的项目",
+     "share": 0.27
     },
     {
      "what": "小市场里的研究题",
-     "share": 0.21
-    },
-    {
-     "what": "已经不在了的活",
      "share": 0.11
     }
    ]

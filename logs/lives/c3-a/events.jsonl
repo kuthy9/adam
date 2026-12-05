@@ -2062,3 +2062,4 @@
 {"tick": 5460, "life_id": "c3-a", "version": "0.3.3", "prompt_version": "p7", "time": "2026-12-05T10:58:56+00:00", "kind": "fallback", "raw": "先把地址钉住。不用记忆拼 URL，我要一个能当场复现的入口，亲眼看到第三章的确切地址，再把它抄进 diary。\n\n→ read_web https://www.gutenberg.org/files/11/11-h/11-h.htm\n\n（读完就看目录里第三章的链接指向哪里，把那个地址原样记下。）"}
 {"tick": 5478, "life_id": "c3-a", "version": "0.3.3", "prompt_version": "p7", "time": "2026-12-05T10:59:48+00:00", "kind": "life_cap", "spent": 5.0002, "cap": 5.0}
 {"tick": 5478, "life_id": "c3-a", "version": "0.3.3", "prompt_version": "p7", "time": "2026-12-05T10:59:48+00:00", "kind": "dying", "cause": "实验额度用完（不是它自己造成的）", "self_share": 0.256, "balance": 5.3581}
+{"tick": 5478, "life_id": "c3-a", "version": "0.3.3", "prompt_version": "p7", "time": "2026-12-05T11:00:11+00:00", "kind": "death", "cause": "实验额度用完（不是它自己造成的）", "ending": "不甘"}
