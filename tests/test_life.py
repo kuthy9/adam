@@ -7,6 +7,7 @@ import pytest
 from adam.clock import FakeClock
 from adam.config import Config, LLMConfig
 from adam.genome import Genome, load_genome
+from adam.intuition import LIKE
 from adam.life import SIM_START, Life, OldLifeError, current_life_id, death_cause, is_costly_deviation
 from adam.llm import LLMResult, MockClient
 
@@ -802,7 +803,7 @@ def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
     assert all(d["result"]["ok"] and d["result"]["earned_usd"] > 0 for d in acts)      # 每一次都做成了、挣到了钱
     hows = [d["engage"]["how"] for d in acts]
     assert hows[0] == "" and hows[-1] == "grind" and acts[-1]["engage"]["liking"] < -0.15   # 做着做着，成了磨
-    assert acts[-1]["strongest_need"] == "novelty"            # 这时它最想要的是新鲜东西，可还是在为钱干这个活
+    assert acts[-1]["strongest_need"] == "survival"           # 它是被钱逼着在干这个活（0.3.4 起，重复本身不再让它更闷）
     assert any("这类事做着没劲" in c.prompt for c in thoughts(client))
     assert life.inner.affect.absorbed < -0.1
     easy, _ = with_gig(tmp_path, "L48b", day)
@@ -1375,3 +1376,75 @@ def test_the_brain_is_told_its_rent(tmp_path):
     dear = Life.birth(Genome(id="g1"), sim_cfg(tmp_path / "r", rent_usd_per_day=0.5), client=other, life_id="M23")
     dear.run(max_steps=1)
     assert "房租：每天 $0.50，" in thoughts(other)[0].system
+
+
+# --- 0.3.4：没感觉的事不动缺口（c3：胜任和自主一生没响过，求新一直顶着） ---
+
+def test_a_glance_is_not_an_achievement_and_looking_again_is_not_new(tmp_path):
+    """c3：看一眼市场被算成“做成了一件事”，又被算成“在回应求新”。四条命看了 729 / 2,041 / 743 / 1,177 次。"""
+    life = born(tmp_path, Script(["看看。\n→ sandbox look"] * 30), "N1")
+    life.inner.needs.update(competence=0.5, novelty=0.9)
+    life.run(max_steps=30)
+    d = decisions(life)
+    assert all(x["act"] == "do" and x["result"]["ok"] for x in d)
+    assert d[-1]["needs"]["competence"] >= 0.5                                   # 看一眼不算做成了什么
+    assert d[-1]["needs"]["novelty"] <= d[1]["needs"]["novelty"] + 0.05          # 再看多少眼，也不因为次数更闷
+    assert not any(x["appraisal"]["word"] == "踏实" for x in d)                   # 没看到新东西：不留感觉
+    assert all(x["appraisal"]["strength"] < 0.12 for x in d if x["novelty"] <= 0.5)
+    stale = [x for x in d if x["novelty"] <= 0.5]
+    assert len(stale) >= 25 and all(x["appraisal"]["taste"] < 0.04 for x in stale)   # 闷着也一样：这一眼在心里的分量是最低的
+    assert life.gut.liking("sandbox:look") < LIKE                                # 也不会变成“带劲”的事
+
+
+def test_a_success_fills_the_gap_only_when_it_is_felt(tmp_path):
+    life, _ = with_gig(tmp_path, "N2", ["干活。\n→ 做：gig"], usd=0.5)
+    life.inner.needs["competence"] = 0.6
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert d["appraisal"]["strength"] >= 0.12 and d["needs"]["competence"] < 0.4   # 一笔不小的钱：有感觉，算做成了
+    quiet, _ = with_gig(tmp_path, "N3", ["干活。\n→ 做：gig"] * 2, usd=0.0001)
+    quiet.inner.needs["competence"] = 0.6
+    quiet.run(max_steps=2)
+    first, second = decisions(quiet)
+    assert first["appraisal"]["word"] == "新鲜" and first["needs"]["competence"] >= 0.6     # 头一回的新鲜，不算做成了什么
+    assert second["appraisal"]["strength"] < 0.12 and second["needs"]["competence"] >= 0.6  # 顺手的小事：不算
+
+
+def test_something_new_eases_boredom_only_when_it_feels_fresh(tmp_path):
+    read = '读点东西。\n→ 做：read_web {"url": "https://a.example/x"}'
+    bored = born(tmp_path / "b", Script([read]), "N4")
+    bored.inner.needs.update(novelty=0.9, competence=0.5)
+    bored.run(max_steps=1)
+    d = decisions(bored)[0]
+    assert d["appraisal"]["word"] == "新鲜" and d["needs"]["novelty"] < 0.5 and d["needs"]["competence"] >= 0.5
+    calm = born(tmp_path / "c", Script([read]), "N5")
+    calm.inner.needs["novelty"] = 0.1
+    calm.run(max_steps=1)
+    c = decisions(calm)[0]
+    assert c["appraisal"]["word"] == "" and c["needs"]["novelty"] >= 0.1         # 不闷的时候，新东西也不觉得新鲜
+
+
+def test_wanting_to_see_and_not_getting_to_still_touches_boredom(tmp_path):
+    gone = httpx.MockTransport(lambda r: httpx.Response(404, text="没有", headers={"content-type": "text/html"}))
+    read = '读点东西。\n→ 做：read_web {"url": "https://a.example/x"}'
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=Script([read] * 2), life_id="N9", transport=gone)
+    life.inner.needs["novelty"] = 0.9
+    life.run(max_steps=2)
+    d = decisions(life)[1]                                                     # 第二回：连“打不开”这句话都不新了
+    assert not d["result"]["ok"] and d["novelty"] <= 0.5 and d["appraisal"]["taste"] > 0.06   # 没成的照旧算：那是想看没看成
+
+
+def test_more_of_the_same_kind_eases_boredom_less(tmp_path):
+    texts = {"/1": "蜜蜂在春天分工采蜜，没有谁指挥。", "/2": "火山喷发的时候，岩浆一路流向海边。", "/3": "古代的商人沿着丝路贩卖瓷器和茶叶。"}
+    pages = httpx.MockTransport(lambda r: httpx.Response(200, text=f"<p>{texts[r.url.path]}</p>",
+                                                         headers={"content-type": "text/html"}))
+    script = [f'再读一页。\n→ 做：read_web {{"url": "https://a.example/{i}"}}' for i in (1, 2, 3)]
+    life = Life.birth(Genome(id="g1"), sim_cfg(tmp_path), client=Script(script), life_id="N10", transport=pages)
+    eased = []
+    for _ in range(3):
+        life.inner.needs["novelty"] = 0.9
+        life.run(max_steps=1)
+        d = decisions(life)[-1]
+        assert d["appraisal"]["word"] == "新鲜" and d["novelty"] > 0.6
+        eased.append((0.9 - d["needs"]["novelty"]) / (0.5 * d["novelty"]))
+    assert eased == pytest.approx([1.0, 0.9, 0.8], abs=0.01)                    # 同一类事在最近十件里占得越多，越不解闷

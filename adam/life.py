@@ -556,12 +556,20 @@ class Life:
         served = N.serves(kind)
         pushed = urgent and th is not None and (served == "survival" or res.earned_usd > 0)
         net = res.earned_usd - res.spent_usd
-        touched = "survival" if (res.earned_usd > 0 or served == "survival") else \
-            (served if served in ("autonomy", "novelty") else "competence")
+        # 这件事碰到了哪个需要。求新这一支看结果，不看类别：去看了、成了，但没带来新东西，就没有碰到“闷”
+        # （c3：看一眼市场 1% 是新的，却回回算作在回应求新，缺口越大这一眼在心里越重）。没成的照旧算：那是想看没看成。
+        if res.earned_usd > 0 or served == "survival":
+            touched = "survival"
+        elif served == "autonomy":
+            touched = "autonomy"
+        elif served == "novelty":
+            touched = "novelty" if (novelty > 0.5 or not res.ok) else ""
+        else:
+            touched = "competence"
         text = f"{th.text if th is not None else ''} {obs[:300]}".strip()
         stake = self.self_.stake(text, skip_kind=kind)
         ap = A.appraise(g=g, ok=res.ok, usd=net if res.ok else self.gut.typical(kind), burn_per_day=self._burn(runway),
-                        survival_gap=survival, touched_gap=needs.get(touched, 0.0),
+                        survival_gap=survival, touched_gap=needs.get(touched, 0.0) if touched else 0.0,
                         value_stake=stake, expected=expected, novelty=novelty,
                         blocked=blocked, sleepiness=sleepy, strain=a.strain)
         A.apply(a, ap, g)
@@ -572,8 +580,11 @@ class Life:
             uneasy = u.strength
         surprise = self.gut.observe(kind, res.ok, net, felt_value(ap.sign, ap.taste, a.valence, pushed,
                                                                  N.weight(g, "independence")), g, t)
-        N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty, repeated=recent.count(kind),
-                     self_initiated=th is not None and served == "autonomy", blocked=blocked)
+        fresh = ap.word == "新鲜"                       # “新鲜”只解闷；成败的感觉（踏实、得意、失望……）才动胜任和自主
+        N.on_outcome(needs, g, ok=res.ok, expected=expected, novelty=novelty,
+                     same=recent.count(kind) / RECENT_KINDS,
+                     self_initiated=th is not None and served == "autonomy", blocked=blocked,
+                     felt=ap.strength >= A.FELT and not fresh, fresh=fresh)
         engage = None
         if th is not None:   # 这类事带不带劲：带劲就投入进去，没劲又是被钱逼着做的就磨
             e = self.gut.liking(kind)   # 台上说的“带劲 / 没劲”和身体这边用的是同一个数
