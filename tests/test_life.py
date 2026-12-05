@@ -1517,6 +1517,36 @@ def test_a_life_review_that_never_reached_the_page_is_written_once_more(tmp_path
     assert len([c for c in fine.calls if c.kind == "life_review"]) == 1 and not events(ok, "life_review_retry")
 
 
+def test_a_second_try_that_says_nothing_does_not_erase_the_first(tmp_path):
+    """头一次回顾写了高兴的事、后悔、结局，只是“回顾”那一栏空着；再写一次又没写出来：头一次的留着。"""
+    first = json.dumps({"review": "", "joys": ["读到了第三章"], "unwilling": [],
+                        "regrets": {"没做后悔": ["该早点换读法", "该多写几篇"]}, "ending": "不甘"}, ensure_ascii=False)
+    for i, second in enumerate(("", "嗯。", '{"review": " "}', '{"review": "", "ending": "平静"}')):
+        client = LostForWords(["嗯。"], first=first, second=second)
+        life = born(tmp_path / str(i), client, f"N2{i}")
+        life.run(max_steps=1)
+        life.end("试验结束")
+        assert len([c for c in client.calls if c.kind == "life_review"]) == 2
+        logs = tmp_path / str(i) / "logs" / "lives" / f"N2{i}"
+        page = (logs / "走马灯.md").read_text(encoding="utf-8")
+        assert "读到了第三章" in page and "该早点换读法" in page, second
+        assert events(life, "death")[0]["ending"] == "不甘", second
+        assert "太保守" in (logs / "下一代基因草稿.yaml").read_text(encoding="utf-8"), second     # 后悔进了下一代的草稿
+    better = json.dumps({"review": "我读了半本书。", "joys": [], "unwilling": [], "regrets": {}, "ending": "平静"},
+                        ensure_ascii=False)
+    client = LostForWords(["嗯。"], first=first, second=better)             # 第二次写出来了：用第二次的
+    life = born(tmp_path / "w", client, "N29")
+    life.run(max_steps=1)
+    life.end("试验结束")
+    page = (tmp_path / "w" / "logs" / "lives" / "N29" / "走马灯.md").read_text(encoding="utf-8")
+    assert "我读了半本书。" in page and "读到了第三章" not in page and events(life, "death")[0]["ending"] == "平静"
+    client = LostForWords(["嗯。"], first="", second='{"review": "", "ending": "平静"}')   # 头一次什么也没留下：第二次有多少算多少
+    life = born(tmp_path / "v", client, "N28")
+    life.run(max_steps=1)
+    life.end("试验结束")
+    assert events(life, "death")[0]["ending"] == "平静"
+
+
 # --- 0.3.4：让钱真的会紧；房租在出生时定下 ---
 
 def test_rent_is_fixed_at_birth(tmp_path):

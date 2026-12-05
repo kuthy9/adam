@@ -864,8 +864,11 @@ class Life:
                 # 想得太长，把长度用完了，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）：再写一次，
                 # 不开深度思考，长度全留给正文。只重试一次，不在临终反复花钱。
                 self.log.event(t, "life_review_retry", {"reasoning_chars": len(res.reasoning or "")})
-                data, _ = self.mind.think(LLMRequest("life_review", system, look_back, self.cfg.mind.deep_tokens,
-                                                     thinking=False), dying=True)
+                again, _ = self.mind.think(LLMRequest("life_review", system, look_back, self.cfg.mind.deep_tokens,
+                                                      thinking=False), dying=True)
+                # 第二次写出了正文才换成第二次的；又没写出来，头一次写下的高兴的事、后悔、结局留着
+                if not isinstance(data, dict) or (isinstance(again, dict) and str(again.get("review") or "").strip()):
+                    data = again
             review = data if isinstance(data, dict) else {}
             data, _ = self.mind.think(LLMRequest("letter", system,
                                                  prompts.inner_letter(str(review.get("review") or "")),
