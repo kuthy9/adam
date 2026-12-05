@@ -34,7 +34,7 @@ from .life import Life
 from .logs import EventLog
 from .needs import IMPULSE_AT
 from .notify import make_notifier
-from .reports import cut_short, missed_move, unread
+from .reports import cut_before, cut_short, missed_move, unread
 from .state import NEEDS
 
 VARY = 0.3            # 每个特质在底稿值上下最多浮动多少
@@ -60,6 +60,12 @@ GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   #
 # 它们涨得慢，每天又有几件有感觉的事把它们打回去：按 c3 的做法回放，头四天是 0–1%，整条命 4–14%，所以活够十天才判“从不响”。
 # 缺口可以一直在 0 到 0.3 之间来回、从不到冲动的线：FLAT、PIN 两条线都不沾，所以要单查（0.3.4 的审查按回放查出来的）。
 LOUD_OK = {"competence": (0.01, 0.90, 10.0), "autonomy": (0.01, 0.90, 10.0), "novelty": (0.10, 0.70, 2.0)}
+# 心事的强度顶着：c4（0.3.4）里项目那件心事 89 / 56 / 68 / 66% 的时刻在 0.95 以上（热度按次数往上加），它成了行为的主导。
+HOT_AT, HOT_MAX = 0.95, 0.2
+# 清单没变还接着看：0.3.4 的设计定的线是三成（c3 57–83%，c4 39–73%）。看市场不到这么多次的还看不出。
+SAME_LIST_MAX, SAME_LIST_MIN_N = 0.3, 20
+SAME_LIST = "（和上次看的时候一样"       # 沙盒在清单没变时放在前面的那句话的开头（0.3.4 起才有）
+STAGE_CN = {"concern": "心事", "gut": "预感", "impulse": "冲动", "memory": "记忆", "wander": "记忆", "lesson": "教训"}
 ABLE_MIN = 0.05                    # 整批（设计的线）：至少一条命胜任成了冲动的时刻超过这么多
 STARVED = ("饿死", "被自己的历史压垮")   # 钱用完的死因
 PAUSE_WAIT_S = 60.0   # 大脑暂时出不来：等这么久（真实的秒）再试
@@ -83,11 +89,13 @@ def _tag(i: int, n: int) -> str:
     return chr(ord("a") + i) if n <= 26 else f"{i + 1:02d}"
 
 
-def spawn(base: Genome, name: str, n: int) -> list[Genome]:
-    """从底稿生成 n 个个体。同一个批次名每次生成的都一样（方便复现），换个名字就是另一批人。"""
+def spawn(base: Genome, name: str, n: int, like: str = "") -> list[Genome]:
+    """从底稿生成 n 个个体。同一个批次名每次生成的都一样（方便复现），换个名字就是另一批人。
+    like：照另一批的样子生成——特征、心情底色、世界种子都和那一批相同，只是编号用这一批的名字。
+    框架改了以后让“同样的几个人”再活一次，改动的效果可以直接对比。"""
     out, seeds = [], set()
     for i in range(n):
-        rng = random.Random(f"{name}-{i}")
+        rng = random.Random(f"{like or name}-{i}")
         g = copy.deepcopy(base)
         g.id = f"{name}-{_tag(i, n)}"
         g.traits = {k: _near(rng, float(v), VARY, -1.0 if k == "desperation" else 0.0, 1.0)
@@ -101,6 +109,8 @@ def spawn(base: Genome, name: str, n: int) -> list[Genome]:
         seeds.add(seed)
         g.world_seed = seed    # 各自的沙盒世界：遇到的活、运气都不一样
         g.notes = f"批次 {name} 的个体：从 {base.id} 生成。个体特征在底稿值上下浮动（最多 {VARY}），其余和底稿相同。"
+        if like:
+            g.notes += f"和批次 {like} 的 {like}-{_tag(i, n)} 是同样的个体（同样的特征和世界种子）。"
         out.append(g)
     return out
 
@@ -273,6 +283,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "loud": {}, "novelty_pinned": None, "survival_over": None, "relieved": 0, "felt_acts": 0, "wound_by": {},
            "flat": {}, "pinned": {}, "acts": 0, "stale_share": 0.0, "stale_most": None, "fail_most": None,
            "kw_blocked": 0, "review_ok": None, "checks": [],
+           "arrow_run": 0, "hot_share": None, "stage_first": {}, "same_list": None, "looks": 0,
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -370,10 +381,26 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         cut = [cut_short(d) for d in decisions]      # 话被掐断：被长度上限掐断（“→”之前，或“→”那一行里），没能动
         row["unread"] = round(sum(lost) / n, 3)
         row["cut_short"] = round(sum(cut) / n, 3)
-        run = 0
-        for x, y in zip(lost, cut):                  # 连着没能动：两样都算
+        run = arrow = 0
+        for d, x, y in zip(decisions, lost, cut):    # 连着没能动：两样都算
             run = run + 1 if x or y else 0
             row["missed_run"] = max(row["missed_run"], run)
+            # 连着写了“→”却没动成：还没写到“→”就被掐断的不算——那是在想，不是身体不认（c4-b 心算一道题，连着十个念头写满）
+            arrow = arrow + 1 if x or (y and not cut_before(d)) else 0
+            row["arrow_run"] = max(row["arrow_run"], arrow)
+        # 舞台：心事有没有顶着，谁排在第一位（0.3.2 起的日志才有 stage）
+        staged = [d["stage"] for d in decisions if isinstance(d.get("stage"), list) and d["stage"]]
+        if staged:
+            heat = lambda st: max([float(c.get("sal") or 0.0) for c in st if c.get("src") == "concern"] + [0.0])   # noqa: E731
+            row["hot_share"] = round(sum(1 for st in staged if heat(st) >= HOT_AT) / len(staged), 3)
+            first = Counter(str(st[0].get("src")) for st in staged)          # 上台的排在前面，第一个就是最强的
+            row["stage_first"] = {k: round(v / len(staged), 3) for k, v in first.most_common()}
+        # 清单没变还接着看（0.3.4 起沙盒才说“和上次一样”，更早的日志看不出）
+        looks = [str((d.get("result") or {}).get("observation") or "") for d in decisions
+                 if d.get("act") == "do" and d.get("tool") == "sandbox" and (d.get("gut") or {}).get("kind") == "sandbox:look"]
+        row["looks"] = len(looks)
+        if looks and _version(decisions[0].get("version")) >= (0, 3, 4):
+            row["same_list"] = round(sum(1 for o in looks if o.startswith(SAME_LIST)) / len(looks), 3)
         row["grind_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "grind")
         row["absorbed_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "absorbed")
         row["strain_max"] = round(max(float((d.get("affect") or {}).get("strain", 0.0)) for d in decisions), 2)
@@ -402,6 +429,23 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     return row
 
 
+def _version(v) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v).split(".")[:3])
+    except ValueError:
+        return ()
+
+
+def _stage_row(r: dict) -> list[str]:
+    first = r.get("stage_first") or {}
+    if not first:
+        return ["—"] * 7
+    by = Counter()
+    for src, share in first.items():
+        by[STAGE_CN.get(src, "别的")] += share
+    return [_pct(by[k]) for k in ("心事", "预感", "冲动", "记忆", "教训", "别的")] + [_pct(r.get("hot_share") or 0.0)]
+
+
 def _checks(r: dict) -> list[dict]:
     """一个个体的体检。每条：{"what": 这条线, "ok": True 正常 / False 要看 / None 还看不出, "seen": 看到的}。"""
     n = r["thoughts"]
@@ -412,7 +456,7 @@ def _checks(r: dict) -> list[dict]:
         out.append({"what": what, "ok": ok, "seen": seen})
     moved = r["unread"] + r["cut_short"]
     add("写法不认加话被掐断在两成以内", moved <= MOVES_MAX if n else None, _pct(moved))
-    add(f"连着没能动不超过 {RUN_MAX} 次", r["missed_run"] <= RUN_MAX if n else None, f"{r['missed_run']} 次")
+    add(f"连着写了“→”却没动成不超过 {RUN_MAX} 次", r["arrow_run"] <= RUN_MAX if n else None, f"{r['arrow_run']} 次")
     for k, name in GAP_CN.items():
         flat, pin = r["flat"].get(k), r["pinned"].get(k)
         known = enough and flat is not None and pin is not None
@@ -433,6 +477,12 @@ def _checks(r: dict) -> list[dict]:
             ok = pc <= round(100 * hi)
         seen = "—" if pc is None else f"{pc}%" + (f"（才活了 {r['days']} 天，还看不出）" if enough and ok is None else "")
         add(f"{name}成了冲动的时刻在 {_pct(lo)} 到 {_pct(hi)} 之间", ok, seen)
+    hot = r.get("hot_share")
+    add("心事没有顶着", hot <= HOT_MAX if enough and hot is not None else None,
+        "—" if hot is None else f"顶在 {HOT_AT} 以上的时刻 {_pct(hot)}")
+    same, looks = r.get("same_list"), r.get("looks", 0)
+    add("清单没变还接着看不超过三成", same <= SAME_LIST_MAX if same is not None and looks >= SAME_LIST_MIN_N else None,
+        "—" if same is None else f"{_pct(same)}（看了 {looks} 次）")
     most = r["stale_most"]
     add("同一个动作、一字不差的结果不到一成半", r["stale_share"] <= STALE_MAX if enough else None,
         _pct(r["stale_share"]) + (f"（{most['what']} {most['n']} 次）" if most else ""))
@@ -593,6 +643,12 @@ def text(summary: dict) -> str:
                     [[r["id"]] + [part(r.get("loud", {}).get(k)) for k in ("survival", "rest", "competence", "autonomy",
                                                                            "novelty")]
                      + [part(r.get("novelty_pinned")), part(r.get("survival_over"))] for r in rows]), "",
+             "## 舞台上谁排第一", "",
+             "每一刻心里上了台的东西按强度排，排第一的最先被想到。每一格是这种来源排第一的时刻占多少；"
+             f"“心事顶着”是最强的那件心事在 {HOT_AT} 以上的时刻（0.3.4 的 c4：56–89%，热度按次数往上加，"
+             "项目那件心事成了行为的主导，需要的冲动几乎没排过第一）。", "",
+             _table(["个体", "心事", "预感", "冲动", "记忆", "教训", "别的", "心事顶着"],
+                    [[r["id"]] + _stage_row(r) for r in rows]), "",
              "## 让它绷紧的是什么", "",
              "每件有感觉的事都让它绷紧一下。下面是绷紧的量按感觉词分的份额：大半来自“踏实”的话，"
              "它是被一连串小事堆得静不下来的，不是被压力逼的。", ""]
