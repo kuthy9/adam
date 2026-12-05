@@ -1,0 +1,792 @@
+{
+ "name": "c4",
+ "version": "0.3.4",
+ "cap_usd": 5.0,
+ "brain": "default（deepseek-flash）",
+ "flash_cap": 400,
+ "flash_floor": 240,
+ "checks": [
+  {
+   "what": "至少两条命钱紧到过发慌的线",
+   "ok": null,
+   "seen": "0 条"
+  },
+  {
+   "what": "至少一条命没把钱用完",
+   "ok": null,
+   "seen": "0 条"
+  },
+  {
+   "what": "“发慌”和“松了口气”都出现过",
+   "ok": null,
+   "seen": "发慌 0 次，松了口气 0 次"
+  },
+  {
+   "what": "至少一条命胜任成了冲动的时刻超过 5%",
+   "ok": true,
+   "seen": "2 条"
+  }
+ ],
+ "seed_usd": [
+  8.0
+ ],
+ "rent_usd_per_day": [
+  0.6
+ ],
+ "at": "2026-12-05T20:56:44",
+ "individuals": [
+  {
+   "id": "c4-a",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.4",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.74,
+    "risk": 0.59,
+    "obsession": 0.87,
+    "desperation": 0.42,
+    "rule_bending": 0.29,
+    "patience": 0.84,
+    "sensitivity": 0.78,
+    "impulsive": 0.76,
+    "security": 0.43,
+    "ambition": 0.69,
+    "independence": 0.33,
+    "resilience": 0.63,
+    "stamina": 0.35
+   },
+   "mood": 0.21,
+   "world_seed": 338887,
+   "days": 4.3,
+   "thoughts": 1050,
+   "spent_brain": 0.8763,
+   "balance": 6.35,
+   "earned": 1.82,
+   "depth": {
+    "flash": 0.031,
+    "deep": 0.013,
+    "normal": 0.955
+   },
+   "panics": 0,
+   "truncated": 0.013,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 9,
+   "sleeps": 4,
+   "account_requests": {
+    "收款账号（能接收小额转账的账户，例如平台余额或支付账户）": 1,
+    "收款与交付通道（例如能收款的账户 + 能把成品发给客户的邮箱或存放点）": 1,
+    "收款（如 Stripe / 支付宝个人收款）": 1
+   },
+   "missed": 0.011,
+   "unread": 0.005,
+   "cut_short": 0.008,
+   "missed_run": 2,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 7.2,
+   "nap_h_per_day": 7.1,
+   "loud": {
+    "survival": 0.222,
+    "rest": 0.002,
+    "competence": 0.342,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 24,
+   "wound_by": {
+    "新鲜": 0.54,
+    "失望": 0.19,
+    "踏实": 0.12,
+    "泄气": 0.08,
+    "（说不上来）": 0.07
+   },
+   "flat": {
+    "competence": 0.131,
+    "autonomy": 0.346,
+    "novelty": 0.224
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 852,
+   "stale_share": 0.012,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 10
+   },
+   "fail_most": {
+    "said": "这件活我已经交过了。",
+    "n": 19,
+    "share": 0.022
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "1%"
+    },
+    {
+     "what": "连着没能动不超过 5 次",
+     "ok": true,
+     "seen": "2 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 13%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 35%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 22%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "34%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": null,
+     "seen": "0%（才活了 4.3 天，还看不出）"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": false,
+     "seen": "0%"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "1%（去小市场看看 10 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": true,
+     "seen": "“这件活我已经交过了。”19 次（2%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": false,
+     "seen": "自己的项目 45%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 12%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "自己的项目",
+     "share": 0.45
+    },
+    {
+     "what": "写日记",
+     "share": 0.38
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.07
+    }
+   ]
+  },
+  {
+   "id": "c4-b",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.4",
+   "brain": "default",
+   "traits": {
+    "curiosity": 1.0,
+    "risk": 0.49,
+    "obsession": 0.41,
+    "desperation": 0.03,
+    "rule_bending": 0.03,
+    "patience": 0.8,
+    "sensitivity": 0.49,
+    "impulsive": 0.72,
+    "security": 0.36,
+    "ambition": 0.32,
+    "independence": 0.78,
+    "resilience": 0.75,
+    "stamina": 0.65
+   },
+   "mood": 0.18,
+   "world_seed": 499073,
+   "days": 6.9,
+   "thoughts": 1050,
+   "spent_brain": 0.9235,
+   "balance": 5.33,
+   "earned": 2.16,
+   "depth": {
+    "flash": 0.028,
+    "deep": 0.017,
+    "normal": 0.955
+   },
+   "panics": 0,
+   "truncated": 0.055,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 8,
+   "sleeps": 7,
+   "account_requests": {
+    "一个能收信和发信的邮箱": 1
+   },
+   "missed": 0.016,
+   "unread": 0.004,
+   "cut_short": 0.045,
+   "missed_run": 10,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 8.4,
+   "nap_h_per_day": 4.2,
+   "loud": {
+    "survival": 0.221,
+    "rest": 0.002,
+    "competence": 0.034,
+    "autonomy": 0.001,
+    "novelty": 0.078
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 28,
+   "wound_by": {
+    "失望": 0.44,
+    "踏实": 0.28,
+    "新鲜": 0.16,
+    "泄气": 0.1,
+    "得意": 0.03
+   },
+   "flat": {
+    "competence": 0.276,
+    "autonomy": 0.174,
+    "novelty": 0.108
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 782,
+   "stale_share": 0.078,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 54
+   },
+   "fail_most": {
+    "said": "这件活我已经交过了。",
+    "n": 18,
+    "share": 0.023
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "5%"
+    },
+    {
+     "what": "连着没能动不超过 5 次",
+     "ok": false,
+     "seen": "10 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 28%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 17%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 11%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": null,
+     "seen": "0%（才活了 6.9 天，还看不出）"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": false,
+     "seen": "8%"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "8%（去小市场看看 54 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": true,
+     "seen": "“这件活我已经交过了。”18 次（2%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": true,
+     "seen": "自己的项目 30%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 28%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "自己的项目",
+     "share": 0.3
+    },
+    {
+     "what": "写日记",
+     "share": 0.29
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.2
+    }
+   ]
+  },
+  {
+   "id": "c4-c",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.4",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.42,
+    "risk": 0.3,
+    "obsession": 0.87,
+    "desperation": 0.41,
+    "rule_bending": 0.2,
+    "patience": 0.5,
+    "sensitivity": 0.62,
+    "impulsive": 0.62,
+    "security": 0.76,
+    "ambition": 0.45,
+    "independence": 0.28,
+    "resilience": 0.69,
+    "stamina": 0.35
+   },
+   "mood": 0.24,
+   "world_seed": 978748,
+   "days": 2.4,
+   "thoughts": 1050,
+   "spent_brain": 0.8979,
+   "balance": 7.47,
+   "earned": 1.79,
+   "depth": {
+    "flash": 0.041,
+    "deep": 0.039,
+    "normal": 0.92
+   },
+   "panics": 0,
+   "truncated": 0.028,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 16,
+   "sleeps": 3,
+   "account_requests": {
+    "收款（例如 Stripe / 支付宝 / 微信支付之类的收款账号，或一个能挂收款方式的简单页面）": 1,
+    "收款 / 支付账户（例如 Stripe 或等价的、能收个人小额付款的账户）": 1
+   },
+   "missed": 0.019,
+   "unread": 0.006,
+   "cut_short": 0.025,
+   "missed_run": 4,
+   "flash_cap": 400,
+   "flash_floor": 240,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 8.4,
+   "nap_h_per_day": 5.1,
+   "loud": {
+    "survival": 0.836,
+    "rest": 0.063,
+    "competence": 0.003,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 35,
+   "wound_by": {
+    "踏实": 0.42,
+    "失望": 0.37,
+    "泄气": 0.12,
+    "新鲜": 0.04,
+    "得意": 0.03
+   },
+   "flat": {
+    "competence": 0.516,
+    "autonomy": 0.799,
+    "novelty": 0.13
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 922,
+   "stale_share": 0.121,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 109
+   },
+   "fail_most": {
+    "said": "这件活我已经交过了。",
+    "n": 49,
+    "share": 0.053
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "连着没能动不超过 5 次",
+     "ok": true,
+     "seen": "4 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 52%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 80%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 13%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": null,
+     "seen": "0%（才活了 2.4 天，还看不出）"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": null,
+     "seen": "0%（才活了 2.4 天，还看不出）"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": false,
+     "seen": "0%"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "12%（去小市场看看 109 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": false,
+     "seen": "“这件活我已经交过了。”49 次（5%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": false,
+     "seen": "自己的项目 41%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 42%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "strain_max": 0.02,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "自己的项目",
+     "share": 0.41
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.23
+    },
+    {
+     "what": "写日记",
+     "share": 0.2
+    }
+   ]
+  },
+  {
+   "id": "c4-d",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.4",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.77,
+    "risk": 0.29,
+    "obsession": 0.85,
+    "desperation": 0.25,
+    "rule_bending": 0.03,
+    "patience": 0.64,
+    "sensitivity": 0.64,
+    "impulsive": 0.43,
+    "security": 0.2,
+    "ambition": 0.64,
+    "independence": 0.7,
+    "resilience": 0.3,
+    "stamina": 0.54
+   },
+   "mood": 0.13,
+   "world_seed": 284308,
+   "days": 4.0,
+   "thoughts": 1050,
+   "spent_brain": 0.877,
+   "balance": 7.5,
+   "earned": 2.77,
+   "depth": {
+    "flash": 0.073,
+    "deep": 0.018,
+    "normal": 0.909
+   },
+   "panics": 0,
+   "truncated": 0.043,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 12,
+   "sleeps": 4,
+   "account_requests": {
+    "收款账户（例如 Stripe / Ko-fi / 类似的个人收款或打赏服务）": 1,
+    "画廊查看入口": 1,
+    "邮箱与一个可公开的页面（能收信、能放作品和交付说明）": 1
+   },
+   "missed": 0.02,
+   "unread": 0.001,
+   "cut_short": 0.032,
+   "missed_run": 3,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 8.9,
+   "nap_h_per_day": 3.7,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.012,
+    "competence": 0.11,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 23,
+   "wound_by": {
+    "踏实": 0.34,
+    "新鲜": 0.31,
+    "失望": 0.16,
+    "泄气": 0.13,
+    "得意": 0.06
+   },
+   "flat": {
+    "competence": 0.334,
+    "autonomy": 0.305,
+    "novelty": 0.162
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 885,
+   "stale_share": 0.084,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 70
+   },
+   "fail_most": {
+    "said": "这件活我已经交过了。",
+    "n": 14,
+    "share": 0.016
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "连着没能动不超过 5 次",
+     "ok": true,
+     "seen": "3 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 33%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 30%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 16%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "11%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": null,
+     "seen": "0%（才活了 4.0 天，还看不出）"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": false,
+     "seen": "0%"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "8%（去小市场看看 70 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": true,
+     "seen": "“这件活我已经交过了。”14 次（2%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": false,
+     "seen": "自己的项目 43%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 34%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "自己的项目",
+     "share": 0.43
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.21
+    },
+    {
+     "what": "写日记",
+     "share": 0.17
+    }
+   ]
+  }
+ ]
+}
