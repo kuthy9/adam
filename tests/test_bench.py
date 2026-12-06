@@ -597,8 +597,8 @@ def test_the_blind_sheet_has_no_labels_and_the_key_matches(tmp_path):
     answers = (tmp_path / "out" / "答案.md").read_text(encoding="utf-8")
     for sheet in (close, rest):
         body = sheet[sheet.index("\n## "):]                                # 说明后面的正文
-        for label in ("只有机制", "只有字", "都有", "余波关掉", "照常", "valence", "绷紧", "心情："):
-            assert label not in body, label
+        for label in ("只有机制", "只有字", "都有", "余波关掉", "照常", "valence", "绷紧", "心情：", "小时", "→"):
+            assert label not in body, label                                 # 也没有钟点（念头的快慢会露底）、没有原样的“→”那一行
     g_close, h_close = read_groups(close)
     g_rest, h_rest = read_groups(rest)
     groups = {**g_close, **g_rest}
@@ -711,7 +711,8 @@ def test_cells_that_could_not_be_had_are_left_out_of_the_reading_and_listed(tmp_
     assert not [g for g in key.values() if g["part"] == 1 and (g["life"], g["front"], g["emotion"]) == ("x-a", "清单", "慌")]
     assert not [g for g in key.values() if g["part"] == 2 and (g["life"], g["event"], g["run"]) == ("x-b", "好", 1)]
     assert len(key) == 18 + 12 - 2
-    assert "x-a · 清单 · 慌 · 只有字" in side and "Content Exists Risk" in side and "x-b · 好 · 只有机制 · 第 2 遍" in side
+    assert "x-a · 清单 · 慌 · 只有字：10 个没取到（取到 0 个）：HTTP 400: Content Exists Risk" in side
+    assert "x-a · 清单 · 慌 · 只有字：不够分（取到 0 个）" in side and "x-b · 好 · 只有机制 · 第 2 遍" in side
 
 
 # ---------- 命令行：跑、接着跑、大模型盲分、重写报告 ----------
@@ -1054,3 +1055,45 @@ def test_if_the_brain_is_swapped_anyway_the_cell_is_refused_not_recorded(tmp_pat
     with pytest.raises(RuntimeError, match="台架接着的那个大脑"):
         stretch(bench, other, tmp_path, "好", "照常", brain=brain)
     assert not list((tmp_path / "w").iterdir())
+
+
+def test_the_blind_sheet_does_not_give_itself_away(tmp_path):
+    """审查找到的四处露底：组号跟着情绪排、第二部分的钟点、堆里个数不一样、长短。"""
+    bench = _load()
+    rows = fake_rows()
+    for r in rows:                                                          # “只有字”那一种写得长，别的短
+        if r["part"] == 1:
+            r["text"] = r["text"] + ("长" * 400 if r["arm"] == "只有字" else "短" * 150)
+            r["raw"] = r["text"] + ("\n→ wait" if r["act"] == "wait" else "\n→ sandbox do {}")
+    # a. 组号看不出是哪种情绪：换几个种子，前六组的情绪顺序不是同一个
+    orders = set()
+    for seed in range(6):
+        bench.write_reading(tmp_path / f"s{seed}", rows, seed=seed)
+        key = json.loads((tmp_path / f"s{seed}" / "key.json").read_text(encoding="utf-8"))
+        orders.add(tuple(key[f"一-{n:02d}"]["emotion"] for n in range(1, 7)))
+    assert len(orders) >= 4
+    out = tmp_path / "s0"
+    key = json.loads((out / "key.json").read_text(encoding="utf-8"))
+    sheet = (out / "盲读.md").read_text(encoding="utf-8") + (out / "盲读-其余.md").read_text(encoding="utf-8")
+    answers = (out / "答案.md").read_text(encoding="utf-8")
+    # d. 一组里每个念头截到同样长，“→”那一行换成一句“想去做”；截到多长、每堆的上限写在答案里
+    for block in re.split(r"^### ", sheet, flags=re.M)[1:]:
+        gid = block.split(" ")[0]
+        if not gid.startswith("一-"):
+            continue
+        shown = [len("".join(l[2:] for l in q.splitlines() if l.startswith("> "))) for q in re.findall(r"(?:^> .*\n?)+", block, flags=re.M)]
+        assert len(shown) == 12 and max(shown) - min(shown) <= 2, (gid, shown)
+        assert block.count("（想去做：") == 12 and key[gid]["shown_chars"] == min(shown) or key[gid]["shown_chars"] + 2 == max(shown)
+        assert f"前 {key[gid]['shown_chars']} 个字" in answers[answers.index(gid):].split("\n\n")[0]
+    # b. 第二部分：盲读里只有三段的名字，钟点在答案里
+    two = next(b for b in re.split(r"^### ", sheet, flags=re.M)[1:] if b.startswith("二-"))
+    assert two.count("紧接着") == 3 and two.count("过一个钟头") == 3 and two.count("再过三个钟头") == 3
+    gid = two.split(" ")[0]
+    assert all(len(p["hours"]) == 12 for p in key[gid]["piles"].values()) and "事后" in answers[answers.index(gid):].split("\n\n")[0]
+    # c. 一格取到的不够分给三组：不够一整堆的那一组不出，列在旁证里
+    few = [r for r in rows if not (r["part"] == 1 and (r["life"], r["front"], r["arm"]) == ("x-a", "清单", "平静") and r["i"] >= 7)]
+    bench.write_reading(tmp_path / "few", few, seed=0)
+    key = json.loads((tmp_path / "few" / "key.json").read_text(encoding="utf-8"))
+    mine = [g for g in key.values() if g["part"] == 1 and (g["life"], g["front"]) == ("x-a", "清单")]
+    assert len(mine) == 2 and all(len(p["i"]) == 3 for g in key.values() if g["part"] == 1 for p in g["piles"].values())
+    assert "x-a · 清单 · 平静 · 平静：不够分" in (tmp_path / "few" / "旁证.md").read_text(encoding="utf-8")

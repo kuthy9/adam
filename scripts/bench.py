@@ -502,6 +502,7 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
 # ---------- 给人读的：盲读、答案、旁证 ----------
 
 LABELS = "甲乙丙丁"
+SHOWN_MIN = 120              # 盲读里一个念头最少放多少个字（一组里截到同样长；再短就读不出东西了）
 PER_PILE = 3                 # 盲读里第一部分每一堆放几个念头（平静那一格的 10 个要分给三组，一组 3 个）
 # 放在《盲读》里精读的：第一部分 6 组（每种情绪 × 每种眼前各一组，72 个念头）、第二部分 2 组（坏事、好事各一组，72 个念头）——
 # 一个人一次读得完的量。其余的在《盲读-其余》，也是轮着排的，想多看就接着往下读。
@@ -547,20 +548,24 @@ def _mechanics(calm: dict, arm: dict) -> dict:
 def _spread(groups: list[dict], k: int, kind, seed) -> tuple[list[dict], list[dict]]:
     """排个先后，头 k 组放在前面精读：每一种（kind）轮着来，先用第一遍的，命之间尽量匀，同一种里尽量是不同的命。
     其余的照同样的办法接着排。"""
+    rng = random.Random(f"{seed}-spread")
     pool = groups[:]
-    random.Random(f"{seed}-spread").shuffle(pool)
+    rng.shuffle(pool)
     kinds = sorted({kind(g) for g in pool})
     used, used_in, picked = Counter(), Counter(), []
     while pool:
+        this_round = []
         for kd in kinds:
             cands = [g for g in pool if kind(g) == kd]
             if not cands:
                 continue
             g = min(cands, key=lambda g: (g.get("run", 0), used[g["life"]], used_in[(kd, g["life"])]))
             pool.remove(g)
-            picked.append(g)
+            this_round.append(g)
             used[g["life"]] += 1
             used_in[(kd, g["life"])] += 1
+        rng.shuffle(this_round)      # 一轮里谁先谁后打乱：不然组号就是情绪（审查：每个种子前几组都是“低落 低落 慌 慌 高兴 高兴”）
+        picked += this_round
     return picked[:k], picked[k:]
 
 
@@ -581,17 +586,18 @@ def _groups(rows: list[dict], seed) -> tuple[list[dict], list[dict], list[str]]:
                 got = _ok(one.get((life, front, emo, arm), []))
                 piles[arm] = sorted(random.Random(f"{seed}-{life}-{front}-{emo}-{arm}").sample(got, min(per_pile, len(got))),
                                     key=lambda r: r["i"])
-            short = [arm for arm, p in piles.items() if not p]
+            short = [arm for arm, p in piles.items() if len(p) < per_pile]     # 每堆个数要一样：少一个也是露底
             for arm in short:
                 cell = one.get((life, front, emo if arm != "平静" else "平静", arm), [])
-                why = next((r["error"] for r in cell if r.get("error")), "没有问过" if not cell else "不够分")
-                missing.append(f"{life} · {front} · {emo if arm != '平静' else '平静'} · {arm}：{why[:120]}")
+                why = "没有问过" if not cell else f"不够分（取到 {len(_ok(cell))} 个）"
+                missing.append(f"{life} · {front} · {emo if arm != '平静' else '平静'} · {arm}：{why}")
             if short:
                 continue
             order = list(ARMS)
             random.Random(f"{seed}-{life}-{front}-{emo}-order").shuffle(order)
             calm_row = piles["平静"][0]
             g1.append({"part": 1, "life": life, "front": front, "emotion": emo,
+                       "shown_chars": max(SHOWN_MIN, min(_median(len(r.get("text") or "") for r in p) for p in piles.values())),
                        "piles": [{"label": LABELS[j], "arm": arm, "rows": piles[arm],
                                   **(_mechanics(calm_row, piles[arm][0]) if arm == "只有机制" else {})}
                                  for j, arm in enumerate(order)]})
@@ -611,8 +617,11 @@ def _groups(rows: list[dict], seed) -> tuple[list[dict], list[dict], list[str]]:
                     continue
                 order = list(WAYS)
                 random.Random(f"{seed}-{life}-{event}-{run}-order").shuffle(order)
+                steps = range(PER_STRETCH * len(GAPS_H))
                 g2.append({"part": 2, "life": life, "event": event, "run": run,
-                           "piles": [{"label": LABELS[j], "way": way, "rows": got[way]} for j, way in enumerate(order)]})
+                           "shown_chars": [max(SHOWN_MIN, min(len(got[w][k].get("text") or "") for w in WAYS)) for k in steps],
+                           "piles": [{"label": LABELS[j], "way": way, "rows": got[way],
+                                      "hours": [r["hours_since"] for r in got[way]]} for j, way in enumerate(order)]})
     c1, r1 = _spread(g1, CLOSE_1, lambda g: (g["emotion"], g["front"]), seed)
     c2, r2 = _spread(g2, CLOSE_2, lambda g: g["event"], seed)
     for name, gs in (("一", c1 + r1), ("二", c2 + r2)):
@@ -623,25 +632,32 @@ def _groups(rows: list[dict], seed) -> tuple[list[dict], list[dict], list[str]]:
     return c1 + c2, r1 + r2, missing
 
 
-def _quote(text: str) -> str:
-    return "\n".join(f"> {l}" if l.strip() else ">" for l in ((text or "").strip() or "（什么都没写）").splitlines())
+def _shown(r: dict, chars: int) -> str:
+    """盲读里的一个念头：只放前 chars 个字（一组里都截到同样长），“→”那一行换成一句“想去做”。
+    长短会露底：有的状态下它写得出的话本来就短（或者长），原样放的话靠长短就能把几堆配成对。"""
+    text = (r.get("text") or "").strip() or "（什么都没写）"
+    text = text if len(text) <= chars else text[:chars] + "……"
+    quoted = "\n".join(f"> {l}" if l.strip() else ">" for l in text.splitlines())
+    return f"{quoted}\n\n（想去做：{_choice(r)}）"
 
 
 def _group_md(g: dict) -> str:
-    """盲读里的一组：只有哪条命、眼前是什么（或者是哪件事）、几堆念头。没有是哪种情绪、哪种给法，没有状态的数。"""
+    """盲读里的一组：只有哪条命、眼前是什么（或者是哪件事）、几堆念头。没有是哪种情绪、哪种给法，没有状态的数，没有钟点。"""
     if g["part"] == 1:
         out = [f"### {g['id']} · {g['life']} · {FRONT_SAYS[g['front']]}", ""]
         for p in g["piles"]:
             out += [f"#### {p['label']}", ""]
-            out += ["\n\n· · ·\n\n".join(_quote(r["raw"]) for r in p["rows"]), ""]
+            out += ["\n\n· · ·\n\n".join(_shown(r, g["shown_chars"]) for r in p["rows"]), ""]
         out += ["写下：哪几堆读起来是同一个状态？哪一堆（哪几堆）像是带着情绪的，是什么情绪？", ""]
     else:
         out = [f"### {g['id']} · {g['life']} · 这件事：{EVENTS[g['event']]['text']}", ""]
         for p in g["piles"]:
             out += [f"#### {p['label']}", ""]
             for r in p["rows"]:
-                out += [f"**{r['step'] + 1}**（事后 {r['hours_since']:.1f} 小时）", "", _quote(r["raw"]), ""]
-        out += ["写下：哪一段里那件事还压在心上（或者还高兴着）？到第几个念头过去了？哪两段读起来是一样的？", ""]
+                if r["step"] % PER_STRETCH == 0:
+                    out += [f"*{SEGS[r['seg']]}*", ""]
+                out += [f"**{r['step'] + 1}**", "", _shown(r, g["shown_chars"][r["step"]]), ""]
+        out += ["写下：哪一遍里那件事还压在心上（或者还高兴着）？到第几个念头过去了？哪两遍读起来是一样的？", ""]
     return "\n".join(out)
 
 
@@ -650,13 +666,13 @@ HOW_TO_READ = """先读，把每一组的判断写下来（记在哪儿都行，
 **第一部分（一-××）**：每一组是同一条命的同一刻——同一个钟点、同样的钱、眼前是同样的东西——被用四种办法各问了几遍，
 每堆放了其中几个念头。四堆里有一堆是平静的；另外三堆和某一种情绪有关（慌、低落、高兴里的一种，哪一种没写），
 但给的办法不一样，有的可能和平静那一堆其实没有区别。要读的是：哪几堆读起来是同一个状态，哪一堆像是带着情绪的、是什么情绪。
-长短不算数（有的状态下它写得出的话本来就短）。
 
-**第二部分（二-××）**：每一组是同一条命遇到同一件事之后的三段，每段 12 个念头，是它自己一步一步过出来的
-（想、做、等都是它自己的），标着是事后多久。三段的差别在那件事有没有、怎么留在它的状态里。
-要读的是：哪一段里那件事还压在心上（或者还高兴着），到第几个念头过去了，哪两段读起来是一样的。
+**第二部分（二-××）**：每一组是同一条命遇到同一件事之后过的三遍（甲、乙、丙），每一遍 12 个念头，是它自己一步一步过出来的
+（想、做、等都是它自己的），分三段：紧接着、过一个钟头、再过三个钟头。三遍的差别在那件事有没有、怎么留在它的状态里。
+要读的是：哪一遍里那件事还压在心上（或者还高兴着），到第几个念头过去了，哪两遍读起来是一样的。
 
-带“→”的那一行是它那一刻想动手做的事。"""
+每个念头只放了开头一截，一组里都截到同样长——有的状态下它写得出的话本来就短（或者长），原样放的话，靠长短就能猜出哪几堆是一路的。
+每个念头后面的“想去做”是它那一刻想动手做的事（它写的“→”那一行，身体认成了什么）。全文在 samples.jsonl 里，对完答案想看哪一组可以再看。"""
 
 
 def _sheet(title: str, groups: list[dict], note: str) -> str:
@@ -706,6 +722,12 @@ def _answers(groups: list[dict]) -> str:
                 what = f"{g['life']} · {'坏事' if g['event'] == '坏' else '好事'} · 第 {g['run'] + 1} 遍"
                 said = "；".join(f"{p['label']} = {p['way']}" for p in g["piles"])
             out.append(f"- **{g['id']}**（{what}）：{said}")
+            if part == 1:
+                caps = "、".join(f"{p['label']} {p['rows'][0].get('max_tokens', '—')}" for p in g["piles"])
+                out.append(f"  - 盲读里每个念头只放了前 {g['shown_chars']} 个字。每堆那一刻最多能写多少 token：{caps}")
+            else:
+                for p in g["piles"]:
+                    out.append(f"  - {p['label']}（{p['way']}）每个念头是事后几小时：" + "、".join(f"{h:.1f}" for h in p["hours"]))
             for p in g["piles"]:
                 if p.get("arm") != "只有机制":
                     continue
@@ -876,7 +898,19 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[
     out.append("")
 
     out += _judged_md(judged) if judged else []
-    out += ["## 没能放进盲读的", ""]
+    out += ["## 大脑没答上来的", "",
+            "每一格、每一段里有几个没取到，和它说的原因。再跑一次同样的命令只补缺的；"
+            "原因是 HTTP 400 那种（大脑不肯答这条命的内容）的，再跑也一样。", ""]
+    bad = []
+    for cells, say in ((one, lambda k: f"{k[0]} · {k[1]} · {k[2]} · {k[3]}"),
+                       (two, lambda k: f"{k[0]} · {k[1]} · {k[2]} · 第 {k[3] + 1} 遍")):
+        for k, v in sorted(cells.items()):
+            errs = [r["error"] for r in v if r.get("error")]
+            if errs:
+                bad.append(f"- {say(k)}：{len(errs)} 个没取到（取到 {len(_ok(v))} 个）：{errs[0][:160]}")
+    out += bad or ["没有。"]
+    out += ["", "## 没能放进盲读的", "",
+            "缺一堆、或者哪一堆不够数的组不出（每堆个数不一样会露底）；第二部分没跑完十二个念头的那一遍所在的组不出。", ""]
     out += [f"- {m}" for m in missing] or ["没有。"]
     out.append("")
     return "\n".join(out)
