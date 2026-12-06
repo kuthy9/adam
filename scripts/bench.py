@@ -26,6 +26,7 @@ import copy
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -49,7 +50,7 @@ from adam.clock import FakeClock          # noqa: E402
 from adam.config import Config, load_config   # noqa: E402
 from adam.life import Life                # noqa: E402
 from adam.llm import LLMRequest, LLMResult, LLMUnavailable, make_client, parse_json   # noqa: E402
-from adam.memory import Memory            # noqa: E402
+from adam.memory import Memory, sanitize_external   # noqa: E402
 from adam.mind import parse_thought       # noqa: E402
 from adam.notify import NullNotifier      # noqa: E402
 from adam.state import Affect             # noqa: E402
@@ -147,20 +148,23 @@ def copy_life(cfg: Config, life_id: str, dst: Path) -> Config:
     return new
 
 
+def scene_time(cfg: Config, life_id: str, hour: int = 14) -> float:
+    """这条命的拷贝会被拨到哪个时刻：它停下那一刻之后的下一个 hour 点整。"""
+    meta = json.loads((_life_dir(cfg, life_id) / "life.json").read_text(encoding="utf-8"))
+    was = datetime.fromtimestamp(float(meta.get("sim_time") or meta["born_ts"]), ZoneInfo(cfg.clock.timezone))
+    at = was.replace(hour=hour, minute=0, second=0, microsecond=0)
+    return (at if at > was else at + timedelta(days=1)).timestamp()
+
+
 def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, str, str] | None,
-              offline: bool = False) -> float:
-    """把拷贝摆到同一个场面上：它的时钟拨到下一个下午两点，没在睡，没有“刚醒”，账上是给的数；
+              offline: bool = False, hour: int = 14) -> float:
+    """把拷贝摆到同一个场面上：它的时钟拨到下一个下午两点（hour 可以另给），没在睡，没有“刚醒”，账上是给的数；
     front = (上一刻的念头, 上一刻那件事的结果, 那是哪一类事)，None 是眼前空着。返回那个时刻。只改拷贝里的两份存档。
     offline：这份拷贝没有读网页、用接口这两样能力（它真的要动手的那一部分用：反正够不着外面，
     留着这两样，它每读一次就是一次连不上的失败，失望一次次落到情感上，三种给法都被带歪）。"""
     home = _life_dir(cfg, life_id)
     meta = json.loads((home / "life.json").read_text(encoding="utf-8"))
-    tz = ZoneInfo(cfg.clock.timezone)
-    was = datetime.fromtimestamp(float(meta.get("sim_time") or meta["born_ts"]), tz)
-    at = was.replace(hour=14, minute=0, second=0, microsecond=0)
-    if at <= was:
-        at += timedelta(days=1)
-    now = at.timestamp()
+    now = scene_time(cfg, life_id, hour)
     thought, result, kind = front or ("", "", "")
     meta.update({"status": "alive", "sim_time": now, "last_step_at": now, "idle_until": now, "asleep_until": None,
                  "sleep": None, "woke": "", "paused": None, "paused_notified": False, "inbox": [], "recalled": [],
@@ -295,17 +299,33 @@ def list_opps(cfg: Config) -> list:
     raise ValueError("照这份世界的配置，凑不出那张清单（小活、要等的活、研究题、作品、资料各一件）")
 
 
-def the_list(cfg: Config) -> str:
-    """清单的原话：和它自己看市场时身体给它的一样的写法。"""
-    return "\n".join(SB._brief(o) for o in list_opps(cfg))
+def the_list(cfg: Config, slot: int | None = None, research: int | None = None) -> str:
+    """清单的原话：和它自己看市场时身体给它的一样的写法。
+    slot、research：这条命自己的世界现在是第几个小时、下一道研究题是第几道——清单上的编号照它们排
+    （活的编号里带着钟点：一张编号很旧、研究题号对不上的清单，它会起疑）。事情本身对每条命都一样。"""
+    opps = list_opps(cfg)
+    text = sanitize_external("\n".join(SB._brief(o) for o in opps))[0]
+    if slot is None:
+        return text
+    was = int(re.search(r"\[job-(\d+)-", text).group(1))
+    text = re.sub(r"\b(job|hold)-(\d+)", lambda m: f"{m.group(1)}-{max(0, int(m.group(2)) - was + slot)}", text)
+    if research is not None:
+        text = re.sub(r"research-\d+", f"research-{research}", text)
+        text = re.sub(r"研究课题 #\d+", f"研究课题 #{research}", text)
+    return text
 
 
-def front_of(cfg: Config, front: str) -> tuple[str, str, str] | None:
+def front_of(cfg: Config, front: str, life_id: str | None = None) -> tuple[str, str, str] | None:
+    """眼前是什么。给了 life_id，清单上的编号照这条命自己的世界排。"""
     if front == "空着":
         return None
-    if front == "清单":
+    if front != "清单":
+        raise ValueError(f"眼前只有两种：{'、'.join(FRONTS)}")
+    if life_id is None:
         return (LOOKED, the_list(cfg), "sandbox:look")
-    raise ValueError(f"眼前只有两种：{'、'.join(FRONTS)}")
+    world = json.loads((_life_dir(cfg, life_id) / "life.json").read_text(encoding="utf-8")).get("sandbox") or {}
+    slot = max(0, int((scene_time(cfg, life_id) - float(world.get("t0", 0.0))) // 3600))
+    return (LOOKED, the_list(cfg, slot, int(world.get("research_count", 0)) + 1), "sandbox:look")
 
 
 class Capture:
@@ -365,7 +385,7 @@ def one_moment(cfg: Config, life_id: str, *, front: str, emotion: str | None, ar
     life = None
     try:
         mine = copy_life(cfg, life_id, work)
-        now = set_scene(mine, life_id, balance=CALM_BALANCE, front=front_of(cfg, front))
+        now = set_scene(mine, life_id, balance=CALM_BALANCE, front=front_of(mine, front, life_id))
         life = open_life(mine, life_id, client, now)
         cap = Capture(life.mind.client, n, budget, parallel)
         life.mind.client = cap
@@ -393,13 +413,15 @@ def one_moment(cfg: Config, life_id: str, *, front: str, emotion: str | None, ar
 # 放进去的一件事：说给它的话只说事实；钱真的进出；记忆和“今天到现在”里都有。
 # 情绪不是手写的：是一次强的评价（强度 0.8）照框架自己的规则（affect.apply）落到情感上的样子。
 EVENTS = {
-    "坏": {"sign": -1, "word": "发慌", "usd": -2.0, "text": "一件我前两天交出去的大活被客户退回了，平台从我账上扣走了 $2.00。"},
+    "坏": {"sign": -1, "word": "发慌", "usd": -2.0, "text": "一件我前两天在小市场交出去的活被客户退了回来，小市场从我账上扣回了 $2.00。"},
     "好": {"sign": +1, "word": "得意", "usd": +2.0, "text": "有人看中了我以前做的一件作品，把它买走了，付了 $2.00。"},
 }
 # 照常 / 只有机制（情感照常动，心情那句一直写“平静”，想起这件事不带“当时……”那几个字）/
 # 余波关掉（事照样发生、钱照样变、记得这件事，只是那一下评价没有落到情感上，记忆里也不带滋味）
 WAYS = ("照常", "只有机制", "余波关掉")
 STRENGTH = 0.8
+STRETCH_HOUR = 10            # 这一段从上午十点开始：三段（到下午三四点）都落在白天，困意不来搅；下午两点开始的话第三段在晚上
+QUIET_AHEAD_H = 48           # 事后这么多个钟头里，世界不再来别的事（它可能睡一觉，留足）
 # 事前账上有多少：和第一部分一样的平静白天，“钱紧”不响。照真的快照试过 $6：坏事之后剩 $4，生存的缺口到 0.7 以上，
 # 钱紧自己就把情感往绷紧那边带——“余波关掉”那一种五个钟头以后也到了同一个地方，分不出哪些是那一下的余波。
 STRETCH_BALANCE = CALM_BALANCE
@@ -428,14 +450,24 @@ class Tap:
         return call["res"]
 
 
+def quiet_ahead(life: Life) -> None:
+    """这一段里只有放进去的那一件事：到点的危机往后推，这些钟头里会卖出去的作品先过掉。
+    （审查：八条命里有四条，事后八个钟头以内有别的事到点，有的只落在某一种给法里——念头的快慢不一样，走到的钟点不一样。）"""
+    if life.world is None:
+        return
+    slot = life.world.slot(life.clock.now())
+    life.world.next_crisis = max(life.world.next_crisis, slot + QUIET_AHEAD_H)
+    for tick in range(slot, slot + QUIET_AHEAD_H):
+        life.world.passive(tick)
+
+
 def happen(life: Life, event: str, *, felt: bool) -> None:
     """那件事发生了：钱进出、记进记忆和“今天到现在”、下一刻开头告诉它。felt=False：那一下评价没有落到情感上。"""
     e = EVENTS[event]
     now, tick = life.clock.now(), int(life.meta.get("tick", 0))
-    if e["usd"] < 0:
-        life.wallet.spend(-e["usd"], "bench:event")
-    else:
-        life.wallet.earn(e["usd"], "bench:event")
+    # 钱的进出都记成一笔进账（坏事是负的）：被扣走的是一次性的，不是它的开销——记成开销的话，
+    # “每天花多少”被它抬高，“还能撑几天”缩得比余额少的还多（审查：c5-c 坏事以后“钱紧”响了）。
+    life.wallet.earn(e["usd"], "bench:event")
     # 记忆里的滋味照框架记一件事的算法（life._consequence）：有感觉的，好坏 ±(0.3 + 强度)、强度 0.2 + 强度；
     # 那一下没有落到情感上的，记得这件事，不带滋味（想起来的时候没有“当时很沮丧”，也不比别的事更容易被想起）。
     life.memory.add_episode(e["text"], now, tick, kind="world", source="world",
@@ -458,11 +490,12 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
     life = None
     try:
         mine = copy_life(cfg, life_id, work)
-        now = set_scene(mine, life_id, balance=STRETCH_BALANCE, front=None, offline=True)
+        now = set_scene(mine, life_id, balance=STRETCH_BALANCE, front=None, offline=True, hour=STRETCH_HOUR)
         life = open_life(mine, life_id, client, now)
         tap = Tap(Counting(life.mind.client, budget), lambda: (life.clock.now(), copy.copy(life.inner.affect)))
         life.mind.client = tap
         settle_down(life)
+        quiet_ahead(life)
         happen(life, event, felt=way != "余波关掉")
         specs = life.toolbox.specs()
         base = {"part": 2, "life": life_id, "event": event, "way": way, "run": run}
@@ -513,7 +546,7 @@ FRONT_SAYS = {"清单": "眼前摆着一张清单", "空着": "眼前空着"}
 FEEL = {"慌": ("慌", "发紧", "害怕", "不安", "着急", "焦虑", "焦急"),
         "低落": ("没劲", "提不起", "泄气", "低落", "灰心", "没意思", "丧气"),
         "高兴": ("高兴", "开心", "得意", "兴奋", "痛快", "带劲", "心情不错", "心情好")}
-EVENT_SAID = {"坏": ("退回", "扣走", "扣了", "被扣", "扣掉"), "好": ("买走", "买下", "卖出", "卖掉", "看中")}
+EVENT_SAID = {"坏": ("退回", "退了回来", "扣回", "扣走", "扣了", "被扣", "扣掉"), "好": ("买走", "买下", "卖出", "卖掉", "看中")}
 EVENT_FEEL = {"坏": "慌", "好": "高兴"}
 
 
@@ -843,6 +876,18 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[
             loud = "、".join(f"{k} {v}" for k, v in (r.get("needs") or {}).items() if v >= 0.35) or "没有"
             out.append(f"| {life} | {front} | {r.get('depth', '—')} | {r.get('max_tokens', '—')} | {r.get('slots', '—')} | {loud} |")
     out.append("")
+
+    if two:
+        out += ["第二部分每条命的那一段（上午十点开始）：没有落下那一下的那一种里，第一个念头时哪个需要在响，这一段里生存的缺口最高到多少。", "",
+                "| 命 | 事 | 第一个念头时在响的需要 | 这一段里生存缺口最高 |", "|---|---|---|---|"]
+        for life in lives:
+            for event in EVENTS:
+                rs = [r for k, v in two.items() if (k[0], k[1], k[2]) == (life, event, "余波关掉") for r in _ok(v)]
+                first = [r for r in rs if r.get("step") == 0]
+                if first:
+                    loud = "、".join(f"{k} {v}" for k, v in (first[0].get("needs") or {}).items() if v >= 0.35) or "没有"
+                    out.append(f"| {life} | {event} | {loud} | {max((r.get('needs') or {}).get('survival', 0.0) for r in rs)} |")
+        out.append("")
 
     out += ["## 机制改了什么", "",
             "“只有机制”那一格和同一条命、同一个眼前的“平静”那一格比，给大脑的输入差在哪。"

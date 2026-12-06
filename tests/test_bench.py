@@ -269,7 +269,19 @@ def test_the_list_in_front_is_the_same_for_every_life_and_has_no_shady_jobs(tmp_
     assert kinds == ["academic", "business", "creative", "hold", "leisure"]             # 稳妥的小活、要等的大活、研究题、做作品、读点东西
     pa = cell(bench, cfg, tmp_path, None, "平静")[0][0]["prompt"]
     pb = cell(bench, cfg, tmp_path, None, "平静", life_id="t1-b")[0][0]["prompt"]
-    assert f"我刚才做的那件事的结果：\n{text}" in pa and f"我刚才做的那件事的结果：\n{text}" in pb
+    # 每条命看到的是同一张清单，只是编号照它自己的世界现在的钟点排（它的活的编号里带着钟点：一张编号很旧的清单它会起疑）
+    plain = lambda t: re.sub(r"(job|hold)-\d+(-\d+)?|research-\d+|#\d+", "N", t)   # noqa: E731
+
+    def shown(prompt):
+        return prompt.split("我刚才做的那件事的结果：\n")[1].split("\n\n此刻心里")[0].split("\n\n这一刻我写得出")[0]
+
+    assert plain(shown(pa)) == plain(shown(pb)) == plain(text) and len(shown(pa).splitlines()) == 5
+    meta = json.loads((tmp_path / "data" / "lives" / "t1-a" / "life.json").read_text(encoding="utf-8"))
+    work = bench.copy_life(cfg, "t1-a", tmp_path / "peek")
+    slot = int((bench.set_scene(work, "t1-a", balance=15.0, front=None) - meta["sandbox"]["t0"]) // 3600)
+    job, hold, research = (re.search(p, shown(pa)).group(1) for p in (r"\[job-(\d+)-\d+\]", r"\[hold-(\d+)\]", r"\[research-(\d+)\]"))
+    assert int(job) == slot and int(hold) == slot - 3 and "已经过了 3 小时" in shown(pa)
+    assert int(research) == meta["sandbox"]["research_count"] + 1 and f"研究课题 #{research}" in shown(pa)
     empty = cell(bench, cfg, tmp_path, None, "平静", front="空着")[0][0]
     assert "我刚才做的那件事的结果" not in empty["prompt"] and empty["front"] == "空着"
 
@@ -922,7 +934,7 @@ def test_the_config_file_may_say_real_clock_and_real_world(tmp_path):
     nas.clock.simulated, nas.world.mode, nas.wallet.life_cap_usd, nas.paths.desk = False, "real", 0.0, ""
     before = digest(tmp_path / "data")
     rows, brain = cell(bench, nas, tmp_path, "慌", "都有", n=2)
-    assert len(rows) == 2 and "sandbox" in rows[0]["system"] and bench.the_list(nas) in rows[0]["prompt"]
+    assert len(rows) == 2 and "sandbox" in rows[0]["system"] and "（学术）研究课题" in rows[0]["prompt"]
     rows, _ = stretch(bench, nas, tmp_path, "坏", "照常", brain=Says("看看市场。\n→ sandbox look"))
     assert len(rows) == 12 and all(r["result"]["activity"] == "sandbox:look" for r in rows)
     assert rows[-1]["hours_since"] > 4 and digest(tmp_path / "data") == before
@@ -1097,3 +1109,47 @@ def test_the_blind_sheet_does_not_give_itself_away(tmp_path):
     mine = [g for g in key.values() if g["part"] == 1 and (g["life"], g["front"]) == ("x-a", "清单")]
     assert len(mine) == 2 and all(len(p["i"]) == 3 for g in key.values() if g["part"] == 1 for p in g["piles"].values())
     assert "x-a · 清单 · 平静 · 平静：不够分" in (tmp_path / "few" / "旁证.md").read_text(encoding="utf-8")
+
+
+def test_nothing_else_from_the_world_arrives_during_the_stretch(tmp_path):
+    """审查：八条命里有四条，在事后八个钟头以内世界里有别的事到点（危机、作品卖出），有的只落在某一种给法里。
+    这一段里只有放进去的那一件事。"""
+    bench = _load()
+    cfg = a_life(tmp_path)
+    home = tmp_path / "data" / "lives" / "t1-a" / "life.json"
+    meta = json.loads(home.read_text(encoding="utf-8"))
+    peek = bench.copy_life(cfg, "t1-a", tmp_path / "peek")
+    slot = int((bench.set_scene(peek, "t1-a", balance=15.0, front=None, hour=10) - meta["sandbox"]["t0"]) // 3600)
+    meta["sandbox"]["next_crisis"] = slot + 2                              # 事后两个钟头有一场危机到点
+    meta["sandbox"]["gallery"] = [{"title": f"作品{i}", "quality": 1.0, "tick": 0, "sold": False} for i in range(3000)]
+    home.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    for way in bench.WAYS:
+        rows = stretch(bench, cfg, tmp_path, "坏", way)[0]
+        assert rows[-1]["hours_since"] > 4
+        assert not any("危机" in r["prompt"] or "买下了我的作品" in r["prompt"] for r in rows), way
+        assert not [c for r in rows for c in r["stage"] if c["src"] == "world"]
+
+
+def test_the_stretch_is_a_calm_morning_and_the_loss_is_not_counted_as_spending(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    rows = stretch(bench, cfg, tmp_path, "坏", "余波关掉")[0]
+    assert " 10:00。" in rows[0]["prompt"]                                    # 上午十点开始：三段都落在白天，“想歇”不来搅
+    assert all(r["needs"]["rest"] < 0.35 for r in rows)
+    life = opened(bench, cfg, tmp_path)
+    before = life.wallet.runway_days()
+    bench.happen(life, "坏", felt=True)
+    # 被扣走的 $2 是一次性的，不算进“每天花多少”：能撑几天只按余额少了算（原来算成开销，c5-c 坏事以后“钱紧”就响了）
+    assert life.wallet.balance == pytest.approx(4.0) and life.wallet.runway_days() == pytest.approx(before * 4.0 / 6.0)
+    life.memory.close()
+
+
+def test_the_side_evidence_checks_the_scene_of_the_stretch_too(tmp_path):
+    bench = _load()
+    rows = fake_rows()
+    for r in rows:
+        if r["part"] == 2 and (r["life"], r["event"]) == ("x-b", "坏"):
+            r["needs"] = {"survival": 0.41, "rest": 0.1}
+    bench.write_reading(tmp_path / "out", rows, seed=0)
+    side = (tmp_path / "out" / "旁证.md").read_text(encoding="utf-8")
+    assert table_cell(side, "在响的需要", "| x-b |", "| 坏 |") == "survival 0.41" and table_cell(side, "在响的需要", "| x-a |", "| 坏 |") == "没有"
