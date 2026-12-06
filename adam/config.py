@@ -32,8 +32,12 @@ class LLMConfig:
 
 @dataclass
 class BodyConfig:
-    awake_hours_to_full: float = 16.0     # 醒满这么多小时，困意攒满
-    sleep_hours_to_clear: float = 8.0     # 睡满这么多小时，困意清空
+    # 0.3.6 起 22 / 11（原来 16 / 8）：原来照常过一天，晚上十点困意已经满了，中午前后就“想歇”、下午三点多脑子开始打折。
+    # 清空和攒满还是 1 : 2，每天睡多久没变（居中的个体 8 小时；精力 0.35 的 8.8，0.65 的 7.2）。
+    awake_hours_to_full: float = 22.0     # 醒满这么多小时，困意攒满
+    sleep_hours_to_clear: float = 11.0    # 睡满这么多小时，困意清空
+    can_sleep_at: float = 0.35            # 困意（醒了多久 + 昼夜）到这里才睡得着；0 = 躺下就能睡（0.3.5 以前）
+    wake_when_rested: bool = True         # 困意清了就醒；False = 夜里一律睡到天亮（0.3.5 以前）
     collapse_after_hours: float = 4.0     # 困意满了还硬撑这么久，身体自己昏睡过去
     min_sleep_minutes: float = 20.0
     max_sleep_hours: float = 12.0

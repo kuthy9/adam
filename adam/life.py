@@ -75,6 +75,9 @@ def set_current(cfg: Config, life_id: str) -> None:
     p.write_text(life_id, encoding="utf-8")
 
 
+BODY_OWN = ("awake_hours_to_full", "sleep_hours_to_clear", "can_sleep_at", "wake_when_rested")
+
+
 def own_config(cfg: Config, meta: dict) -> Config:
     """这条命自己的那几样：时钟是哪一种、活在哪个世界、房租、花费上限、账号窗口、够不够得着外面。
     出生时定下、记在 life.json 里；之后改 config.yaml 对它不起作用。只有花费上限可以之后在配置里另写一个数。
@@ -87,8 +90,13 @@ def own_config(cfg: Config, meta: dict) -> Config:
     if own.get("rent_usd_per_day") is not None:   # 房租是写在它处境里的事实（“每天 $0.60”）：两处都按它自己的来
         rent = float(own["rent_usd_per_day"])
         world, wallet = replace(world, sandbox_rent_usd_per_day=rent), replace(wallet, rent_usd_per_day=rent)
+    body = cfg.body
+    if isinstance(own.get("body"), dict):   # 身体是出生时定下的：钟点和睡眠的两条规则
+        body = replace(body, **{k: v for k, v in own["body"].items() if k in BODY_OWN})
+    else:                                   # 0.3.6 以前出生的命：睡眠照旧规则（躺下就能睡、夜里睡到天亮），钟点照配置
+        body = replace(body, can_sleep_at=0.0, wake_when_rested=False)
     return replace(cfg,
-                   world=world,
+                   world=world, body=body,
                    clock=replace(cfg.clock, simulated=bool(own.get("simulated", cfg.clock.simulated))),
                    wallet=wallet,
                    paths=replace(cfg.paths, desk=str(own.get("desk", cfg.paths.desk))),
@@ -215,7 +223,8 @@ class Life:
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
                 "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
                         "desk": cfg.paths.desk, "offline": cfg.tools.offline,
-                        "rent_usd_per_day": effective_wallet(cfg).rent_usd_per_day},
+                        "rent_usd_per_day": effective_wallet(cfg).rent_usd_per_day,
+                        "body": {k: getattr(cfg.body, k) for k in BODY_OWN}},
                 "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now()}
         life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
@@ -658,7 +667,16 @@ class Life:
         """念头的疏密：刚做完事 60 秒后下一个念头；没事、心里平静时念头变稀，越不安越密；收到消息马上。"""
         c, m = self.cfg.clock, self.cfg.mind
         pace = A.tempo(self.inner, self.genome)   # 绷紧时念头来得快，蔫的时候慢；它自己说要等多久的不算
-        if th.act == "sleep":
+        if th.act == "sleep" and not S.can_sleep(self.inner.vitals.sleep_pressure, self.clock.now(), self.tz, self.body):
+            # 不困睡不着（0.3.6）。身体只说事实，下一刻它在“我刚才做的那件事的结果”里看到；这不是一件事没做成：
+            # 不评价，不动预感、情感、需要，不成心事。想打发时间可以歇，歇是醒着的。
+            now = self.clock.now()
+            hour = datetime.fromtimestamp(now, ZoneInfo(self.tz))
+            self.meta["last_result"] = prompts.SLEEPLESS
+            self.log.event(t, "sleepless", {"sleepiness": round(S.sleepiness(self.inner.vitals.sleep_pressure,
+                                                                             hour.hour + hour.minute / 60.0), 3)})
+            self._idle(c.step_gap_seconds * pace)
+        elif th.act == "sleep":
             self._sleep(t)
         elif th.act == "wait":
             self._idle(max(c.min_wait_minutes, min(th.minutes, c.max_wait_hours * 60)) * 60)

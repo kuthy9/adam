@@ -94,12 +94,25 @@ def rested(v: Vitals, hours: float, cfg: BodyConfig) -> None:
     v.health = clamp(v.health + 0.01 * min(1.0, hours / cfg.sleep_hours_to_clear))
 
 
+def can_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> bool:
+    """躺下睡不睡得着：困意（醒了多久 + 昼夜）要到“想歇”成冲动的线。不困的时候躺下也睡不着。
+    c5（0.3.5）：它每天躺下 4–10 次，小睡时困意中位 0.10–0.27——把睡当成跳过一段时间，每天睡 12–13 小时，
+    困意从来攒不起来，“困了脑子转不动”那一整块没工作过。"""
+    if cfg.can_sleep_at <= 0:
+        return True
+    now = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
+    return sleepiness(pressure, now.hour + now.minute / 60.0) >= cfg.can_sleep_at
+
+
 def plan_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> float:
-    """这一觉身体会睡多久（小时）：困意清得差不多、天也亮了就醒；白天不太困时躺下只是小睡。"""
+    """这一觉身体会睡多久（小时）：困意清得差不多就醒；白天不太困时躺下只是小睡。
+    0.3.5 以前（wake_when_rested 关着）夜里不会醒，一律睡到天亮：晚上九十点躺下，不管多不困都睡到早上六点。"""
     lo, hi = cfg.min_sleep_minutes / 60.0, cfg.max_sleep_hours
     now = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
     if NAP_FROM <= now.hour < NAP_UNTIL and pressure < 0.6:
         return max(lo, min(1.5, pressure * cfg.sleep_hours_to_clear * 0.4))
+    if cfg.wake_when_rested:
+        return max(lo, min(hi, max(0.0, pressure - 0.1) * cfg.sleep_hours_to_clear))
     wake = now + timedelta(hours=max(0.0, pressure - 0.1) * cfg.sleep_hours_to_clear)
     if not DAY_START <= wake.hour < DAY_END:
         dawn = wake.replace(hour=DAY_START, minute=0, second=0, microsecond=0)

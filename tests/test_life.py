@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from adam import prompts
 from adam.clock import FakeClock
 from adam.config import Config, LLMConfig
 from adam.genome import Genome, load_genome
@@ -19,9 +20,17 @@ DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [
             "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 
 
-def sim_cfg(tmp_path, **money):
+# 0.3.5 以前的身体（躺下就能睡、夜里睡到天亮、醒 16 小时攒满）。这个文件里老的测试测的是别的事（整理、接着跑、
+# 昏睡……），剧本里随时“→ 歇：睡”，所以默认钉住原来的身体；0.3.6 的身体用 new_body=True。
+OLD_BODY = dict(awake_hours_to_full=16.0, sleep_hours_to_clear=8.0, can_sleep_at=0.0, wake_when_rested=False)
+
+
+def sim_cfg(tmp_path, new_body=False, **money):
     """模拟时钟 + 沙盒。seed_usd / rent_usd_per_day 设的是沙盒自己的那组数。"""
     cfg = Config()
+    if not new_body:
+        for k, v in OLD_BODY.items():
+            setattr(cfg.body, k, v)
     cfg.paths.data_dir = str(tmp_path / "data")
     cfg.paths.logs_dir = str(tmp_path / "logs")
     cfg.clock.simulated = True
@@ -1125,7 +1134,8 @@ def test_a_life_from_before_these_records_follows_the_config_as_before(tmp_path)
     life = born(tmp_path, Script(["嗯。"] * 2), "L70", cfg=cfg)
     life.run(max_steps=1)
     meta = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
-    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False, "rent_usd_per_day": 0.6}
+    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False, "rent_usd_per_day": 0.6,
+                               "body": OLD_BODY}
     (life.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")     # 0.3.0 存下来的样子
     old = Life.resume("L70", cfg, client=Script(["嗯。"]))
     assert type(old.clock).__name__ == "FakeClock" and old.world is not None and old.run(max_steps=1) == "paused"
@@ -1708,3 +1718,61 @@ def test_a_lesson_about_reaching_for_what_is_gone_still_comes_back(tmp_path):
     after = thoughts(client)[1].prompt
     assert "我知道：已经在市场里做过的活再做一遍是白费钱" in after and "落空" not in after and "心里没底" not in after
 
+
+def test_lying_down_when_not_sleepy_does_not_put_it_to_sleep(tmp_path):
+    """0.3.6：不困睡不着。身体只说事实；这不是一件事没做成——不评价，不动预感，不成心事。"""
+    client = Script(["躺一会儿，把时间睡过去。\n→ 歇：睡", "还醒着。"])
+    life = born(tmp_path, client, "L60", cfg=sim_cfg(tmp_path, new_body=True))
+    start = life.clock.now()
+    life.run(max_steps=2)
+    assert [e["kind"] for e in events(life) if e["kind"] in ("sleep", "nap", "wake", "sleepless")] == ["sleepless"]
+    assert life.meta.get("asleep_until") is None and life.clock.now() - start < 3600      # 没有睡过去
+    assert prompts.SLEEPLESS in thoughts(client)[1].prompt and prompts.SLEEPLESS == "我躺下了，可是不困，睡不着。"
+    assert life.gut.to_dict() == {} and life.self_.concerns == []
+    assert decisions(life)[0]["act"] == "sleep"
+    assert "不困的时候躺下也睡不着" in thoughts(client)[0].system                         # 它生来就知道这件事
+
+
+def test_a_sleepy_body_sleeps_and_wakes_when_rested(tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    evening = datetime(2026, 12, 2, 19, 0, tzinfo=ZoneInfo("America/Toronto")).timestamp()
+    client = Script(["困了。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "L61", cfg=sim_cfg(tmp_path, new_body=True), clock=FakeClock(evening))
+    life.inner.vitals.sleep_pressure = 0.8
+    life.run(max_steps=2)
+    wake = events(life, "wake")
+    # 晚上七点睡下、困意 0.8：睡 (0.8 − 0.1) × 11 = 7.7 小时，凌晨两点多就醒——原来是一律睡到早上六点（11 小时）
+    assert len(wake) == 1 and wake[0]["hours"] == pytest.approx(7.7, abs=0.2)
+    assert events(life, "sleepless") == []
+
+
+def test_a_body_that_can_no_longer_stay_up_still_sleeps(tmp_path):
+    client = Script(["撑着。\n→ 歇：等 60 分钟"] * 3 + ["……"])
+    life = born(tmp_path, client, "L62", cfg=sim_cfg(tmp_path, new_body=True))
+    life.inner.vitals.sleep_pressure, life.inner.vitals.overtime_h = 1.0, 3.5
+    life.run(max_steps=4)
+    col = events(life, "collapse")
+    assert len(col) == 1 and col[0]["hours"] == pytest.approx(0.9 * life.body.sleep_hours_to_clear, abs=0.2)
+    assert life.inner.vitals.overtime_h == 0
+
+
+def test_the_body_is_fixed_at_birth_and_older_lives_keep_their_old_sleep(tmp_path):
+    cfg = sim_cfg(tmp_path, new_body=True)
+    life = born(tmp_path, Script(["想想。"]), "L63", cfg=cfg)
+    assert life.meta["own"]["body"] == {"awake_hours_to_full": 22.0, "sleep_hours_to_clear": 11.0,
+                                        "can_sleep_at": 0.35, "wake_when_rested": True}
+    life.run(max_steps=1)
+    later = sim_cfg(tmp_path)                                    # 配置后来改回了老的身体：对它不起作用
+    again = Life.resume("L63", later, client=Script(["接着想。"]), clock=life.clock, transport=PAGE)
+    assert (again.cfg.body.awake_hours_to_full, again.cfg.body.can_sleep_at, again.cfg.body.wake_when_rested) == (22.0, 0.35, True)
+    # 0.3.6 以前出生的命，存档里没有这一项：睡眠照旧规则，钟点照配置
+    old = born(tmp_path, Script(["想想。"]), "L64", cfg=sim_cfg(tmp_path, new_body=True))
+    old.run(max_steps=1)
+    del old.meta["own"]["body"]
+    old.save()
+    client = Script(["眯一会儿。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
+    kept = Life.resume("L64", sim_cfg(tmp_path, new_body=True), client=client, clock=old.clock, transport=PAGE)
+    assert (kept.cfg.body.can_sleep_at, kept.cfg.body.wake_when_rested, kept.cfg.body.awake_hours_to_full) == (0.0, False, 22.0)
+    kept.run(max_steps=2)
+    assert events(kept, "sleepless") == [] and len(events(kept, "wake")) == 1

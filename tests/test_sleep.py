@@ -53,8 +53,12 @@ def run(parts, now, since=None, **kw):
 
 # --- 困意 ---
 
+# 0.3.5 以前的身体：醒 16 小时攒满、睡 8 小时清空，躺下就能睡，夜里一律睡到天亮
+OLD = dict(awake_hours_to_full=16.0, sleep_hours_to_clear=8.0, can_sleep_at=0.0, wake_when_rested=False)
+
+
 def test_sixteen_hours_fill_eight_clear():
-    cfg, v = BodyConfig(), Vitals()
+    cfg, v = BodyConfig(**OLD), Vitals()
     S.awake(v, 8, cfg)
     assert v.sleep_pressure == pytest.approx(0.5) and v.overtime_h == 0
     S.awake(v, 8, cfg)
@@ -74,23 +78,57 @@ def test_night_is_sleepier_than_afternoon():
 
 
 def test_plan_full_night_wakes_after_dawn_when_cleared():
-    cfg = BodyConfig()
+    cfg = BodyConfig(**OLD)
     assert S.plan_sleep(0.9, at(2, 23), TZ, cfg) == pytest.approx(7.0, abs=0.05)   # 清得差不多是 5:24，等到天亮
     assert S.plan_sleep(1.0, at(2, 2), TZ, cfg) == pytest.approx(7.2, abs=0.05)    # 天已经亮了，清完就醒
     assert S.plan_sleep(0.7, at(2, 14), TZ, cfg) == pytest.approx(4.8, abs=0.05)   # 白天但很困：不算小睡
 
 
 def test_plan_daytime_nap_is_short():
-    cfg = BodyConfig()
+    cfg = BodyConfig(**OLD)
     assert S.plan_sleep(0.3, at(2, 14), TZ, cfg) == pytest.approx(0.96, abs=0.01)
     assert S.plan_sleep(0.05, at(2, 14), TZ, cfg) == pytest.approx(20 / 60)
     assert S.plan_sleep(0.59, at(2, 10), TZ, cfg) <= 1.5
 
 
 def test_plan_bounds_20min_12h():
-    assert S.plan_sleep(1.0, at(2, 8), TZ, BodyConfig(sleep_hours_to_clear=30.0)) == 12.0
-    assert S.plan_sleep(0.0, at(2, 23), TZ, BodyConfig()) == pytest.approx(7.0, abs=0.05)  # 夜里躺下，睡到天亮
-    assert S.plan_sleep(0.0, at(2, 12), TZ, BodyConfig()) == pytest.approx(20 / 60)
+    assert S.plan_sleep(1.0, at(2, 8), TZ, BodyConfig(**{**OLD, "sleep_hours_to_clear": 30.0})) == 12.0
+    assert S.plan_sleep(0.0, at(2, 23), TZ, BodyConfig(**OLD)) == pytest.approx(7.0, abs=0.05)  # 夜里躺下，睡到天亮
+    assert S.plan_sleep(0.0, at(2, 12), TZ, BodyConfig(**OLD)) == pytest.approx(20 / 60)
+
+
+def test_the_body_fills_in_22_hours_and_clears_in_11():
+    """0.3.6：原来 16 / 8 下照常过一天，晚上十点困意已经满了，中午前后就“想歇”。清空和攒满还是 1 : 2，每天睡多久没变。"""
+    cfg = BodyConfig()
+    assert (cfg.awake_hours_to_full, cfg.sleep_hours_to_clear, cfg.can_sleep_at, cfg.wake_when_rested) == (22.0, 11.0, 0.35, True)
+    v = Vitals(sleep_pressure=0.1)
+    S.awake(v, 16, cfg)                                                      # 早上六点醒，过到晚上十点
+    assert v.sleep_pressure == pytest.approx(0.1 + 16 / 22) and v.overtime_h == 0
+    low, high = S.body_of(Genome(id="a", traits={"stamina": 0.35}), cfg), S.body_of(Genome(id="b", traits={"stamina": 0.65}), cfg)
+    need = lambda b: 24 * b.sleep_hours_to_clear / (b.sleep_hours_to_clear + b.awake_hours_to_full)   # noqa: E731
+    assert need(low) == pytest.approx(8.8, abs=0.05) and need(high) == pytest.approx(7.2, abs=0.05)   # 精力低的多睡一个半钟头
+
+
+def test_it_cannot_fall_asleep_when_it_is_not_sleepy():
+    """c5：每天躺下 4–10 次，小睡时困意中位 0.10–0.27——它把睡当成跳过一段时间。困意（醒了多久 + 昼夜）不到
+    “想歇”成冲动的线，躺下不会睡着。"""
+    cfg = BodyConfig()
+    assert S.can_sleep(0.4, at(2, 15), TZ, cfg) is False     # 下午三点最清醒：0.4 − 0.2
+    assert S.can_sleep(0.6, at(2, 15), TZ, cfg) is True
+    assert S.can_sleep(0.2, at(2, 3), TZ, cfg) is True       # 凌晨三点最困：0.2 + 0.2
+    assert S.can_sleep(0.1, at(2, 6), TZ, cfg) is False      # 早上刚醒又躺
+    assert S.can_sleep(0.0, at(2, 15), TZ, BodyConfig(can_sleep_at=0.0)) is True
+
+
+def test_it_wakes_when_the_sleepiness_is_slept_off_not_at_dawn():
+    """c5：晚上九十点躺下，不管多不困都睡到早上六点（整觉多数 7.7–9.4 小时）。困意清了就醒。"""
+    cfg = BodyConfig()
+    assert S.plan_sleep(0.8, at(2, 22), TZ, cfg) == pytest.approx(7.7)       # (0.8 − 0.1) × 11
+    assert S.plan_sleep(0.6, at(2, 18), TZ, cfg) == pytest.approx(5.5)       # 傍晚六点躺下：半夜就醒
+    assert S.plan_sleep(0.6, at(2, 18), TZ, BodyConfig(**OLD)) == pytest.approx(12.0)   # 原来：睡到早上六点
+    assert S.plan_sleep(0.4, at(2, 14), TZ, cfg) == pytest.approx(1.5)       # 白天不太困：还是小睡
+    assert S.plan_sleep(0.05, at(2, 23), TZ, cfg) == pytest.approx(20 / 60)  # 清得差不多了：最短的一觉
+    assert S.plan_sleep(1.0, at(2, 22), TZ, BodyConfig(sleep_hours_to_clear=30.0)) == 12.0
 
 
 def test_collapse_after_four_overtime_hours():
@@ -300,7 +338,7 @@ def test_same_as_numbers_refer_to_the_list_the_brain_was_shown(tmp_path):
 
 def test_stamina_sets_the_length_of_a_day():
     body = BodyConfig()
-    for s, awake, asleep in ((0.0, 12.0, 10.0), (0.5, 16.0, 8.0), (1.0, 20.0, 6.0)):
+    for s, awake, asleep in ((0.0, 16.5, 13.75), (0.5, 22.0, 11.0), (1.0, 27.5, 8.25)):
         b = S.body_of(Genome(id="p", traits={"stamina": s}), body)
         assert (b.awake_hours_to_full, b.sleep_hours_to_clear) == (awake, asleep) and b.collapse_after_hours == 4.0
-    assert body.awake_hours_to_full == 16.0                      # 配置本身不动
+    assert body.awake_hours_to_full == 22.0                      # 配置本身不动
