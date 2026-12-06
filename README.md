@@ -12,7 +12,7 @@ This repository holds the framework, the complete logs of **27 simulated lives (
 figure from the logs.
 
 > **Paper:** [Told, Not Felt: In an LLM-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words](paper/adam.pdf)
-> · **Plain-language article (中文):** [docs/blog/told-not-felt.zh.md](docs/blog/told-not-felt.zh.md)
+> · **Plain-language article:** [English](docs/blog/told-not-felt.en.md) · [中文](docs/blog/told-not-felt.zh.md)
 
 ## The finding
 

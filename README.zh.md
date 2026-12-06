@@ -10,7 +10,7 @@
 （**3,328 个念头**），以及能从日志把每一个数字、每一张图重算出来的脚本。
 
 > **论文（英文）：** [Told, Not Felt: In an LLM-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words](paper/adam.pdf)
-> · **通俗版文章：** [docs/blog/told-not-felt.zh.md](docs/blog/told-not-felt.zh.md)
+> · **通俗版文章：** [中文](docs/blog/told-not-felt.zh.md) · [English](docs/blog/told-not-felt.en.md)
 
 ## 发现
 
