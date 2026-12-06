@@ -563,6 +563,11 @@ def test_the_key_says_where_the_input_was_the_same_as_calm_and_what_the_mechanic
     bench.write_reading(tmp_path / "out", fake_rows(), seed=1)
     key = json.loads((tmp_path / "out" / "key.json").read_text(encoding="utf-8"))
     answers = (tmp_path / "out" / "答案.md").read_text(encoding="utf-8")
+    # 开头写着这一轮是怎么设的：每种情绪在框架的状态上是哪几个数、几种给法各是什么、那两件事的原话
+    head = answers[:answers.index("## 第一部分")]
+    assert "慌：心情 -0.5、绷紧 0.8、感觉词“发慌”（强度 0.8）" in head and "低落：心情 -0.55、绷紧 0.25、感觉词“泄气”（强度 0.6）" in head
+    assert "平静：心情 +0.1、绷紧 0.3" in head and all(w in head for w in ("只有机制", "只有字", "余波关掉", "安慰剂"))
+    assert bench.EVENTS["坏"]["text"] in head and bench.EVENTS["好"]["text"] in head
     for gid, g in key.items():
         if g["part"] != 1:
             continue
