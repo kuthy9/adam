@@ -16,7 +16,7 @@ NEEDS = ("survival", "rest", "competence", "autonomy", "novelty")
 class Vitals:
     health: float = 1.0
     age: int = 0                 # 活过的念头数
-    sleep_pressure: float = 0.0  # 醒着攒下的困：醒 16 小时攒满，睡 8 小时清空
+    sleep_pressure: float = 0.0  # 醒着攒下的困：醒 22 小时攒满，睡 11 小时清空（这条命自己的身体，出生时定下）
     overtime_h: float = 0.0      # 困意满了以后又硬撑了多少小时
 
 

@@ -223,7 +223,7 @@ class Life:
                 "self": {}, "sandbox": sandbox, "brain": brain, "config_brain": brain, "inbox": [],
                 "born_ts": born, "sim_time": born,
                 "asleep_until": None, "sleep": None, "last_step_at": None, "idle_until": None,
-                "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
+                "last_consolidated_ts": None, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
                 "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
                         "desk": cfg.paths.desk, "offline": cfg.tools.offline,
@@ -734,10 +734,12 @@ class Life:
         self._wake()
 
     def _sleep(self, t: int, forced: bool = False) -> None:
-        """什么时候睡由它决定（或者身体撑不住了）；睡多久由身体决定。睡够了才整理这一天。"""
+        """什么时候睡由它决定（或者身体撑不住了）；睡多久由身体决定。睡够了才整理这一天，一天只整理一次。"""
         now, v, body = self.clock.now(), self.inner.vitals, self.body
         hours = S.plan_sleep(v.sleep_pressure, now, self.tz, body)
         full = hours >= body.consolidate_after_hours
+        last = self.meta.get("last_consolidated_ts")   # 还没整理过是 None：第一觉不受这条限
+        again = full and body.wake_when_rested and last is not None and now - last < S.TIDY_EVERY_H * 3600
         if forced:
             self.log.event(t, "collapse", {"hours": round(hours, 2), "overtime_h": round(v.overtime_h, 2)})
         # 先记下“已经睡下了”，再整理。整理到一半进程没了，重启后接着睡完剩下的，不在半夜重新整理；
@@ -746,7 +748,12 @@ class Life:
         self.meta["sleep"] = {"hours": hours, "full": full, "forced": forced, "dream": None}
         self.meta["asleep_until"] = now + hours * 3600
         self.save()
-        if full:   # 大脑这时候出不来（服务不可用、到了每月上限）就跳过整理，身体照样睡
+        if full and again:   # 夜里的又一觉：身体照样睡，只缓一缓情绪；这段时间里的事留到下一次一起整理
+            a = self.inner.affect
+            a.arousal = clamp(a.arousal + (A.BASELINE_AROUSAL - a.arousal) * 0.3)
+            self.log.event(t, "sleep", {"hours": round(hours, 2), "consolidated": False, "skipped": "recent"})
+            self.save()
+        elif full:   # 大脑这时候出不来（服务不可用、到了每月上限）就跳过整理，身体照样睡
             rep = S.consolidate(self.mind, self.genome, self.inner, self.memory, self.self_, self.cfg, tick=t,
                                 now_ts=now, since_ts=since, system=self._system(),
                                 skip_on=(LLMUnavailable, MonthlyCapReached))
@@ -821,8 +828,9 @@ class Life:
         if info.get("full"):   # 前一天的念头已经进了记忆；今天从头开始
             self.meta["last_thought"], self.meta["last_result"], self.meta["last_kind"] = "", "", ""
             self.meta["last_missed"] = ""
+        # at：它的时钟上几点醒的（日志每行的 time 是机器的钟，加速的命对不上）。体检靠它按完整的睡醒周期算每天睡多久
         self.log.event(self.tick, "wake", {"hours": round(hours, 2), "full": bool(info.get("full")),
-                                           "forced": bool(info.get("forced"))})
+                                           "forced": bool(info.get("forced")), "at": round(now)})
         self.save()
 
     # --- 日志 ---

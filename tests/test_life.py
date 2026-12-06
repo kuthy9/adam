@@ -574,6 +574,7 @@ def test_kill_during_consolidation_sleeps_it_off_and_sorts_that_day_once(tmp_pat
     assert client.calls[0].kind == "thought" and "刚醒" in client.calls[0].prompt     # 重启后睡完剩下的，不在半夜重新整理
     assert clock.now() - before > 4 * 3600 and again.inner.vitals.sleep_pressure < 0.5
     for _ in range(2):
+        clock.advance(6 * 3600)                                                        # 白天过去了（一天只整理一次）
         again.inner.vitals.sleep_pressure = 0.9
         again.run(max_steps=2)
     nights = [c for c in client.calls if c.kind == "consolidate"]
@@ -1922,4 +1923,49 @@ def test_a_deep_thought_is_not_used_to_measure_tokens_per_character(tmp_path):
     life.inner.affect.arousal = 0.75
     life.run(max_steps=1)
     assert decisions(life)[0]["depth"] == "deep" and "tokens_per_char" not in life.meta
+
+
+def test_it_sorts_the_day_once_a_day(tmp_path):
+    """睡够了就醒以后，一夜会睡成两觉（审查的真回路试算：精力低的个体整觉每天 1.8 次）。离上一次整理不到半天的那一觉，
+    身体照样睡，但不再整理：整理的钱只花一次，“昨天”也不会变成两觉之间醒着的那两个钟头；这段时间里的事留到下一次一起整理。"""
+    clock = FakeClock(local(21))
+    client = Script(["困了。\n→ 歇：睡", "醒了。", "还是困。\n→ 歇：睡", "又醒了。", "困了。\n→ 歇：睡", "醒了。"],
+                    other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "M53", clock=clock)
+    tidied = lambda: [c for c in client.calls if c.kind == "consolidate"]   # noqa: E731
+    life.memory.add_episode("白天做了件事", clock.now(), 0, intensity=0.5)
+    life.inner.vitals.sleep_pressure = 0.5
+    start = clock.now()
+    life.run(max_steps=2)                                    # 晚上九点睡下：5.5 小时，整理
+    first = events(life, "sleep")[0]
+    assert len(tidied()) == 1 and first["consolidated"] is True
+    assert events(life, "wake")[0]["at"] == pytest.approx(start + 5.5 * 3600, abs=300)   # 醒来的钟点记在日志里（它的时钟）
+    assert life.self_.today[0].startswith("（昨天）")
+    yesterday = life.self_.today[0]
+    life.memory.add_episode("半夜醒着的时候想通了一件事", clock.now(), 2, intensity=0.5)
+    life.inner.vitals.sleep_pressure, life.inner.affect.arousal = 0.4, 0.7
+    life.run(max_steps=2)                                    # 凌晨又睡下，四个多钟头——离上一次整理才五个多钟头
+    second = events(life, "sleep")[1]
+    assert len(tidied()) == 1 and second["consolidated"] is False and second["skipped"] == "recent"
+    assert second["hours"] == pytest.approx(4.5, abs=0.3) and events(life, "nap") == []
+    assert f"我睡了大约 {round(second['hours'])} 小时，刚醒。" in thoughts(client)[3].prompt
+    assert life.self_.today[0] == yesterday                  # 昨天还是昨天
+    before, after = (d["affect"]["arousal"] for d in decisions(life)[2:4])
+    assert after < before - 0.05                             # 睡了一觉，绷着的劲缓了一些（和小睡一样）
+    clock.advance(10 * 3600)
+    life.inner.vitals.sleep_pressure = 0.8
+    life.run(max_steps=2)                                    # 到了下午：离上一次整理过了半天，照常整理，半夜的事也在里面
+    assert len(tidied()) == 2 and "半夜醒着的时候想通了一件事" in tidied()[-1].prompt
+    assert events(life, "sleep")[2]["consolidated"] is True
+
+
+def test_the_old_body_sorts_after_every_long_sleep_as_before(tmp_path):
+    clock = FakeClock(local(21))
+    client = Script(["困了。\n→ 歇：睡", "醒了。", "还是困。\n→ 歇：睡", "又醒了。"], other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "M54", cfg=sim_cfg(tmp_path, old_body=True), clock=clock)
+    for pressure in (0.5, 0.9):
+        life.memory.add_episode("做了件事", clock.now(), life.tick, intensity=0.5)
+        life.inner.vitals.sleep_pressure = pressure
+        life.run(max_steps=2)
+    assert [e["consolidated"] for e in events(life, "sleep")] == [True, True]
 
