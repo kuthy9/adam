@@ -616,3 +616,163 @@ def test_cells_that_could_not_be_had_are_left_out_of_the_reading_and_listed(tmp_
     assert not [g for g in key.values() if g["part"] == 2 and (g["life"], g["event"], g["run"]) == ("x-b", "好", 1)]
     assert len(key) == 18 + 12 - 2
     assert "x-a · 清单 · 慌 · 只有字" in side and "Content Exists Risk" in side and "x-b · 好 · 只有机制 · 第 2 遍" in side
+
+
+# ---------- 命令行：跑、接着跑、大模型盲分、重写报告 ----------
+
+def stopped(tmp_path, *lives):
+    """几条停了一阵的命（存档不是刚写的）。"""
+    import os
+    cfg = None
+    for life in lives:
+        cfg = a_life(tmp_path, life, steps=12)
+        old = (tmp_path / "data" / "lives" / life / "life.json")
+        os.utime(old, (old.stat().st_atime - 3600, old.stat().st_mtime - 3600))
+    return cfg
+
+
+def samples_of(tmp_path, name):
+    return [json.loads(l) for l in (tmp_path / "logs" / "bench" / name / "samples.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_run_writes_samples_and_can_be_resumed(tmp_path, capsys):
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    before = digest(tmp_path / "data")
+    args = ["run", "--lives", "t1-a", "--name", "b1", "--samples", "3", "--runs", "1", "--workers", "1", "--tmp", str(tmp_path / "w")]
+    brain = Says(cost=0.01)
+    assert bench.main(args + ["--cap", "0.5"], cfg=cfg, client=brain) == 2          # 花到上限：停下，说清楚做到哪了
+    out = tmp_path / "logs" / "bench" / "b1"
+    first = samples_of(tmp_path, "b1")
+    cells = {bench._key(r) for r in first}
+    assert 0 < len(cells) < 26 and all(sum(bench._key(r) == c for r in first) in (3, 12) for c in cells)   # 只有做完的格
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    assert 0.5 <= meta["spent"] < 0.6 and meta["cap"] == 0.5 and meta["lives"] == ["t1-a"] and (out / "旁证.md").is_file()
+    assert "上限" in capsys.readouterr().out
+    asked = len(brain.asked)
+    assert bench.main(args + ["--cap", "5"], cfg=cfg, client=brain) == 0           # 提高上限再跑：只做没做完的
+    rows = samples_of(tmp_path, "b1")
+    assert len({bench._key(r) for r in rows}) == 2 * 10 + 2 * 3 * 1 and len(rows) == 20 * 3 + 6 * 12
+    assert len({(bench._key(r), r["i"]) for r in rows}) == len(rows)               # 没有重复的行
+    assert [r for r in rows if bench._key(r) in cells] == first                    # 上一次做完的原样留着
+    assert len(brain.asked) - asked == len(rows) - len(first) + sum(r.kind != "thought" for r in brain.asked[asked:])
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    assert meta["spent"] == pytest.approx(0.01 * len(brain.asked), abs=0.011) and meta["version"] and meta["failed"] == []
+    for name in ("盲读.md", "盲读-其余.md", "答案.md", "key.json", "旁证.md"):
+        assert (out / name).is_file()
+    asked = len(brain.asked)
+    assert bench.main(args + ["--cap", "5"], cfg=cfg, client=brain) == 0 and len(brain.asked) == asked   # 都做完了：再跑一次什么都不问
+    assert digest(tmp_path / "data") == before and not list((tmp_path / "w").iterdir())
+    # 存下来的样本：第一部分一格里只有第一行带着原话（一格的几遍问的是同一刻），读回来的时候补齐
+    assert sum("prompt" in r for r in rows if r["part"] == 1) == 20
+    loaded = bench.load_rows(out / "samples.jsonl")
+    assert all(r["prompt"] and r["system"] for r in loaded) and len(loaded) == len(rows)
+
+
+def test_quick_is_two_lives_three_samples_one_run(tmp_path):
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a", "t1-b", "t1-c")
+    assert bench.main(["run", "--lives", "t1-a", "t1-b", "t1-c", "--name", "try", "--quick", "--part", "1", "--tmp", str(tmp_path / "w")],
+                      cfg=cfg, client=Says()) == 0
+    rows = samples_of(tmp_path, "try")
+    assert {r["life"] for r in rows} == {"t1-a", "t1-b"} and {r["part"] for r in rows} == {1} and len(rows) == 2 * 20 * 3
+    key = json.loads((tmp_path / "logs" / "bench" / "try" / "key.json").read_text(encoding="utf-8"))
+    assert len(key) == 2 * 2 * 3 and all(len(p["i"]) == 1 for g in key.values() for p in g["piles"].values())   # 每格 3 遍：一堆放 1 个
+    assert bench.main(["run", "--lives", "t1-a", "--name", "p2", "--samples", "1", "--runs", "2", "--part", "2", "--tmp", str(tmp_path / "w")],
+                      cfg=cfg, client=Says()) == 0
+    rows = samples_of(tmp_path, "p2")
+    assert {r["part"] for r in rows} == {2} and len(rows) == 2 * 3 * 2 * 12 and {r["run"] for r in rows} == {0, 1}
+
+
+def test_a_life_that_is_missing_or_still_running_is_refused_before_anything_is_spent(tmp_path, capsys):
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    brain = Says()
+    assert bench.main(["run", "--lives", "t1-a", "nobody", "--name", "x"], cfg=cfg, client=brain) == 1
+    assert "nobody" in capsys.readouterr().out and not brain.asked and not (tmp_path / "logs" / "bench").exists()
+    a_life(tmp_path, "t1-b", steps=5)                                              # 存档刚刚写过：它可能正在跑
+    assert bench.main(["run", "--lives", "t1-b", "--name", "x"], cfg=cfg, client=brain) == 1
+    assert "t1-b" in capsys.readouterr().out and not brain.asked
+    assert bench.main(["run", "--lives", "t1-b", "--name", "x", "--force", "--quick", "--part", "1", "--tmp", str(tmp_path / "w")],
+                      cfg=cfg, client=brain) == 0 and brain.asked
+
+
+def test_a_cell_that_breaks_is_reported_and_the_rest_goes_on(tmp_path, capsys, monkeypatch):
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    real = bench.one_moment
+
+    def flaky(cfg, life_id, **kw):
+        if (kw["front"], kw["emotion"], kw["arm"]) == ("空着", "低落", "只有字"):
+            raise RuntimeError("拷贝坏了")
+        return real(cfg, life_id, **kw)
+
+    monkeypatch.setattr(bench, "one_moment", flaky)
+    assert bench.main(["run", "--lives", "t1-a", "--name", "b", "--quick", "--part", "1", "--tmp", str(tmp_path / "w")], cfg=cfg, client=Says()) == 1
+    rows = samples_of(tmp_path, "b")
+    meta = json.loads((tmp_path / "logs" / "bench" / "b" / "meta.json").read_text(encoding="utf-8"))
+    assert len({bench._key(r) for r in rows}) == 19 and len(meta["failed"]) == 1 and "拷贝坏了" in meta["failed"][0]
+    assert "拷贝坏了" in capsys.readouterr().out
+    assert "t1-a · 空着 · 低落 · 只有字" in (tmp_path / "logs" / "bench" / "b" / "旁证.md").read_text(encoding="utf-8")
+
+
+def test_cells_the_brain_would_not_answer_are_done_again_and_the_old_rows_do_not_stay(tmp_path):
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    args = ["run", "--lives", "t1-a", "--name", "r", "--samples", "2", "--runs", "1", "--tmp", str(tmp_path / "w")]
+    assert bench.main(args, cfg=cfg, client=Says(fail=LLMUnavailable("HTTP 503", retry=True))) == 0
+    first = samples_of(tmp_path, "r")
+    assert len(first) == 20 * 2 + 6 * 1 and all(r["error"] for r in first)       # 每一格、每一段的第一步都记下了“没答上来”
+    side = (tmp_path / "logs" / "bench" / "r" / "旁证.md").read_text(encoding="utf-8")
+    assert "HTTP 503" in side and json.loads((tmp_path / "logs" / "bench" / "r" / "key.json").read_text(encoding="utf-8")) == {}
+    assert bench.main(args, cfg=cfg, client=Says()) == 0                          # 大脑好了再跑：这些格重做，旧的那几行不留
+    rows = samples_of(tmp_path, "r")
+    assert len(rows) == 20 * 2 + 6 * 12 and not any(r["error"] for r in rows)
+
+
+class Judge:
+    """假的评分人：哪一堆里有那几个字就挑哪一堆，都没有就说一样。"""
+
+    def __init__(self):
+        self.asked = []
+
+    def complete(self, req):
+        self.asked.append(req)
+        a = req.prompt.split("【A】")[1].split("【B】")[0]
+        b = req.prompt.split("【B】")[1].split("【答】")[0]
+        hit = ["慌" in s or "压着" in s for s in (a, b)]
+        pick = "same" if hit[0] == hit[1] else ("A" if hit[0] else "B")
+        return LLMResult(json.dumps({"pick": pick}), 500, 10, 0.0005)
+
+
+def test_judge_pairs_each_way_against_the_calm_one_and_reports_how_often_it_is_right(tmp_path):
+    bench = _load()
+    cfg = base_cfg(tmp_path)
+    out = tmp_path / "logs" / "bench" / "j1"
+    rows = fake_rows()
+    out.mkdir(parents=True)
+    bench.save_rows(out / "samples.jsonl", rows)
+    assert bench.main(["report", "--name", "j1"], cfg=cfg, client=None) == 0        # 不调用模型，写出盲读和答案
+    key = json.loads((out / "key.json").read_text(encoding="utf-8"))
+    judge = Judge()
+    assert bench.main(["judge", "--name", "j1", "--cap", "1"], cfg=cfg, client=judge) == 0
+    got = [json.loads(l) for l in (out / "judge.jsonl").read_text(encoding="utf-8").splitlines()]
+    ones, twos = [g for g in got if g["part"] == 1], [g for g in got if g["part"] == 2]
+    assert len(ones) == 18 * 3 and len(twos) == 12 * 2 * 3 == len(judge.asked) - len(ones)   # 每组：三种给法各对一次平静；两种给法 × 三段
+    assert all(not any(w in r.prompt for w in ("只有机制", "只有字", "都有", "余波关掉", "照常")) for r in judge.asked)
+    assert {g["pick"] for g in got} <= {"A", "B", "same"} and len({g["order"] for g in got}) == 2    # 谁在前谁在后是打乱的
+    by = lambda emo, arm: [g for g in ones if (g["emotion"], g["arm"]) == (emo, arm)]   # noqa: E731
+    assert all(g["right"] for g in by("慌", "都有")) and not any(g["right"] for g in by("慌", "只有字"))
+    assert all(g["pick"] == "same" and g["same_input"] for g in by("低落", "只有机制"))
+    assert all(g["right"] for g in twos if (g["event"], g["way"], g["seg"]) == ("坏", "照常", 0))
+    assert not any(g["right"] for g in twos if g["seg"] == 2)
+    side = (out / "旁证.md").read_text(encoding="utf-8")
+    line = lambda *cells: next((l for l in side.splitlines() if all(c in l for c in cells)), "")   # noqa: E731
+    assert "大模型盲分" in side and "100%" in line("| 慌 |", "都有", "挑对") and "0%" in line("| 慌 |", "只有字", "挑对")
+    assert "100%" in line("| 坏 |", "照常", "紧接着", "挑对") and "0%" in line("| 坏 |", "照常", "再过三个钟头", "挑对")
+    # 输入和平静一字不差的那些（安慰剂）单列一行：低落的“只有机制”全是这种，慌的全不是
+    assert "没区别 100%" in line("| 低落 |", "安慰剂") and line("| 低落 |", "不一样的") == ""
+    assert line("| 慌 |", "不一样的") and line("| 慌 |", "安慰剂") == ""
+    asked = len(judge.asked)
+    assert bench.main(["judge", "--name", "j1"], cfg=cfg, client=judge) == 0 and len(judge.asked) == asked     # 评过的不再评
+    assert set(key) == {g["group"] for g in got}

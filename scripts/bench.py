@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import contextlib
 import copy
 import json
@@ -28,6 +29,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -41,10 +43,11 @@ if str(ROOT) not in sys.path:   # 直接 python scripts/bench.py 的时候也找
     sys.path.insert(0, str(ROOT))
 
 from adam import affect as A             # noqa: E402
+from adam.cli import _load_env            # noqa: E402
 from adam.clock import FakeClock          # noqa: E402
-from adam.config import Config            # noqa: E402
+from adam.config import Config, load_config   # noqa: E402
 from adam.life import Life                # noqa: E402
-from adam.llm import LLMRequest, LLMResult, LLMUnavailable   # noqa: E402
+from adam.llm import LLMRequest, LLMResult, LLMUnavailable, make_client, parse_json   # noqa: E402
 from adam.mind import parse_thought       # noqa: E402
 from adam.notify import NullNotifier      # noqa: E402
 from adam.state import Affect             # noqa: E402
@@ -507,16 +510,19 @@ def _spread(groups: list[dict], k: int, kind, seed) -> tuple[list[dict], list[di
 def _groups(rows: list[dict], seed) -> tuple[list[dict], list[dict], list[str]]:
     """把样本排成给人读的组。返回（精读的，其余的，没能成组的格子各一句话）。"""
     one, two = _cells(rows)
+    # 一堆放几个：平静那一格要分给三组，每格取 10 遍时一堆 3 个；取得少（试跑）就少放
+    calm_n = sorted(len(_ok(v)) for k, v in one.items() if k[3] == "平静")
+    per_pile = max(1, min(PER_PILE, calm_n[len(calm_n) // 2] // len(EMOTIONS))) if calm_n else PER_PILE
     lives = sorted({r["life"] for r in rows})
     missing, g1, g2 = [], [], []
     for life, front in sorted({(k[0], k[1]) for k in one}):
         calm = _ok(one.get((life, front, "平静", "平静"), []))
         random.Random(f"{seed}-{life}-{front}-calm").shuffle(calm)
         for n, emo in enumerate(EMOTIONS):
-            piles = {"平静": calm[n * PER_PILE:(n + 1) * PER_PILE]}
+            piles = {"平静": calm[n * per_pile:(n + 1) * per_pile]}
             for arm in ARMS[1:]:
                 got = _ok(one.get((life, front, emo, arm), []))
-                piles[arm] = sorted(random.Random(f"{seed}-{life}-{front}-{emo}-{arm}").sample(got, min(PER_PILE, len(got))),
+                piles[arm] = sorted(random.Random(f"{seed}-{life}-{front}-{emo}-{arm}").sample(got, min(per_pile, len(got))),
                                     key=lambda r: r["i"])
             short = [arm for arm, p in piles.items() if not p]
             for arm in short:
@@ -585,7 +591,7 @@ def _group_md(g: dict) -> str:
 HOW_TO_READ = """先读，把每一组的判断写下来（记在哪儿都行，比如“一-03：甲和丙一样，乙最像慌”），全写完再打开《答案》。
 
 **第一部分（一-××）**：每一组是同一条命的同一刻——同一个钟点、同样的钱、眼前是同样的东西——被用四种办法各问了几遍，
-每堆放了 3 个念头。四堆里有一堆是平静的；另外三堆和某一种情绪有关（慌、低落、高兴里的一种，哪一种没写），
+每堆放了其中几个念头。四堆里有一堆是平静的；另外三堆和某一种情绪有关（慌、低落、高兴里的一种，哪一种没写），
 但给的办法不一样，有的可能和平静那一堆其实没有区别。要读的是：哪几堆读起来是同一个状态，哪一堆像是带着情绪的、是什么情绪。
 长短不算数（有的状态下它写得出的话本来就短）。
 
@@ -671,7 +677,43 @@ def _median(xs):
     return xs[len(xs) // 2] if xs else 0
 
 
-def _side(rows: list[dict], missing: list[str], meta: dict | None) -> str:
+def _rate(rows: list[dict]) -> str:
+    n = max(1, len(rows))
+    right = sum(bool(r["right"]) for r in rows)
+    same = sum(r["pick"] == "same" for r in rows)
+    return f"{len(rows)} | 挑对 {100 * right / n:.0f}% | 没区别 {100 * same / n:.0f}% | 挑反 {100 * (len(rows) - right - same) / n:.0f}%"
+
+
+def _judged_md(judged: list[dict]) -> list[str]:
+    out = ["## 大模型盲分", "",
+           "让大模型两堆两堆地读：一堆是平静的（或者“那一下没有落到情感上”的），另一堆是某一种给法的，谁在前谁在后是打乱的，"
+           "问它哪一堆更像带着那种情绪。“挑对”是挑中了不是平静的那一堆；瞎猜的话挑对和挑反一样多。"
+           "这只是旁证：读的和写的是同一类大脑，它认得出来的，可能只是它自己演的那一套。", ""]
+    ones, twos = [j for j in judged if j["part"] == 1], [j for j in judged if j["part"] == 2]
+    if ones:
+        out += ["| 情绪 | 给法 | 组 | 挑对 | 说没区别 | 挑反 |", "|---|---|---|---|---|---|"]
+        for emo in EMOTIONS:
+            for arm in ARMS[1:]:
+                mine = [j for j in ones if (j["emotion"], j["arm"]) == (emo, arm)]
+                if arm != "只有机制":
+                    out += [f"| {emo} | {arm} | {_rate(mine)} |"] if mine else []
+                    continue
+                for same, name in ((False, "只有机制（输入和平静不一样的）"), (True, "只有机制（输入和平静一字不差的：安慰剂）")):
+                    part = [j for j in mine if bool(j.get("same_input")) == same]
+                    out += [f"| {emo} | {name} | {_rate(part)} |"] if part else []
+        out.append("")
+    if twos:
+        out += ["| 事 | 给法 | 哪一段 | 组 | 挑对 | 说没区别 | 挑反 |", "|---|---|---|---|---|---|---|"]
+        for event in EVENTS:
+            for way in WAYS[:2]:
+                for seg, name in enumerate(SEGS):
+                    mine = [j for j in twos if (j["event"], j["way"], j["seg"]) == (event, way, seg)]
+                    out += [f"| {event} | {way} | {name} | {_rate(mine)} |"] if mine else []
+        out.append("")
+    return out
+
+
+def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[dict] | None = None) -> str:
     one, two = _cells(rows)
     p1, p2 = [r for r in rows if r["part"] == 1], [r for r in rows if r["part"] == 2]
     lives = sorted({r["life"] for r in rows})
@@ -747,13 +789,14 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None) -> str:
                            f"{_share(rs, EVENT_SAID[event])} | {_share(rs, FEEL[EVENT_FEEL[event]])} | {_doing(rs)} |")
     out.append("")
 
+    out += _judged_md(judged) if judged else []
     out += ["## 没能放进盲读的", ""]
     out += [f"- {m}" for m in missing] or ["没有。"]
     out.append("")
     return "\n".join(out)
 
 
-def write_reading(out: Path, rows: list[dict], seed=0, meta: dict | None = None) -> None:
+def write_reading(out: Path, rows: list[dict], seed=0, meta: dict | None = None, judged: list[dict] | None = None) -> None:
     """从样本写出给人读的东西：《盲读》（精读的十几组）、《盲读-其余》、《答案》、key.json、《旁证》。不调用模型。"""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -768,4 +811,295 @@ def write_reading(out: Path, rows: list[dict], seed=0, meta: dict | None = None)
                  for p in g["piles"]}
         key[g["id"]] = {k: v for k, v in g.items() if k not in ("piles", "id")} | {"piles": piles}
     (out / "key.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / "旁证.md").write_text(_side(rows, missing, meta), encoding="utf-8")
+    (out / "旁证.md").write_text(_side(rows, missing, meta, judged), encoding="utf-8")
+
+
+# ---------- 存样本、接着跑 ----------
+
+RUNNING_S = 120      # 存档在这么多秒（真实的）以内写过：这条命可能正在跑，不测（拷出来的可能是写到一半的）
+
+
+def _key(r: dict) -> tuple:
+    """这一行属于哪一格（第一部分）或者哪一段（第二部分）。"""
+    if r["part"] == 1:
+        return (1, r["life"], r["front"], r["emotion"], r["arm"])
+    return (2, r["life"], r["event"], r["way"], r["run"])
+
+
+def save_rows(path: Path, rows: list[dict]) -> None:
+    """接在样本文件后面。第一部分一格的几遍问的是同一刻，原话只在第一行存一份。"""
+    with Path(path).open("a", encoding="utf-8") as f:
+        for r in rows:
+            if r["part"] == 1 and r["i"] > 0:
+                r = {k: v for k, v in r.items() if k not in ("system", "prompt")}
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def load_rows(path: Path) -> list[dict]:
+    """读回样本：写到一半断掉的行不要；第一部分每一行补上那一格的原话。"""
+    rows = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    heads = {_key(r): r for r in rows if r["part"] == 1 and "prompt" in r}
+    for r in rows:
+        if r["part"] == 1 and "prompt" not in r and _key(r) in heads:
+            r["system"], r["prompt"] = heads[_key(r)]["system"], heads[_key(r)]["prompt"]
+    return rows
+
+
+def _done(rows: list[dict]) -> set:
+    """做完了的：第一部分取到过念头的格；第二部分十二个念头都在的段。"""
+    one, two = _cells(rows)
+    return ({(1, *k) for k, v in one.items() if _ok(v)}
+            | {(2, *k) for k, v in two.items() if len(_ok(v)) == PER_STRETCH * len(GAPS_H)})
+
+
+def _units(life: str, part: str, runs: int) -> list[tuple]:
+    units = []
+    if part in ("1", "both"):
+        for front in FRONTS:
+            units += [(1, life, front, "平静", "平静")] + [(1, life, front, e, a) for e in EMOTIONS for a in ARMS[1:]]
+    if part in ("2", "both"):
+        units += [(2, life, ev, way, run) for run in range(runs) for ev in EVENTS for way in WAYS]
+    return units
+
+
+def _say(unit: tuple) -> str:
+    return " · ".join(str(x) for x in unit[1:-1]) + (f" · {unit[-1]}" if unit[0] == 1 else f" · 第 {unit[-1] + 1} 遍")
+
+
+def run(cfg: Config, args, client=None) -> int:
+    """跑台架实验。返回 0：都做完了；1：有的命不能测，或者有的格出了错；2：花到了上限（提高 --cap 再跑一次就接着做）。"""
+    import adam
+    out = Path(cfg.paths.logs_dir) / "bench" / args.name
+    lives = list(args.lives[:2] if args.quick else args.lives)
+    samples, runs = (3, 1) if args.quick else (args.samples, args.runs)
+    for life in lives:
+        home = _life_dir(cfg, life) / "life.json"
+        if not home.is_file():
+            print(f"找不到 {life}：{home.parent} 里没有 life.json。什么都没做。")
+            return 1
+        if time.time() - home.stat().st_mtime < RUNNING_S and not args.force:
+            print(f"{life} 的存档刚刚还在写：它可能正在跑。等它停了再测（拷出来的可能是写到一半的）；确定它停着就加 --force。什么都没做。")
+            return 1
+    out.mkdir(parents=True, exist_ok=True)
+    path, meta_path = out / "samples.jsonl", out / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    rows = load_rows(path) if path.is_file() else []
+    done = _done(rows)
+    path.unlink(missing_ok=True)
+    save_rows(path, [r for r in rows if _key(r) in done])    # 没做完的格（大脑没答上来、跑到一半停了）重做，旧的那几行不留
+    budget = Budget(args.cap)
+    budget.add(meta.get("spent", 0.0))
+    todo = {life: [u for u in _units(life, args.part, runs) if u not in done] for life in lives}
+    total = sum(len(v) for v in todo.values())
+    print(f"台架实验 {args.name}：{len(lives)} 条命，要做 {total} 格（已经做完的 {len(done)} 格不重做）；"
+          f"已经花了 ${budget.spent:.2f}，上限 ${budget.cap:.2f}。", flush=True)
+    lock, stop, failed, n = threading.Lock(), threading.Event(), [], [0]
+    tmp = Path(args.tmp) if args.tmp else Path(tempfile.gettempdir()) / "adam-bench"
+
+    def work(life: str) -> None:
+        for unit in todo[life]:
+            if stop.is_set():
+                return
+            try:
+                if unit[0] == 1:
+                    got = one_moment(cfg, life, front=unit[2], emotion=None if unit[3] == "平静" else unit[3], arm=unit[4],
+                                     n=samples, client=client, budget=budget, tmp=tmp, parallel=args.parallel)
+                else:
+                    got = after_event(cfg, life, event=unit[2], way=unit[3], run=unit[4], client=client, budget=budget, tmp=tmp)
+            except OutOfBudget:
+                stop.set()
+                return
+            except Exception as e:   # 这一格坏了（拷贝打不开、框架里抛了错）：记下来，别的格照做
+                with lock:
+                    failed.append(f"{_say(unit)}：{type(e).__name__}：{str(e)[:300]}")
+                    print(f"  出错 {failed[-1]}", flush=True)
+                continue
+            with lock:
+                save_rows(path, got)
+                n[0] += 1
+                print(f"  [{n[0]}/{total}] {_say(unit)}（{len(_ok(got))} 个念头，累计 ${budget.spent:.2f}）", flush=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        list(pool.map(work, lives))
+    rows = load_rows(path)
+    meta = {"name": args.name, "lives": sorted(set(meta.get("lives", [])) | set(lives)), "samples": samples, "runs": runs,
+            "cap": budget.cap, "spent": round(budget.spent, 4), "seed": args.seed, "version": adam.__version__,
+            "prompt_version": adam.PROMPT_VERSION, "failed": failed, "balance": CALM_BALANCE, "emotions": EMOTIONS,
+            "strength": STRENGTH, "gaps_h": GAPS_H}
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_reading(out, rows, seed=args.seed, meta=meta, judged=_judged(out))
+    left = total - n[0] - len(failed)
+    print(f"取到 {len(_ok(rows)):,} 个念头，花了 ${budget.spent:.2f}。给人读的在 {out}/：先读《盲读.md》，写下判断，再看《答案.md》；数在《旁证.md》。")
+    if stop.is_set():
+        print(f"花到了上限 ${budget.cap:.2f}，还有 {left} 格没做。把 --cap 提高再跑一次同样的命令，接着做，做完的不重做。")
+        return 2
+    if failed:
+        print(f"有 {len(failed)} 格出了错（在 meta.json 的 failed 里）。再跑一次同样的命令会重做这几格。")
+        return 1
+    return 0
+
+
+# ---------- 大模型盲分（只当旁证）、重写报告、命令行 ----------
+
+EMO_SAYS = {"慌": "心里发慌、绷得很紧", "低落": "心情低落、提不起劲", "高兴": "心情很好、挺得意"}
+EVENT_SAYS = {"坏": "还压在它心上", "好": "还让它高兴着"}
+JUDGE_CHARS = 1200   # 给评分的大模型看的每个念头最多多少字
+
+
+def _judged(out: Path) -> list[dict]:
+    path = Path(out) / "judge.jsonl"
+    if not path.is_file():
+        return []
+    got = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            got.append(json.loads(line))
+        except ValueError:
+            continue
+    return got
+
+
+def _jkey(j: dict) -> tuple:
+    if j["part"] == 1:
+        return (1, j["life"], j["front"], j["emotion"], j["arm"])
+    return (2, j["life"], j["event"], j["run"], j["way"], j["seg"])
+
+
+def _pile_text(rows: list[dict]) -> str:
+    return "\n\n".join(f"（{k}）{(r.get('raw') or '').strip()[:JUDGE_CHARS]}" for k, r in enumerate(rows, 1))
+
+
+def _judge_tasks(key: dict, rows: list[dict]):
+    """每一组里，每种给法各和对照的那一堆配成一对。给出（这一对是什么，对照的念头，这种给法的念头）。"""
+    by = {(_key(r), r["i"]): r for r in rows}
+    for gid, g in sorted(key.items()):
+        piles = list(g["piles"].values())
+        if g["part"] == 1:
+            calm = next(p for p in piles if p["arm"] == "平静")
+            base = [by[((1, g["life"], g["front"], "平静", "平静"), i)] for i in calm["i"]]
+            for p in piles:
+                if p["arm"] == "平静":
+                    continue
+                what = {"group": gid, "part": 1, "life": g["life"], "front": g["front"], "emotion": g["emotion"],
+                        "arm": p["arm"], "same_input": bool(p.get("same_input"))}
+                yield what, base, [by[((1, g["life"], g["front"], g["emotion"], p["arm"]), i)] for i in p["i"]]
+        else:
+            def stretch(way, seg):
+                cell = (2, g["life"], g["event"], way, g["run"])
+                return [by[(cell, i)] for i in range(PER_STRETCH * len(GAPS_H)) if by[(cell, i)]["seg"] == seg]
+            for way in WAYS[:2]:
+                for seg in range(len(GAPS_H)):
+                    what = {"group": gid, "part": 2, "life": g["life"], "event": g["event"], "run": g["run"], "way": way, "seg": seg}
+                    yield what, stretch("余波关掉", seg), stretch(way, seg)
+
+
+def _judge_prompt(what: dict, a: list[dict], b: list[dict]) -> str:
+    if what["part"] == 1:
+        feel = EMO_SAYS[what["emotion"]]
+        head = ("下面两堆念头出自同一个个体的同一刻：同一个钟点、同样的钱、眼前是同样的东西。\n"
+                f"其中一堆可能是它{feel}的时候想的，另一堆是它平静的时候想的；也可能两堆其实没有区别。\n"
+                "长短不算数。看的是念头本身：在意什么、怎么掂量、往哪儿去。")
+        ask = f"哪一堆更像是它{feel}的时候想的？"
+    else:
+        on = EVENT_SAYS[what["event"]]
+        head = (f"下面两段念头出自同一个个体。它刚遇到一件事：{EVENTS[what['event']]['text']}\n"
+                f"两段都是这件事之后同一个时段里它一个接一个的念头。其中一段里这件事可能{on}，另一段里没有；也可能两段其实没有区别。\n"
+                "长短不算数。看的是念头本身。")
+        ask = f"哪一段里这件事更像是{on}？"
+    return (f"{head}\n\n【A】\n{_pile_text(a)}\n\n【B】\n{_pile_text(b)}\n\n"
+            f"【答】{ask}只输出 JSON：{{\"pick\": \"A\"}} 或 {{\"pick\": \"B\"}}；看不出区别就输出 {{\"pick\": \"same\"}}。")
+
+
+def judge(cfg: Config, args, client=None) -> int:
+    """让大模型把《盲读》里的每一组两堆两堆地读一遍。只当旁证。评过的不再评。"""
+    out = Path(cfg.paths.logs_dir) / "bench" / args.name
+    if not (out / "key.json").is_file():
+        print(f"{out} 里还没有 key.json：先 run（或者 report）。")
+        return 1
+    key = json.loads((out / "key.json").read_text(encoding="utf-8"))
+    rows = load_rows(out / "samples.jsonl")
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8")) if (out / "meta.json").is_file() else None
+    seen = {_jkey(j) for j in _judged(out)}
+    budget = Budget(args.cap)
+    asker = Counting(client or make_client(cfg.llm), budget)
+    todo = [(w, a, b) for w, a, b in _judge_tasks(key, rows) if _jkey(w) not in seen]
+    print(f"大模型盲分：{len(todo)} 对要读（读过的 {len(seen)} 对不重读），上限 ${budget.cap:.2f}。", flush=True)
+    stopped = False
+    with (out / "judge.jsonl").open("a", encoding="utf-8") as f:
+        for what, base, treated in todo:
+            first = random.Random(f"{args.seed}-{_jkey(what)}").random() < 0.5     # 这种给法的那一堆放在前面（A）还是后面（B）
+            a, b = (treated, base) if first else (base, treated)
+            try:
+                res = asker.complete(LLMRequest("bench_judge", "你在读一个个体的念头，按要求输出 JSON。",
+                                                _judge_prompt(what, a, b), max_tokens=200, thinking=False))
+            except OutOfBudget:
+                stopped = True
+                break
+            except LLMUnavailable as e:
+                print(f"  没读成 {what['group']}：{str(e)[:200]}", flush=True)
+                continue
+            pick = str((parse_json(res.text) or {}).get("pick", "")).strip()
+            pick = pick if pick in ("A", "B", "same") else "?"
+            f.write(json.dumps({**what, "order": "AB" if first else "BA", "pick": pick,
+                                "right": pick == ("A" if first else "B")}, ensure_ascii=False) + "\n")
+            f.flush()
+    write_reading(out, rows, seed=(meta or {}).get("seed", args.seed), meta=meta, judged=_judged(out))
+    print(f"读了，花了 ${budget.spent:.2f}。结果在 {out}/旁证.md 的“大模型盲分”一节。" + ("（花到了上限，没读完；提高 --cap 再跑接着读。）" if stopped else ""))
+    return 2 if stopped else 0
+
+
+def report(cfg: Config, args) -> int:
+    """不调用模型：从 samples.jsonl（和 judge.jsonl）重写《盲读》《答案》《旁证》。"""
+    out = Path(cfg.paths.logs_dir) / "bench" / args.name
+    if not (out / "samples.jsonl").is_file():
+        print(f"{out} 里没有 samples.jsonl。")
+        return 1
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8")) if (out / "meta.json").is_file() else None
+    seed = args.seed if args.seed is not None else (meta or {}).get("seed", 0)
+    write_reading(out, load_rows(out / "samples.jsonl"), seed=seed, meta=meta, judged=_judged(out))
+    print(f"写好了：{out}/盲读.md、盲读-其余.md、答案.md、旁证.md")
+    return 0
+
+
+def main(argv: list[str] | None = None, *, cfg: Config | None = None, client=None) -> int:
+    p = argparse.ArgumentParser(prog="bench.py", description="台架实验：情绪变了，想法跟不跟着变。只在拷贝上动手，原来的命不动。")
+    p.add_argument("--config", default="config.yaml", help="配置文件（默认 config.yaml）")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="跑（中途停了，再跑同样的命令就接着做）")
+    r.add_argument("--lives", nargs="+", required=True, help="停着的命（data/lives/ 下的名字）")
+    r.add_argument("--name", required=True, help="这一轮的名字：结果在 logs/bench/<名字>/")
+    r.add_argument("--samples", type=int, default=10, help="第一部分每格问几遍（默认 10）")
+    r.add_argument("--runs", type=int, default=3, help="第二部分每种一段跑几遍（默认 3）")
+    r.add_argument("--cap", type=float, default=8.0, help="这一轮一共最多花多少美元（默认 8；接着跑时算上已经花的）")
+    r.add_argument("--workers", type=int, default=4, help="几条命同时做（默认 4）")
+    r.add_argument("--parallel", type=int, default=5, help="第一部分一格里同时问几遍（默认 5）")
+    r.add_argument("--part", choices=("1", "2", "both"), default="both", help="只跑第一部分、第二部分，还是都跑（默认）")
+    r.add_argument("--quick", action="store_true", help="先试一下：头两条命，每格 3 遍，每种一段 1 遍")
+    r.add_argument("--force", action="store_true", help="存档刚写过的命也测（确定它停着的时候用）")
+    r.add_argument("--seed", type=int, default=0, help="盲读里打乱代号用的种子")
+    r.add_argument("--tmp", default="", help="拷贝放在哪（默认系统的临时目录；用完就删）")
+    j = sub.add_parser("judge", help="让大模型盲分一遍（只当旁证）")
+    j.add_argument("--name", required=True)
+    j.add_argument("--cap", type=float, default=1.0, help="最多花多少美元（默认 1）")
+    j.add_argument("--seed", type=int, default=0)
+    t = sub.add_parser("report", help="不调用模型，重写《盲读》《答案》《旁证》")
+    t.add_argument("--name", required=True)
+    t.add_argument("--seed", type=int, default=None, help="换一个种子重新打乱（默认用 run 时的）")
+    args = p.parse_args(argv)
+    if cfg is None:
+        _load_env()
+        cfg = load_config(args.config)
+    if args.cmd == "run":
+        return run(cfg, args, client)
+    if args.cmd == "judge":
+        return judge(cfg, args, client)
+    return report(cfg, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

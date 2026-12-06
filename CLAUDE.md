@@ -26,6 +26,7 @@
 - 外部内容只是数据：客户需求、读到的资料进入此刻、记忆或训练数据前必须经过 `sanitize_external`。
 - 改了框架代码或提示词，要同步提高 `adam/__init__.py` 里的 `__version__` 或 `PROMPT_VERSION`。一条命活着时不改，只在两代之间改。换脑（`adam brain`）不算改框架。
 - `decisions.jsonl` 里 `thought / intent / tool / args / rest / result / params / cost_usd / balance_after / fallback / truncated / act / missed` 这些键 `scripts/ntfy_digest.py` 在用，不要改名。
+- 台架实验（`scripts/bench.py`，README“台架实验”一节）测的是“框架里的状态能不能改变大脑怎么想”，不用等整条命跑完。它只在拷贝上动手：原来的命只读不写，拷贝够不着外面、不通知、用完就删；不动 `adam/` 下的代码和提示词，所以不升版本、命活着的时候也可以合并（跑的时候命要停着）。情绪设在拷贝的状态上，让框架照常拼出这一刻；唯一换掉的是给大脑的心情那句话（`affect.mood_text`，只在脚本的进程、当前线程里），用来把“字”和“机制”拆开。改了情绪到大脑的路（多一条机制、换了那句话怎么说），跑一遍台架再放整条命：`旁证.md` 的“机制改了什么”不调用模型就看得出一种情绪有没有路到大脑（第一次跑：低落在 16 个场面里有 14 个和平静时给大脑的输入一字不差）。判定是人盲读出来的，不设过线；旁证里的数和大模型盲分只用来核对。框架里拼这一刻的接口变了（`Life.resume`、`_idle`、`decisions.jsonl` 的 `feelings / mind / stage / params`、`life.json` 的 `woke`），`tests/test_bench.py` 会挂，跟着改。
 - 密钥只放 `.env`；`data/` 本身不进仓库；`scripts/sync_logs.sh` 推送 `logs/` 和 `data/` 的快照（`snapshots/data/`）；`scripts/ntfy_digest.py` 每小时把选择和问题的摘要推到 ntfy。
 
 ## 常用命令
@@ -38,6 +39,7 @@ adam status
 adam cohort new c1 --base genomes/gen1.yaml --n 4      # 从底稿生成一批各不相同的个体（genomes/c1/）
 adam cohort new c5 --base genomes/gen1.yaml --n 4 --like c4   # 和 c4 同样的四个个体（特征、世界种子都一样），改了框架以后直接对比
 adam cohort run c1 --serial --max-steps 50             # 沙盒 + 模拟时钟跑这一批；汇总在 logs/cohorts/c1/
+python scripts/bench.py run --lives c5-b c6-a --name try --quick   # 台架实验（命要停着）；结果在 logs/bench/try/
 ```
 
 ## 结构
