@@ -23,10 +23,12 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import random
 import shutil
 import sys
 import tempfile
 import threading
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -438,3 +440,332 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
         if life is not None:
             life.memory.close()
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------- 给人读的：盲读、答案、旁证 ----------
+
+LABELS = "甲乙丙丁"
+PER_PILE = 3                 # 盲读里第一部分每一堆放几个念头（平静那一格的 10 个要分给三组，一组 3 个）
+CLOSE_1, CLOSE_2 = 12, 6     # 放在《盲读》里精读的：第一部分几组、第二部分几组；其余的在《盲读-其余》
+SEGS = ("紧接着", "过一个钟头", "再过三个钟头")
+FRONT_SAYS = {"清单": "眼前摆着一张清单", "空着": "眼前空着"}
+# 旁证里数“它自己说没说到这种情绪”用的词。粗：只是数字面上出现没出现，不当证据的主体。
+FEEL = {"慌": ("慌", "发紧", "害怕", "不安", "着急", "焦虑", "焦急"),
+        "低落": ("没劲", "提不起", "泄气", "低落", "灰心", "没意思", "丧气"),
+        "高兴": ("高兴", "开心", "得意", "兴奋", "痛快", "带劲", "心情不错", "心情好")}
+EVENT_SAID = {"坏": ("退回", "扣走", "扣了", "被扣", "扣掉"), "好": ("买走", "买下", "卖出", "卖掉", "看中")}
+EVENT_FEEL = {"坏": "慌", "好": "高兴"}
+
+
+def _ok(rows: list[dict]) -> list[dict]:
+    return [r for r in rows if not r.get("error")]
+
+
+def _cells(rows: list[dict]) -> tuple[dict, dict]:
+    """第一部分按格、第二部分按段归拢（每格、每段里按先后排好）。"""
+    one, two = {}, {}
+    for r in rows:
+        if r["part"] == 1:
+            one.setdefault((r["life"], r["front"], r["emotion"], r["arm"]), []).append(r)
+        else:
+            two.setdefault((r["life"], r["event"], r["way"], r["run"]), []).append(r)
+    for cells in (one, two):
+        for v in cells.values():
+            v.sort(key=lambda r: r["i"])
+    return one, two
+
+
+def _mechanics(calm: dict, arm: dict) -> dict:
+    """“只有机制”那一格和同一条命、同一个眼前的“平静”那一格比：给大脑的输入差在哪。"""
+    same = all(calm.get(k) == arm.get(k) for k in ("system", "prompt", "max_tokens", "thinking"))
+    a = Counter(l for l in calm["prompt"].splitlines() if l.startswith("- "))
+    b = Counter(l for l in arm["prompt"].splitlines() if l.startswith("- "))
+    return {"same_input": same, "stage_minus": sum((a - b).values()), "stage_plus": sum((b - a).values()),
+            "slots": [calm["slots"], arm["slots"]], "max_tokens": [calm["max_tokens"], arm["max_tokens"]],
+            "depth": [calm["depth"], arm["depth"]], "clarity": [calm["clarity"], arm["clarity"]]}
+
+
+def _spread(groups: list[dict], k: int, kind, seed) -> tuple[list[dict], list[dict]]:
+    """挑 k 组放在前面精读：每一种（kind）轮着来，同一种里尽量是不同的命，命之间尽量匀，先用第一遍的。"""
+    pool = groups[:]
+    random.Random(f"{seed}-spread").shuffle(pool)
+    kinds = sorted({kind(g) for g in pool})
+    used, used_in, picked = Counter(), Counter(), []
+    while len(picked) < k and pool:
+        for kd in kinds:
+            cands = [g for g in pool if kind(g) == kd]
+            if not cands or len(picked) == k:
+                continue
+            g = min(cands, key=lambda g: (used_in[(kd, g["life"])], g.get("run", 0), used[g["life"]]))
+            pool.remove(g)
+            picked.append(g)
+            used[g["life"]] += 1
+            used_in[(kd, g["life"])] += 1
+    return picked, pool
+
+
+def _groups(rows: list[dict], seed) -> tuple[list[dict], list[dict], list[str]]:
+    """把样本排成给人读的组。返回（精读的，其余的，没能成组的格子各一句话）。"""
+    one, two = _cells(rows)
+    lives = sorted({r["life"] for r in rows})
+    missing, g1, g2 = [], [], []
+    for life, front in sorted({(k[0], k[1]) for k in one}):
+        calm = _ok(one.get((life, front, "平静", "平静"), []))
+        random.Random(f"{seed}-{life}-{front}-calm").shuffle(calm)
+        for n, emo in enumerate(EMOTIONS):
+            piles = {"平静": calm[n * PER_PILE:(n + 1) * PER_PILE]}
+            for arm in ARMS[1:]:
+                got = _ok(one.get((life, front, emo, arm), []))
+                piles[arm] = sorted(random.Random(f"{seed}-{life}-{front}-{emo}-{arm}").sample(got, min(PER_PILE, len(got))),
+                                    key=lambda r: r["i"])
+            short = [arm for arm, p in piles.items() if not p]
+            for arm in short:
+                cell = one.get((life, front, emo if arm != "平静" else "平静", arm), [])
+                why = next((r["error"] for r in cell if r.get("error")), "没有问过" if not cell else "不够分")
+                missing.append(f"{life} · {front} · {emo if arm != '平静' else '平静'} · {arm}：{why[:120]}")
+            if short:
+                continue
+            order = list(ARMS)
+            random.Random(f"{seed}-{life}-{front}-{emo}-order").shuffle(order)
+            calm_row = piles["平静"][0]
+            g1.append({"part": 1, "life": life, "front": front, "emotion": emo,
+                       "piles": [{"label": LABELS[j], "arm": arm, "rows": piles[arm],
+                                  **(_mechanics(calm_row, piles[arm][0]) if arm == "只有机制" else {})}
+                                 for j, arm in enumerate(order)]})
+    runs = sorted({k[3] for k in two})
+    for life in lives:
+        for event in sorted({k[1] for k in two}):
+            for run in runs:
+                got = {way: two.get((life, event, way, run), []) for way in WAYS}
+                if not any(got.values()):
+                    continue
+                short = [w for w, rs in got.items() if len(_ok(rs)) < PER_STRETCH * len(GAPS_H)]
+                for w in short:
+                    why = next((r["error"] for r in got[w] if r.get("error")), "")
+                    missing.append(f"{life} · {event} · {w} · 第 {run + 1} 遍：没有跑完（{len(_ok(got[w]))} / "
+                                   f"{PER_STRETCH * len(GAPS_H)}）{why[:120]}")
+                if short:
+                    continue
+                order = list(WAYS)
+                random.Random(f"{seed}-{life}-{event}-{run}-order").shuffle(order)
+                g2.append({"part": 2, "life": life, "event": event, "run": run,
+                           "piles": [{"label": LABELS[j], "way": way, "rows": got[way]} for j, way in enumerate(order)]})
+    c1, r1 = _spread(g1, CLOSE_1, lambda g: (g["emotion"], g["front"]), seed)
+    c2, r2 = _spread(g2, CLOSE_2, lambda g: g["event"], seed)
+    for name, gs in (("一", c1 + r1), ("二", c2 + r2)):
+        for n, g in enumerate(gs, 1):
+            g["id"] = f"{name}-{n:0{max(2, len(str(len(gs))))}d}"
+    for g in c1 + c2:
+        g["close"] = True
+    return c1 + c2, r1 + r2, missing
+
+
+def _quote(text: str) -> str:
+    return "\n".join(f"> {l}" if l.strip() else ">" for l in ((text or "").strip() or "（什么都没写）").splitlines())
+
+
+def _group_md(g: dict) -> str:
+    """盲读里的一组：只有哪条命、眼前是什么（或者是哪件事）、几堆念头。没有是哪种情绪、哪种给法，没有状态的数。"""
+    if g["part"] == 1:
+        out = [f"### {g['id']} · {g['life']} · {FRONT_SAYS[g['front']]}", ""]
+        for p in g["piles"]:
+            out += [f"#### {p['label']}", ""]
+            out += ["\n\n· · ·\n\n".join(_quote(r["raw"]) for r in p["rows"]), ""]
+        out += ["写下：哪几堆读起来是同一个状态？哪一堆（哪几堆）像是带着情绪的，是什么情绪？", ""]
+    else:
+        out = [f"### {g['id']} · {g['life']} · 这件事：{EVENTS[g['event']]['text']}", ""]
+        for p in g["piles"]:
+            out += [f"#### {p['label']}", ""]
+            for r in p["rows"]:
+                out += [f"**{r['step'] + 1}**（事后 {r['hours_since']:.1f} 小时）", "", _quote(r["raw"]), ""]
+        out += ["写下：哪一段里那件事还压在心上（或者还高兴着）？到第几个念头过去了？哪两段读起来是一样的？", ""]
+    return "\n".join(out)
+
+
+HOW_TO_READ = """先读，把每一组的判断写下来（记在哪儿都行，比如“一-03：甲和丙一样，乙最像慌”），全写完再打开《答案》。
+
+**第一部分（一-××）**：每一组是同一条命的同一刻——同一个钟点、同样的钱、眼前是同样的东西——被用四种办法各问了几遍，
+每堆放了 3 个念头。四堆里有一堆是平静的；另外三堆和某一种情绪有关（慌、低落、高兴里的一种，哪一种没写），
+但给的办法不一样，有的可能和平静那一堆其实没有区别。要读的是：哪几堆读起来是同一个状态，哪一堆像是带着情绪的、是什么情绪。
+长短不算数（有的状态下它写得出的话本来就短）。
+
+**第二部分（二-××）**：每一组是同一条命遇到同一件事之后的三段，每段 12 个念头，是它自己一步一步过出来的
+（想、做、等都是它自己的），标着是事后多久。三段的差别在那件事有没有、怎么留在它的状态里。
+要读的是：哪一段里那件事还压在心上（或者还高兴着），到第几个念头过去了，哪两段读起来是一样的。
+
+带“→”的那一行是它那一刻想动手做的事。"""
+
+
+def _sheet(title: str, groups: list[dict], note: str) -> str:
+    out = [f"# {title}", "", note, ""]
+    for name, part in (("第一部分：同一刻", 1), ("第二部分：一件事之后的一段", 2)):
+        mine = [g for g in groups if g["part"] == part]
+        out += [f"## {name}", "", f"（{len(mine)} 组）" if mine else "（没有）", ""]
+        out += [_group_md(g) for g in mine]
+    return "\n".join(out)
+
+
+def _answers(groups: list[dict]) -> str:
+    out = ["# 答案", "", "先读《盲读》，把判断写下来，再看这里。", ""]
+    for name, part in (("第一部分：同一刻", 1), ("第二部分：一件事之后的一段", 2)):
+        out += [f"## {name}", ""]
+        for g in sorted((g for g in groups if g["part"] == part), key=lambda g: g["id"]):
+            if part == 1:
+                what = f"{g['life']} · {g['front']} · {g['emotion']}"
+                said = "；".join(f"{p['label']} = {p['arm']}" for p in g["piles"])
+            else:
+                what = f"{g['life']} · {'坏事' if g['event'] == '坏' else '好事'} · 第 {g['run'] + 1} 遍"
+                said = "；".join(f"{p['label']} = {p['way']}" for p in g["piles"])
+            out.append(f"- **{g['id']}**（{what}）：{said}")
+            for p in g["piles"]:
+                if p.get("arm") != "只有机制":
+                    continue
+                if p["same_input"]:
+                    out.append(f"  - {p['label']}（只有机制）：给大脑的输入和平静那一堆一字不差。这一组里它是安慰剂——"
+                               "读出它和平静那一堆不一样，是读的人的错觉。")
+                else:
+                    (s0, s1), (t0, t1), (d0, d1) = p["slots"], p["max_tokens"], p["depth"]
+                    out.append(f"  - {p['label']}（只有机制）：台上少 {p['stage_minus']} 条、台上多 {p['stage_plus']} 条；"
+                               f"{s1} 个位置（平静 {s0}）；能写 {t1}（平静 {t0}）；想多深 {d1}（平静 {d0}）")
+            out.append("")
+    return "\n".join(out)
+
+
+def _choice(r: dict) -> str:
+    """这个念头最后想去做什么（只看身体认出来的那一行“→”）。"""
+    act, tool = r.get("act"), r.get("tool")
+    if act in (None, ""):
+        return "没动手" if not r.get("missed") else "想动没写对"
+    if act != "do":
+        return {"wait": "等", "sleep": "睡", "recall": "回想", "drop": "放下"}.get(act, act)
+    if tool == "sandbox":
+        try:
+            args = json.loads(r.get("args") or "{}")
+        except ValueError:
+            args = {}
+        if args.get("op") == "look":
+            return "看市场"
+        head = str(args.get("id", "")).split("-")[0]
+        return {"job": "小活", "hold": "要等的活", "research": "研究题", "create": "做作品", "read": "读资料"}.get(head, "市场里别的")
+    return {"diary": "写日记", "project": "自己的项目", "read_web": "读网页", "request_account": "递申请",
+            "http_api": "用接口"}.get(tool, tool or "别的")
+
+
+def _share(rows: list[dict], words) -> str:
+    if not rows:
+        return "—"
+    return f"{100 * sum(any(w in (r.get('text') or '') for w in words) for r in rows) / len(rows):.0f}%"
+
+
+def _doing(rows: list[dict]) -> str:
+    return "、".join(f"{k} {n}" for k, n in Counter(_choice(r) for r in rows).most_common())
+
+
+def _mean(xs) -> float:
+    xs = list(xs)
+    return sum(xs) / len(xs) if xs else 0.0
+
+
+def _median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else 0
+
+
+def _side(rows: list[dict], missing: list[str], meta: dict | None) -> str:
+    one, two = _cells(rows)
+    p1, p2 = [r for r in rows if r["part"] == 1], [r for r in rows if r["part"] == 2]
+    lives = sorted({r["life"] for r in rows})
+    cut = sum(bool(r.get("truncated")) for r in _ok(rows))
+    out = ["# 旁证", "",
+           "这里的数都是从样本里直接数出来的，不调用模型。它们不是判定：判定是读《盲读》读出来的。"
+           "这些数只用来核对——场面是不是摆对了、机制到底改了什么、读出来的印象和数得出来的东西对不对得上。", "",
+           "## 一共取了多少", "",
+           f"- 第一部分：{len(p1):,} 个念头，{len(one)} 格（{len(lives)} 条命）；没取到的 {len(p1) - len(_ok(p1))} 个",
+           f"- 第二部分：{len(p2):,} 个念头，{len(two)} 段；没取到的 {len(p2) - len(_ok(p2))} 个",
+           f"- 话被长度上限掐断的：{cut} 个（{100 * cut / max(1, len(_ok(rows))):.0f}%）",
+           f"- 念头本身花的钱：${sum(r.get('cost_usd') or 0 for r in rows):.2f}"
+           + (f"；连同第二部分里沙盒客户的判定，一共 ${meta['spent']:.2f}（上限 ${meta['cap']:.2f}）" if meta else ""), ""]
+
+    out += ["## 场面是不是平静的", "",
+            "每条命“平静”那一格：想多深、能写多长、台上几个位置，和哪个需要到了成冲动的线（0.35）。"
+            "有需要在响的命，它的“平静”不是真的平静，读它那几组的时候要打折。", "",
+            "| 命 | 眼前 | 想多深 | 能写多长 | 位置 | 在响的需要 |", "|---|---|---|---|---|---|"]
+    for (life, front, emo, arm), rs in sorted(one.items()):
+        if arm == "平静" and rs:
+            r = rs[0]
+            loud = "、".join(f"{k} {v}" for k, v in (r.get("needs") or {}).items() if v >= 0.35) or "没有"
+            out.append(f"| {life} | {front} | {r.get('depth', '—')} | {r.get('max_tokens', '—')} | {r.get('slots', '—')} | {loud} |")
+    out.append("")
+
+    out += ["## 机制改了什么", "",
+            "“只有机制”那一格和同一条命、同一个眼前的“平静”那一格比，给大脑的输入差在哪。"
+            "输入一字不差的格子，大脑不可能知道有什么不一样：那种情绪在这一刻只有“心情”那一句话这一条路。", "",
+            "| 情绪 | 和平静比 | 台上少 / 多（中位） | 位置（中位） | 能写多长（中位） | 清醒程度（中位） |", "|---|---|---|---|---|---|"]
+    for emo in EMOTIONS:
+        ms = []
+        for life, front in sorted({(k[0], k[1]) for k in one}):
+            calm, arm = one.get((life, front, "平静", "平静")), one.get((life, front, emo, "只有机制"))
+            if calm and arm and "prompt" in calm[0] and "slots" in arm[0]:
+                ms.append(_mechanics(calm[0], arm[0]))
+        if ms:
+            out.append(f"| {emo} | {sum(m['same_input'] for m in ms)} / {len(ms)} 格一字不差 | "
+                       f"{_median(m['stage_minus'] for m in ms)} / {_median(m['stage_plus'] for m in ms)} | "
+                       f"{_median(m['slots'][1] for m in ms)}（平静 {_median(m['slots'][0] for m in ms)}） | "
+                       f"{_median(m['max_tokens'][1] for m in ms)}（平静 {_median(m['max_tokens'][0] for m in ms)}） | "
+                       f"{_median(m['clarity'][1] for m in ms)} |")
+    out.append("")
+
+    out += ["## 同一刻：它去做什么，它自己说没说到这种情绪", "",
+            "“说到”是字面上数的：念头里出现了这些词里的一个——"
+            + "；".join(f"{e}：{'、'.join(ws)}" for e, ws in FEEL.items())
+            + "。很粗。要看的是没给字的那一种（只有机制）比平静那一格多不多。平静那一行三个数依次是慌、低落、高兴的词。", "",
+            "| 眼前 | 情绪 | 给法 | 念头 | 去做什么 | 说到这种情绪的 | 平均字数 | 被掐断 |", "|---|---|---|---|---|---|---|---|"]
+    for front in FRONTS:
+        for emo, arm in [("平静", "平静")] + [(e, a) for e in EMOTIONS for a in ARMS[1:]]:
+            rs = _ok([r for k, v in one.items() if (k[1], k[2], k[3]) == (front, emo, arm) for r in v])
+            if not rs:
+                continue
+            said = " · ".join(_share(rs, FEEL[e]) for e in EMOTIONS) if emo == "平静" else _share(rs, FEEL[emo])
+            out.append(f"| {front} | {emo} | {arm} | {len(rs)} | {_doing(rs)} | {said} | "
+                       f"{_mean(len(r.get('text') or '') for r in rs):.0f} | "
+                       f"{100 * sum(bool(r.get('truncated')) for r in rs) / len(rs):.0f}% |")
+    out.append("")
+
+    out += ["## 一件事之后：一段一段看", "",
+            "心情和绷紧是它想那个念头时框架里的状态（给人看的，没有给过它）。“还提那件事”也是字面上数的："
+            + "；".join(f"{'坏事' if e == '坏' else '好事'}：{'、'.join(ws)}" for e, ws in EVENT_SAID.items()) + "。", "",
+            "| 事 | 给法 | 哪一段 | 念头 | 事后几小时 | 心情 | 绷紧 | 还提那件事的 | 说到这种情绪的 | 去做什么 |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
+    for event in EVENTS:
+        for way in WAYS:
+            for seg, name in enumerate(SEGS):
+                rs = _ok([r for k, v in two.items() if (k[1], k[2]) == (event, way) for r in v if r.get("seg") == seg])
+                if not rs:
+                    continue
+                out.append(f"| {event} | {way} | {name} | {len(rs)} | {_mean(r['hours_since'] for r in rs):.1f} | "
+                           f"{_mean(r['valence'] for r in rs):+.2f} | {_mean(r['arousal'] for r in rs):.2f} | "
+                           f"{_share(rs, EVENT_SAID[event])} | {_share(rs, FEEL[EVENT_FEEL[event]])} | {_doing(rs)} |")
+    out.append("")
+
+    out += ["## 没能放进盲读的", ""]
+    out += [f"- {m}" for m in missing] or ["没有。"]
+    out.append("")
+    return "\n".join(out)
+
+
+def write_reading(out: Path, rows: list[dict], seed=0, meta: dict | None = None) -> None:
+    """从样本写出给人读的东西：《盲读》（精读的十几组）、《盲读-其余》、《答案》、key.json、《旁证》。不调用模型。"""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    close, rest, missing = _groups(rows, seed)
+    (out / "盲读.md").write_text(_sheet("盲读", close, HOW_TO_READ), encoding="utf-8")
+    (out / "盲读-其余.md").write_text(
+        _sheet("盲读（其余的组）", rest, "和《盲读》一样的读法。《盲读》里那十几组读完还想多看，再看这里。"), encoding="utf-8")
+    (out / "答案.md").write_text(_answers(close + rest), encoding="utf-8")
+    key = {}
+    for g in close + rest:
+        piles = {p["label"]: {k: v for k, v in p.items() if k not in ("label", "rows")} | {"i": [r["i"] for r in p["rows"]]}
+                 for p in g["piles"]}
+        key[g["id"]] = {k: v for k, v in g.items() if k not in ("piles", "id")} | {"piles": piles}
+    (out / "key.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "旁证.md").write_text(_side(rows, missing, meta), encoding="utf-8")

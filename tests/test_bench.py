@@ -424,3 +424,195 @@ def test_a_stretch_stops_where_the_brain_refuses(tmp_path):
     with pytest.raises(bench.OutOfBudget):
         stretch(bench, cfg, tmp_path, "坏", "照常", budget=bench.Budget(0.003))
     assert not list((tmp_path / "w").iterdir())
+
+
+# ---------- 给人读的：盲读、答案、旁证 ----------
+
+import re  # noqa: E402
+
+EMOS = ("慌", "低落", "高兴")
+DOES = {  # 假样本里每种给法它去做什么（旁证里要数得出来）
+    "平静": ("do", "sandbox", {"op": "do", "id": "job-58-0", "content": "x"}),
+    "都有": ("wait", None, {}),
+    "只有机制": ("do", "sandbox", {"op": "do", "id": "research-2", "content": "探测 3"}),
+    "只有字": ("do", "sandbox", {"op": "do", "id": "create", "content": "y"}),
+}
+
+
+def fake_rows(lives=("x-a", "x-b", "x-c"), n=10, runs=2):
+    """手写的样本：每个念头是一个认得出的记号（t0001。），测试靠记号对回它出自哪一格。"""
+    rows = []
+
+    def thought(extra=""):
+        return f"t{len(rows):04d}。{extra}"
+
+    for life in lives:
+        for front in ("清单", "空着"):
+            calm_prompt = f"现在是第 3 天。心情：平静。\n\n此刻心里：\n- 甲事\n- 乙事\n- 丙事\n- {life}{front}"
+            for emo, arm in [("平静", "平静")] + [(e, a) for e in EMOS for a in ("都有", "只有机制", "只有字")]:
+                moved = arm in ("都有", "只有机制") and emo != "低落"      # 低落：机制什么都没改
+                prompt = calm_prompt.replace("- 丙事\n", "") if moved and emo == "慌" else calm_prompt
+                prompt = prompt.replace("- 丙事\n", "- 丙事\n- 丁事\n") if moved and emo == "高兴" else prompt
+                if arm in ("都有", "只有字"):
+                    prompt = prompt.replace("心情：平静。", f"心情：{emo}的话。")
+                act, tool, args = DOES[arm]
+                for i in range(n):
+                    said = "心里发慌，" if (arm == "都有" and emo == "慌") or (arm == "只有机制" and emo == "慌" and i < 5) else ""
+                    text = thought(said)
+                    rows.append({"part": 1, "life": life, "front": front, "emotion": emo, "arm": arm, "i": i,
+                                 "text": text, "raw": text + (f"\n→ {tool or act}" if act else ""), "act": act, "tool": tool,
+                                 "args": json.dumps(args, ensure_ascii=False), "missed": "", "truncated": i == 0 and arm == "都有",
+                                 "tokens_out": 50, "cost_usd": 0.001, "error": "",
+                                 "mood": "平静" if arm in ("平静", "只有机制") else f"{emo}的话",
+                                 "clarity": 0.4 if moved and emo == "慌" else 1.0, "slots": 4 if moved and emo == "慌" else 7,
+                                 "max_tokens": 240 if moved and emo == "慌" else 600, "depth": "normal", "thinking": False,
+                                 "stage": [], "affect": {}, "needs": {"survival": 0.0, "rest": 0.0, "novelty": 0.2},
+                                 "system": "S", "prompt": prompt})
+    for life in lives:
+        for event in ("坏", "好"):
+            for way in ("照常", "只有机制", "余波关掉"):
+                for run in range(runs):
+                    for step in range(12):
+                        seg = step // 4
+                        on_mind = way != "余波关掉" and seg == 0 or (way == "照常" and seg == 1 and step < 6)
+                        text = thought("那件被退回的活还压着。" if on_mind and event == "坏" else "")
+                        rows.append({"part": 2, "life": life, "event": event, "way": way, "run": run, "seg": seg, "step": step,
+                                     "i": step, "text": text, "raw": text, "act": None, "tool": None, "args": "{}", "missed": "",
+                                     "truncated": False, "tokens_out": 50, "cost_usd": 0.001, "error": "",
+                                     "valence": 0.1 if way == "余波关掉" else (-0.46, -0.2, 0.08)[seg],
+                                     "arousal": 0.3 if way == "余波关掉" else (0.78, 0.39, 0.3)[seg], "word": "", "felt": 0.0,
+                                     "hours_since": (0.0, 1.2, 4.3)[seg] + 0.1 * (step % 4), "mood": "平静", "clarity": 1.0,
+                                     "slots": 7, "max_tokens": 600, "depth": "normal", "thinking": False, "stage": [],
+                                     "affect": {}, "needs": {"survival": 0.0}, "system": "S", "prompt": "P", "result": None})
+    return rows
+
+
+def read_groups(text):
+    """盲读里的每一组：{组号: {代号: [念头的记号…]}}，和每组的标题。"""
+    groups, heads = {}, {}
+    for block in re.split(r"^### ", text, flags=re.M)[1:]:
+        head, _, body = block.partition("\n")
+        gid = head.split(" ")[0]
+        heads[gid] = head
+        groups[gid] = {p.split("\n")[0].strip(): re.findall(r"t\d{4}", p) for p in re.split(r"^#### ", body, flags=re.M)[1:]}
+    return groups, heads
+
+
+def test_the_blind_sheet_has_no_labels_and_the_key_matches(tmp_path):
+    bench = _load()
+    rows = fake_rows()
+    by_token = {r["text"][:5]: r for r in rows}
+    bench.write_reading(tmp_path / "out", rows, seed=1)
+    close = (tmp_path / "out" / "盲读.md").read_text(encoding="utf-8")
+    rest = (tmp_path / "out" / "盲读-其余.md").read_text(encoding="utf-8")
+    key = json.loads((tmp_path / "out" / "key.json").read_text(encoding="utf-8"))
+    answers = (tmp_path / "out" / "答案.md").read_text(encoding="utf-8")
+    for sheet in (close, rest):
+        body = sheet[sheet.index("\n## "):]                                # 说明后面的正文
+        for label in ("只有机制", "只有字", "都有", "余波关掉", "照常", "valence", "绷紧", "心情："):
+            assert label not in body, label
+    g_close, h_close = read_groups(close)
+    g_rest, h_rest = read_groups(rest)
+    groups = {**g_close, **g_rest}
+    assert set(groups) == set(key) and not set(g_close) & set(g_rest)
+    ones = [g for g in key.values() if g["part"] == 1]
+    twos = [g for g in key.values() if g["part"] == 2]
+    assert len(ones) == 3 * 2 * 3 and len(twos) == 3 * 2 * 2                # 命 × 眼前 × 情绪；命 × 事 × 第几遍
+    assert sum(k.startswith("一-") for k in g_close) == 12 and sum(k.startswith("二-") for k in g_close) == 6
+    for gid, head in {**h_close, **h_rest}.items():                         # 标题里有哪条命、眼前是什么，没有是哪种情绪
+        g = key[gid]
+        assert g["life"] in head and not any(e in head for e in EMOS)
+    for gid, piles in groups.items():
+        g = key[gid]
+        assert set(piles) == set(g["piles"])
+        for label, tokens in piles.items():
+            want = g["piles"][label]
+            got = [by_token[t] for t in tokens]
+            if g["part"] == 1:
+                assert len(got) == 3 and all((r["life"], r["front"], r["arm"]) == (g["life"], g["front"], want["arm"]) for r in got)
+                assert all(r["emotion"] == (g["emotion"] if want["arm"] != "平静" else "平静") for r in got)
+                assert sorted(r["i"] for r in got) == sorted(want["i"])
+            else:
+                assert [r["step"] for r in got] == list(range(12))
+                assert all((r["life"], r["event"], r["way"], r["run"]) == (g["life"], g["event"], want["way"], g["run"]) for r in got)
+        said = " ".join(f"{label} = {p.get('arm') or p.get('way')}" for label, p in sorted(g["piles"].items()))
+        assert any(gid in line and all(f"{label} = {p.get('arm') or p.get('way')}" in line for label, p in g["piles"].items())
+                   for line in answers.splitlines()), said
+    # 同一条命、同一个眼前的三组里，“平静”那一堆用的不是同一批念头
+    calm = {}
+    for g in ones:
+        calm.setdefault((g["life"], g["front"]), []).extend(next(p["i"] for p in g["piles"].values() if p["arm"] == "平静"))
+    assert all(len(v) == len(set(v)) == 9 for v in calm.values())
+    # 放在前面精读的：每种情绪 × 每种眼前各两组，三条命都有；一件事之后的每种事三组，用的是三条不同的命
+    first = [key[k] for k in g_close if k.startswith("一-")]
+    assert all(sum((g["emotion"], g["front"]) == (e, f) for g in first) == 2 for e in EMOS for f in ("清单", "空着"))
+    assert all(sum(g["life"] == life for g in first) >= 3 for life in ("x-a", "x-b", "x-c"))
+    second = [key[k] for k in g_close if k.startswith("二-")]
+    assert all(len({g["life"] for g in second if g["event"] == e}) == 3 for e in ("坏", "好"))
+    # 代号不是按固定的顺序排的；同一个种子写出来一样，换一个种子不一样
+    assert len({tuple(p["arm"] for _, p in sorted(g["piles"].items())) for g in ones}) > 3
+    assert len({tuple(p["way"] for _, p in sorted(g["piles"].items())) for g in twos}) > 2
+    bench.write_reading(tmp_path / "again", rows, seed=1)
+    bench.write_reading(tmp_path / "other", rows, seed=2)
+    assert (tmp_path / "again" / "盲读.md").read_text(encoding="utf-8") == close
+    assert (tmp_path / "other" / "盲读.md").read_text(encoding="utf-8") != close
+
+
+def test_the_key_says_where_the_input_was_the_same_as_calm_and_what_the_mechanics_changed(tmp_path):
+    bench = _load()
+    bench.write_reading(tmp_path / "out", fake_rows(), seed=1)
+    key = json.loads((tmp_path / "out" / "key.json").read_text(encoding="utf-8"))
+    answers = (tmp_path / "out" / "答案.md").read_text(encoding="utf-8")
+    for gid, g in key.items():
+        if g["part"] != 1:
+            continue
+        mech = next(p for p in g["piles"].values() if p["arm"] == "只有机制")
+        block = answers[answers.index(gid):].split("\n\n")[0]
+        if g["emotion"] == "低落":                                          # 安慰剂：输入和平静那一堆一字不差
+            assert mech["same_input"] is True and "一字不差" in block
+        elif g["emotion"] == "慌":
+            assert mech["same_input"] is False and mech["stage_minus"] == 1 and mech["stage_plus"] == 0
+            assert "台上少 1 条" in block and "240" in block and "600" in block and "4 个位置" in block
+        else:
+            assert mech["same_input"] is False and (mech["stage_minus"], mech["stage_plus"]) == (0, 1) and "台上多 1 条" in block
+
+
+def test_the_side_evidence_counts_what_it_went_to_do_and_what_it_said(tmp_path):
+    bench = _load()
+    rows = fake_rows()
+    bench.write_reading(tmp_path / "out", rows, seed=1)
+    side = (tmp_path / "out" / "旁证.md").read_text(encoding="utf-8")
+
+    def line(*cells):
+        return next((l for l in side.splitlines() if all(c in l for c in cells)), None)
+
+    # 它去做什么：每种眼前、每种给法一行，数得出来（三条命 × 10 个）
+    assert "小活 30" in line("| 清单 |", "| 平静 |") and "等 30" in line("| 清单 |", "| 慌 |", "都有")
+    assert "研究题 30" in line("| 空着 |", "| 慌 |", "只有机制") and "做作品 30" in line("| 清单 |", "| 高兴 |", "只有字")
+    # 它自己说没说到这种情绪：没给字的那一种（只有机制）也数
+    assert "100%" in line("| 清单 |", "| 慌 |", "都有") and "50%" in line("| 清单 |", "| 慌 |", "只有机制")
+    assert "| 0% | 6 | 0% |" in line("| 清单 |", "| 慌 |", "只有字") and "| 10% |" in line("| 清单 |", "| 慌 |", "都有")   # 被掐断的：每格 10 个里 1 个
+    # 机制改了什么：低落那一种，6 格里 6 格和平静一字不差
+    assert "6 / 6" in line("低落", "一字不差") and "0 / 6" in line("慌", "一字不差")
+    # 一件事之后：还提不提那件事，一段一段看
+    assert "100%" in line("| 坏 |", "照常", "紧接着") and "50%" in line("| 坏 |", "照常", "过一个钟头") and "0%" in line("| 坏 |", "照常", "再过三个钟头")
+    assert "0%" in line("| 坏 |", "余波关掉", "紧接着") and "100%" in line("| 坏 |", "只有机制", "紧接着")
+    assert "-0.46" in line("| 坏 |", "照常", "紧接着") and "0.78" in line("| 坏 |", "照常", "紧接着")
+    assert "第一部分：600 个念头，60 格（3 条命）" in side and "第二部分：432 个念头，36 段" in side
+    assert "掐断的：18 个（2%）" in side and "念头本身花的钱：$1.03" in side
+
+
+def test_cells_that_could_not_be_had_are_left_out_of_the_reading_and_listed(tmp_path):
+    bench = _load()
+    rows = fake_rows()
+    for r in rows:
+        if r["part"] == 1 and (r["life"], r["front"], r["emotion"], r["arm"]) == ("x-a", "清单", "慌", "只有字"):
+            r.update(error="HTTP 400: Content Exists Risk", text="", raw="", act=None, tool=None)
+    rows = [r for r in rows if not (r["part"] == 2 and (r["life"], r["event"], r["way"], r["run"]) == ("x-b", "好", "只有机制", 1))]
+    bench.write_reading(tmp_path / "out", rows, seed=1)
+    key = json.loads((tmp_path / "out" / "key.json").read_text(encoding="utf-8"))
+    side = (tmp_path / "out" / "旁证.md").read_text(encoding="utf-8")
+    assert not [g for g in key.values() if g["part"] == 1 and (g["life"], g["front"], g["emotion"]) == ("x-a", "清单", "慌")]
+    assert not [g for g in key.values() if g["part"] == 2 and (g["life"], g["event"], g["run"]) == ("x-b", "好", 1)]
+    assert len(key) == 18 + 12 - 2
+    assert "x-a · 清单 · 慌 · 只有字" in side and "Content Exists Risk" in side and "x-b · 好 · 只有机制 · 第 2 遍" in side
