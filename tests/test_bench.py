@@ -821,3 +821,19 @@ def test_being_killed_in_the_middle_loses_neither_the_samples_nor_the_count_of_w
     assert bench.main(args + ["--cap", "0.15"], cfg=cfg, client=Says(cost=0.01)) == 2
     rows = samples_of(tmp_path, "k")
     assert rows[:10] == kept and 6 <= len({bench._key(r) for r in rows}) <= 8
+
+
+def test_the_config_file_may_say_real_clock_and_real_world(tmp_path):
+    """NAS 上的 config.yaml 是给按真实时间活的那条命写的（真实时钟、真实世界、没有每条命的上限）：
+    一批里的命照它们出生时定下的那一套打开——沙盒、模拟时钟、它们自己的窗口。"""
+    import copy as _copy
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    nas = _copy.deepcopy(cfg)
+    nas.clock.simulated, nas.world.mode, nas.wallet.life_cap_usd, nas.paths.desk = False, "real", 0.0, ""
+    before = digest(tmp_path / "data")
+    rows, brain = cell(bench, nas, tmp_path, "慌", "都有", n=2)
+    assert len(rows) == 2 and "sandbox" in rows[0]["system"] and bench.the_list(nas) in rows[0]["prompt"]
+    rows, _ = stretch(bench, nas, tmp_path, "坏", "照常", brain=Says("看看市场。\n→ sandbox look"))
+    assert len(rows) == 12 and all(r["result"]["activity"] == "sandbox:look" for r in rows)
+    assert rows[-1]["hours_since"] > 4 and digest(tmp_path / "data") == before
