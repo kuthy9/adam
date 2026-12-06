@@ -1,5 +1,4 @@
 {
- "https://www.gutenberg.org/cache/epub/11255/pg11255.txt": 12000,
  "https://www.gutenberg.org/cache/epub/12000/pg12000.txt": 6000,
  "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv": 12000,
  "https://www.gutenberg.org/dirs/GUTINDEX.2001.iso-8859-1": 6000,
@@ -48,5 +47,6 @@
  "https://en.wikipedia.org/wiki/Testimony": 12000,
  "https://archive.org/details/clucs_000082": 6000,
  "https://zh.wikipedia.org/wiki/梵高": 6000,
- "https://en.wikipedia.org/wiki/Main_Page": 12000
+ "https://en.wikipedia.org/wiki/Main_Page": 12000,
+ "https://en.wikipedia.org/wiki/Cannon_fodder": 6000
 }
