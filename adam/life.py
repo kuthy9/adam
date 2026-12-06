@@ -31,7 +31,7 @@ from .intuition import Gut, felt_value, kind_name, kind_of
 from .llm import LLMRequest, LLMUnavailable, make_client, supports_thinking
 from .logs import EventLog
 from .memory import Memory, sanitize_external
-from .mind import Mind, Thought, depth_of, parse_thought, tokens_for
+from .mind import Mind, Thought, chars_for, depth_of, parse_thought, tokens_for
 from .notify import make_notifier
 from .reports import compute_autopsy, next_genome_draft, write_all
 from .selfhood import Concern, Self
@@ -75,6 +75,12 @@ def set_current(cfg: Config, life_id: str) -> None:
     p.write_text(life_id, encoding="utf-8")
 
 
+BODY_OWN = ("awake_hours_to_full", "sleep_hours_to_clear", "can_sleep_at", "wake_when_rested")
+# 0.3.6 以前出生的命的身体：那时没有这份记录，代码里的数就是这几个（醒 16 小时攒满、睡 8 小时清空，躺下就能睡，
+# 夜里一律睡到天亮）。c5 的日志对得上：精力 0.35 的个体是 14.8 / 8.6。
+BODY_BEFORE_0_3_6 = {"awake_hours_to_full": 16.0, "sleep_hours_to_clear": 8.0, "can_sleep_at": 0.0, "wake_when_rested": False}
+
+
 def own_config(cfg: Config, meta: dict) -> Config:
     """这条命自己的那几样：时钟是哪一种、活在哪个世界、房租、花费上限、账号窗口、够不够得着外面。
     出生时定下、记在 life.json 里；之后改 config.yaml 对它不起作用。只有花费上限可以之后在配置里另写一个数。
@@ -87,8 +93,13 @@ def own_config(cfg: Config, meta: dict) -> Config:
     if own.get("rent_usd_per_day") is not None:   # 房租是写在它处境里的事实（“每天 $0.60”）：两处都按它自己的来
         rent = float(own["rent_usd_per_day"])
         world, wallet = replace(world, sandbox_rent_usd_per_day=rent), replace(wallet, rent_usd_per_day=rent)
+    body = cfg.body
+    if isinstance(own.get("body"), dict):   # 身体是出生时定下的：钟点和睡眠的两条规则
+        body = replace(body, **{k: v for k, v in own["body"].items() if k in BODY_OWN})
+    else:   # 0.3.6 以前出生的命：留着它出生时的身体，不跟着配置变（审查：原来钟点照配置，c5 接着跑就成了 22 / 11 配旧规则）
+        body = replace(body, **BODY_BEFORE_0_3_6)
     return replace(cfg,
-                   world=world,
+                   world=world, body=body,
                    clock=replace(cfg.clock, simulated=bool(own.get("simulated", cfg.clock.simulated))),
                    wallet=wallet,
                    paths=replace(cfg.paths, desk=str(own.get("desk", cfg.paths.desk))),
@@ -118,6 +129,7 @@ class Life:
         self.meta = meta
         if "own" in meta:
             meta["own"]["life_cap_usd"] = cfg.wallet.life_cap_usd
+            meta["own"].setdefault("body", {k: getattr(cfg.body, k) for k in BODY_OWN})   # 老命第一次接着跑：记下来
         self.life_id = meta["life_id"]
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
         self.log_dir = Path(cfg.paths.logs_dir) / "lives" / self.life_id
@@ -211,11 +223,12 @@ class Life:
                 "self": {}, "sandbox": sandbox, "brain": brain, "config_brain": brain, "inbox": [],
                 "born_ts": born, "sim_time": born,
                 "asleep_until": None, "sleep": None, "last_step_at": None, "idle_until": None,
-                "last_consolidated_ts": born, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
+                "last_consolidated_ts": None, "last_thought": "", "last_result": "", "last_kind": "", "last_missed": "",
                 "recalled": [], "woke": "", "recent_kinds": [], "prediction": None, "yesterday_most": None,
                 "own": {"simulated": cfg.clock.simulated, "life_cap_usd": cfg.wallet.life_cap_usd,
                         "desk": cfg.paths.desk, "offline": cfg.tools.offline,
-                        "rent_usd_per_day": effective_wallet(cfg).rent_usd_per_day},
+                        "rent_usd_per_day": effective_wallet(cfg).rent_usd_per_day,
+                        "body": {k: getattr(cfg.body, k) for k in BODY_OWN}},
                 "version": __version__, "prompt_version": PROMPT_VERSION, "born_at": _now()}
         life = cls(cfg, genome, meta, client, clock, notifier, transport)
         save_genome(genome, life.log_dir / "基因.yaml")
@@ -354,7 +367,7 @@ class Life:
     def _system(self) -> str:
         """不变的那一段：处境、硬规则、身体，和一直在心里的东西。"""
         return prompts.inner_system(self.genome, self.toolbox.specs(), self.memory.story(), self.self_.values,
-                                    self.self_.hot(), self.self_.today, rent=self.wallet_cfg.rent_usd_per_day)
+                                    self.self_.hot(), self.self_.today, rent=self.wallet_cfg.rent_usd_per_day, own_body=self.cfg.body)
 
     def _burn(self, runway: float | None) -> float:
         """它现在每天大约花多少钱：一笔钱的利害按这个算。"""
@@ -444,7 +457,8 @@ class Life:
         for r in self.memory.by_kind(learned, 2, cues=[last_thought, last_result[:300]]):
             cands.append(Candidate("lesson", r.text, 0.7 if r.text.startswith("我知道") else 0.55, r))
         for k in kinds:
-            feeling = self.gut.feeling(k, g, tint)   # 有没有把握：此刻的滋味会给它染色，账本不动
+            # 有没有把握：此刻的滋味会给它染色，账本不动。hunch 关掉时不上台（切除检验：c5 里它 70–83% 的时刻排第一）
+            feeling = self.gut.feeling(k, g, tint) if g.gain("hunch") > 0 else None
             if feeling:
                 cands.append(Candidate("gut", f"{kind_name(k)}：{feeling}",
                                        clamp(0.4 + abs(clamp(self.gut.expect(k, g) + tint) - 0.5)), k))
@@ -475,9 +489,14 @@ class Life:
         # 利害是跟着事情走的：钱紧而且眼前摆着一件事的结果，才认真想。光是钱紧、没事发呆，不该每个念头都开最贵的一档。
         # 值不值得认真想是一回事，此刻清不清醒是另一回事：慌到头，值得认真想的事也只剩一闪念。
         depth = depth_of(arousal=a.arousal, survival_gap=needs["survival"] if last_result else 0.0,
-                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing, clarity=clear)
+                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing, clarity=clear,
+                         after_cut=bool(self.meta.get("last_cut")))
         deep = depth == "deep"
         max_tokens = tokens_for(depth, self.cfg.mind, clear)
+        # 这一刻大约写得出多少个字：一个字多少 token 由这条命自己量（换一个大脑这个数不一样）
+        per_char = float(self.meta.get("tokens_per_char") or self.cfg.mind.tokens_per_char)
+        room = chars_for(max_tokens, per_char)
+        less = max_tokens < 0.9 * self.cfg.mind.normal_tokens   # 比平常少（一闪而过、困、慌）：事先让它知道
         urgent = needs["survival"] >= 0.6   # 钱已经逼得很紧（不一定是此刻最响的声音：它可能同时闷得慌）
         if deep and supports_thinking(self.brain_cfg):
             max_tokens += self.cfg.mind.thinking_extra_tokens
@@ -486,12 +505,13 @@ class Life:
         specs = self.toolbox.specs()
         story, values, top = self.memory.story(), self.self_.values, self.self_.hot()
         system = prompts.inner_system(g, specs, story, values, top, self.self_.today,
-                                      rent=self.wallet_cfg.rent_usd_per_day)
+                                      rent=self.wallet_cfg.rent_usd_per_day, own_body=self.cfg.body)
         day = self.memory.day_of(now)
         mood = A.mood_text(a)
         prompt = prompts.moment(day, describe_time(now, self.tz), self.wallet.balance, mood,
                                 self.meta.get("woke") or "", last_thought, last_result,
-                                list(self.meta.get("recalled") or []), [c.text for c in stage], missed=last_missed)
+                                list(self.meta.get("recalled") or []), [c.text for c in stage], missed=last_missed,
+                                room=room if less else 0)
         self_chars = (len(story) + sum(len(x.text) for x in values) + sum(len(c.text) for c in top)
                       + sum(len(x) for x in self.self_.today) + sum(len(s) for s in g.instincts))
         req = LLMRequest("thought", system, prompt, max_tokens,
@@ -506,8 +526,15 @@ class Life:
         self.meta["paused"] = None
         self.meta["tick"] = t + 1
         v.age += 1
-        self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut and th.text else "")
-        self.meta["last_missed"] = prompts.missed_text(th)
+        # 被掐断：下一刻让它知道这一刻最多写得出多少（c5：被掐断的念头 5–12%，掐断后下一刻又断的 21–41%）
+        self.meta["last_thought"] = th.text[:600] + (f"……（没想完就断了：一刻最多写得出大约 {room} 个字）"
+                                                     if cut and th.text else "")
+        self.meta["last_missed"] = prompts.missed_text(th, room=room if cut else 0)
+        self.meta["last_cut"] = cut
+        # 被掐断的那一刻也量（那是量得最准的一次：用掉的正好是上限）；认真想的那一刻不量（思考的 token 也算在输出里）
+        if not deep and res.output_tokens >= 50 and res.text:
+            seen = min(3.0, max(0.2, res.output_tokens / len(res.text)))
+            self.meta["tokens_per_char"] = round(0.9 * per_char + 0.1 * seen, 4)
 
         # 想动的时候，冲动经过身体作用于世界；后果被评价，再改写框架里的那几样
         result, info = None, {}
@@ -641,11 +668,14 @@ class Life:
                                                        "source": c.source, "heat": round(c.heat, 3)})
         gist = f"{th.text[:100]} " if th is not None and th.text else ""
         what = f"我去做了「{kind_name(kind)}」：" if th is not None else ""
+        # 记下来的：结果自己带着一句概括的（看市场）记概括，别的照旧记结果的开头。完整的结果在下一刻的“结果”里。
+        # obs 那一栏不给它看，只用来比“这次的结果新不新”，所以照旧存结果本身——存概括的话每一眼都成了没见过的。
+        kept = (res.brief or obs)[:300]
         eid = self.memory.add_episode(
-            f"{gist}{what}{obs[:300]}", now, t, kind=kind, valence=clamp(ap.sign * (0.3 + ap.strength), -1.0, 1.0),
+            f"{gist}{what}{kept}", now, t, kind=kind, valence=clamp(ap.sign * (0.3 + ap.strength), -1.0, 1.0),
             intensity=clamp(0.2 + ap.strength + uneasy), novelty=novelty, source="act" if th is not None else "world",
             costly=costly, obs=obs[:300])
-        self.self_.note_today(f"{kind_name(kind)}：{obs[:60]}")
+        self.self_.note_today(f"{kind_name(kind)}：{kept[:60]}")
         self.meta["recent_kinds"] = (recent + [kind])[-RECENT_KINDS:]
         return {"kind": kind, "expect": round(expected, 3), "known": round(known, 2), "surprise": round(surprise, 3),
                 "novelty": round(novelty, 3), "costly": costly, "episode": eid, "tag": res.tag, "engage": engage,
@@ -658,7 +688,18 @@ class Life:
         """念头的疏密：刚做完事 60 秒后下一个念头；没事、心里平静时念头变稀，越不安越密；收到消息马上。"""
         c, m = self.cfg.clock, self.cfg.mind
         pace = A.tempo(self.inner, self.genome)   # 绷紧时念头来得快，蔫的时候慢；它自己说要等多久的不算
-        if th.act == "sleep":
+        if th.act == "sleep" and not S.can_sleep(self.inner.vitals.sleep_pressure, self.clock.now(), self.tz, self.body):
+            # 不困睡不着（0.3.6）。身体只说事实；这不是一件事没做成：不评价，不动预感、情感、需要，不成心事。
+            # 走“想动没动成”那一路让它下一刻知道——不算一件事的结果（钱紧的时候，“眼前摆着一件事的结果”会打开
+            # 最贵的那一档）；也留在“今天到现在”里，这一天它都知道。想打发时间可以歇，歇是醒着的。
+            now = self.clock.now()
+            hour = datetime.fromtimestamp(now, ZoneInfo(self.tz))
+            self.meta["last_missed"] = "\n".join(x for x in (prompts.SLEEPLESS, self.meta.get("last_missed") or "") if x)
+            self.self_.note_today(prompts.SLEEPLESS)
+            self.log.event(t, "sleepless", {"sleepiness": round(S.sleepiness(self.inner.vitals.sleep_pressure,
+                                                                             hour.hour + hour.minute / 60.0), 3)})
+            self._idle(c.step_gap_seconds * pace)
+        elif th.act == "sleep":
             self._sleep(t)
         elif th.act == "wait":
             self._idle(max(c.min_wait_minutes, min(th.minutes, c.max_wait_hours * 60)) * 60)
@@ -693,10 +734,12 @@ class Life:
         self._wake()
 
     def _sleep(self, t: int, forced: bool = False) -> None:
-        """什么时候睡由它决定（或者身体撑不住了）；睡多久由身体决定。睡够了才整理这一天。"""
+        """什么时候睡由它决定（或者身体撑不住了）；睡多久由身体决定。睡够了才整理这一天，一天只整理一次。"""
         now, v, body = self.clock.now(), self.inner.vitals, self.body
         hours = S.plan_sleep(v.sleep_pressure, now, self.tz, body)
         full = hours >= body.consolidate_after_hours
+        last = self.meta.get("last_consolidated_ts")   # 还没整理过是 None：第一觉不受这条限
+        again = full and body.wake_when_rested and last is not None and now - last < S.TIDY_EVERY_H * 3600
         if forced:
             self.log.event(t, "collapse", {"hours": round(hours, 2), "overtime_h": round(v.overtime_h, 2)})
         # 先记下“已经睡下了”，再整理。整理到一半进程没了，重启后接着睡完剩下的，不在半夜重新整理；
@@ -705,7 +748,12 @@ class Life:
         self.meta["sleep"] = {"hours": hours, "full": full, "forced": forced, "dream": None}
         self.meta["asleep_until"] = now + hours * 3600
         self.save()
-        if full:   # 大脑这时候出不来（服务不可用、到了每月上限）就跳过整理，身体照样睡
+        if full and again:   # 夜里的又一觉：身体照样睡，只缓一缓情绪；这段时间里的事留到下一次一起整理
+            a = self.inner.affect
+            a.arousal = clamp(a.arousal + (A.BASELINE_AROUSAL - a.arousal) * 0.3)
+            self.log.event(t, "sleep", {"hours": round(hours, 2), "consolidated": False, "skipped": "recent"})
+            self.save()
+        elif full:   # 大脑这时候出不来（服务不可用、到了每月上限）就跳过整理，身体照样睡
             rep = S.consolidate(self.mind, self.genome, self.inner, self.memory, self.self_, self.cfg, tick=t,
                                 now_ts=now, since_ts=since, system=self._system(),
                                 skip_on=(LLMUnavailable, MonthlyCapReached))
@@ -735,8 +783,9 @@ class Life:
         for text in rep.carried:
             self.log.event(t, "concern_open", {"text": text, "about": "", "source": "carried"})
         for item in rep.betrayed:
-            self.log.event(t, "concern_open", {"text": f"我做了违背「{item['value']}」的事", "about": "",
-                                               "source": "regret", "episode": item["event"]})
+            self.log.event(t, "concern_open", {"text": item.get("text") or f"我做了违背「{item['value']}」的事",
+                                               "about": item.get("kind", ""), "source": "regret",
+                                               "episode": item["event"]})
         for text in rep.values_faded:
             self.log.event(t, "value", {"text": text, "how": "faded", "costly": False})
         if rep.chapter:
@@ -779,8 +828,9 @@ class Life:
         if info.get("full"):   # 前一天的念头已经进了记忆；今天从头开始
             self.meta["last_thought"], self.meta["last_result"], self.meta["last_kind"] = "", "", ""
             self.meta["last_missed"] = ""
+        # at：它的时钟上几点醒的（日志每行的 time 是机器的钟，加速的命对不上）。体检靠它按完整的睡醒周期算每天睡多久
         self.log.event(self.tick, "wake", {"hours": round(hours, 2), "full": bool(info.get("full")),
-                                           "forced": bool(info.get("forced"))})
+                                           "forced": bool(info.get("forced")), "at": round(now)})
         self.save()
 
     # --- 日志 ---

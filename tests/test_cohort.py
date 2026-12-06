@@ -471,16 +471,22 @@ def test_the_summary_reads_logs_from_before_these_columns(tmp_path):
     assert "8.0 + 0.0" in text
 
 
-def fake_life(cfg, folder, life_id, rows, days=1.0):
-    """手写一条命留下的最少的东西：一份基因、一份存档、一份念头的日志。"""
+def fake_life(cfg, folder, life_id, rows, days=1.0, events=(), own=None, version=None, stamina=None, status="dead"):
+    """手写一条命留下的最少的东西：一份基因、一份存档、一份念头的日志（要的话再加几件事件、出生时定下的设置）。"""
     from dataclasses import asdict
     g = Genome(id=life_id)
+    if stamina is not None:
+        g.traits["stamina"] = stamina
     cohort.write([g], folder)
     data, logs = lives(cfg, life_id), Path(cfg.paths.logs_dir) / "lives" / life_id
     data.mkdir(parents=True), logs.mkdir(parents=True)
-    (data / "life.json").write_text(json.dumps({"life_id": life_id, "genome": asdict(g), "status": "dead", "tick": len(rows),
-                                                "born_ts": 0.0, "sim_time": 86400.0 * days, "sandbox": {"seed": 1}}),
+    (data / "life.json").write_text(json.dumps({"life_id": life_id, "genome": asdict(g), "status": status, "tick": len(rows),
+                                                "born_ts": 0.0, "sim_time": 86400.0 * days, "sandbox": {"seed": 1},
+                                                **({"own": own} if own else {}),
+                                                **({"version": version} if version else {})}),
                                     encoding="utf-8")
+    if events:
+        (logs / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
     (logs / "decisions.jsonl").write_text("\n".join(json.dumps({"kind": "thought", "depth": "normal", **r}) for r in rows),
                                           encoding="utf-8")
 
@@ -687,7 +693,8 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
     meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "status": "alive"}), encoding="utf-8")
     ok = cohort.summarize(cfg, "k2", tmp_path / "genomes" / "k2")      # 一条还活着、没毛病的命
     # 三个需要都响过、也没有一直响（才活了一天也看得出）；整批里有一条命胜任响过，不用等都结束
-    assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（20 条，还看不出的 6 条）"   # 这份手写的日志没有舞台、没有版本：0.3.5 的两条线看不出
+    # 这份手写的日志没有舞台、没有版本：0.3.5 的两条线看不出，0.3.6 的八条线不判更早的日志
+    assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（20 条，还看不出的 15 条）"
     assert "- 要看" not in cohort.text(ok) and "- 正常的 20 条" in cohort.text(ok)
 
 
@@ -887,7 +894,8 @@ def test_the_checkup_reads_the_monitor_the_last_words_and_the_whole_batch(tmp_pa
     assert (check(a, "申请")["ok"], check(a, "申请")["seen"]) == (False, "1 次") and check(b, "申请")["ok"] is True
     assert check(a, "走马灯")["ok"] is False and check(b, "走马灯")["ok"] is True
     whole = {c["what"]: c for c in s["checks"]}                    # 整批的线：都结束了才判
-    assert [c["ok"] for c in s["checks"]] == [False, True, False, False]             # 最后一条：没有一条命胜任响过
+    assert [c["ok"] for c in s["checks"]] == [False, True, False, False, None]       # 第四条：没有一条命胜任响过；
+    # 第五条（0.3.6）：四分之三的命有过投入的时刻——这是更早的日志，那时线在 0.20，不判
     assert any("钱紧到过发慌的线" in k for k in whole) and any("发慌" in k and "松了口气" in k for k in whole)
     assert "- 要看 · 至少两条命钱紧到过发慌的线——整批 0 条" in cohort.text(s)
     meta_path = lives(cfg, "m-b") / "life.json"
@@ -895,7 +903,7 @@ def test_the_checkup_reads_the_monitor_the_last_words_and_the_whole_batch(tmp_pa
     meta["status"] = "alive"
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     again = cohort.summarize(cfg, "m", folder)
-    assert [c["ok"] for c in again["checks"]] == [None, None, None, None]           # 还有活着的：整批的线还看不出
+    assert [c["ok"] for c in again["checks"]] == [None, None, None, None, None]           # 还有活着的：整批的线还看不出
     assert check(again["individuals"][1], "走马灯")["ok"] is None
 
 
@@ -908,3 +916,145 @@ def test_the_checkup_reads_old_logs_without_complaint(tmp_path):
     assert check(r, "胜任的缺口")["ok"] is None and check(r, "一字不差")["ok"] is True
     unborn = cohort._row(cfg, tmp_path / "genomes" / "o" / "没有这个.yaml")
     assert unborn["checks"] == []
+
+
+NEW_BODY = {"awake_hours_to_full": 22.0, "sleep_hours_to_clear": 11.0, "can_sleep_at": 0.35, "wake_when_rested": True}
+OLD_BODY = {"awake_hours_to_full": 16.0, "sleep_hours_to_clear": 8.0, "can_sleep_at": 0.0, "wake_when_rested": False}
+LINES_036 = ("身体的钟点是这一版的", "每天睡的和身体要的", "“想歇”成了冲动的时刻不超过 55%", "躺下没睡着不超过念头的 2%",
+             "被掐断的念头不超过 5%", "一闪而过的念头里被掐断的不超过 15%", "投入的事集中在一两类上", "交过的活又交不超过 10 次")
+
+
+def nights(h, n=5, at=True):
+    """连着 n 晚，每晚睡 h 小时，早上六点醒（wake 事件带着它的时钟上的钟点，0.3.6 起才有）。"""
+    out = []
+    for d in range(n):
+        out.append({"kind": "sleep", "tick": 80 * d + 79, "hours": h})
+        out.append({"kind": "wake", "tick": 80 * d + 79, "hours": h, "full": True, **({"at": 86400 * d + 6 * 3600} if at else {})})
+    return out
+
+
+def days_036(keen=("project",), rest=0.3, cut=12, flash_cut=3, again=0, version="0.3.6", n=400, keen_until=None):
+    """一条 0.3.6 的命的念头：三类事轮着做，keen 里的那几类做得投入（keen_until：只在头这么多个念头里）。"""
+    rows = []
+    for i in range(n):
+        kind = ("diary", "project", "x")[i % 3]
+        r = did(f"第{i}件", f"第 {i} 回的结果。", tool="diary", args=json.dumps({"n": i}), kind=kind,
+                needs={**CALM, "rest": 0.5 if i % 100 < rest * 100 else 0.1})
+        r.update(tick=i, day=i // 80 + 1, version=version, depth="flash" if i < 30 else "normal",
+                 truncated=(i < flash_cut) or (30 <= i < 30 + cut - flash_cut),
+                 engage={"how": "absorbed" if kind in keen and (keen_until is None or i < keen_until) else ""})
+        if i >= n - again:
+            r["result"].update(ok=False, void=True, tag="again", observation=f"[job-{i}-0]（活）我已经交过了。")
+            r["args"] = json.dumps({"op": "do", "id": f"job-{i}-0"})
+        rows.append(r)
+    return rows
+
+
+def test_the_checkup_sees_sleep_cut_off_thoughts_absorption_and_resubmitting(tmp_path):
+    """0.3.6 设计里“怎么知道修好了”的线：身体的钟点、每天睡多久、“想歇”、躺下没睡着、被掐断、投入、交过又交。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "y"
+    new = lambda name, rows, events=None, **kw: fake_life(   # noqa: E731
+        cfg, folder, name, rows, days=5, events=nights(8.0) if events is None else events,
+        **{"own": {"body": NEW_BODY}, "version": "0.3.6", **kw})
+    new("y-a", days_036())
+    new("y-b", days_036(), events=nights(10.0))
+    new("y-c", days_036(keen=("diary", "project", "x")))
+    awake = [{"kind": "sleepless", "tick": t} for t in list(range(0, 60, 2)) + list(range(200, 240, 2))]   # 头两天 30 次不算，后面 20 次
+    new("y-d", days_036(), events=nights(8.0) + awake)
+    new("y-e", days_036(cut=40, flash_cut=20))
+    new("y-f", days_036(again=12))
+    new("y-g", days_036(rest=0.7))
+    new("y-h", days_036(rest=0.05, keen=()))
+    s = cohort.summarize(cfg, "y", folder)
+    a, b, c, d, e, f, g, h = s["individuals"]
+    body, sleep, rest, awake_, cut, flash, absorbed, again = LINES_036
+    assert [check(a, x)["ok"] for x in LINES_036] == [True] * 8
+    assert [check(a, x)["seen"] for x in LINES_036] == [
+        "醒 22 小时攒满、睡 11 小时清空", "8.0 小时（身体要 8.0）", "30%", "0%（0 次）", "3%", "10%（30 个里 3 个）",
+        "自己的项目 100%（133 次）", "0 次"]
+    assert (a["sleep_cycle_h"], a["sleep_need_h"], a["absorbed_top2"]) == (8.0, 8.0, 1.0)
+    assert (check(b, sleep)["ok"], check(b, sleep)["seen"]) == (False, "10.0 小时（身体要 8.0）")
+    # 什么都带劲（心情好的时候没滋味的事也到线）：投入的事散在三类上
+    assert check(c, absorbed)["ok"] is False and check(c, absorbed)["seen"].endswith("（400 次）") and c["absorbed_top2"] == 0.67
+    assert (d["sleepless_n"], check(d, awake_)["ok"], check(d, awake_)["seen"]) == (50, False, "8%（20 次）")
+    assert (check(e, cut)["ok"], check(e, cut)["seen"]) == (False, "10%")
+    assert (check(e, flash)["ok"], check(e, flash)["seen"]) == (False, "67%（30 个里 20 个）")
+    assert (f["again_n"], check(f, again)["ok"], check(f, again)["seen"]) == (12, False, "12 次")
+    assert (check(g, rest)["ok"], check(g, rest)["seen"]) == (False, "70%")
+    # 困了就去睡的命，“想歇”响得少（审查：原来的下限 15% 罚的是听身体话的）；投入的事不到 20 件不判
+    assert (check(h, rest)["ok"], check(h, rest)["seen"]) == (True, "5%") and check(h, absorbed)["ok"] is None
+    assert a["body"] == NEW_BODY and a["absorbed_share"] == 0.333
+    # 整批：四分之三的命有过投入的时刻（y-h 没有：8 条里 7 条）
+    batch = {x["what"]: x for x in s["checks"]}
+    assert batch["至少四分之三的命有过投入的时刻"]["ok"] is True and batch["至少四分之三的命有过投入的时刻"]["seen"] == "8 条里 7 条"
+    few = cohort._batch_checks([a, h])[-1]                                    # 两条里只有一条：不到四分之三
+    assert (few["ok"], few["seen"]) == (False, "2 条里 1 条")
+    # 还活着的时候：够了就算数，不够先不判（c5 四条命第一次投入在第 156 / 522 / 510 / 654 个念头）
+    alive = lambda r: {**r, "status": "alive"}   # noqa: E731
+    assert cohort._batch_checks([alive(a), alive(h)])[-1]["ok"] is None and cohort._batch_checks([alive(a)])[-1]["ok"] is True
+    assert "身体：醒 22 小时攒满、睡 11 小时清空" in cohort.text(s)
+
+
+def test_how_long_it_should_sleep_follows_its_own_body_and_whole_cycles(tmp_path):
+    """审查用真回路试算：原来“每天睡 6.5 到 9.5 小时”对精力高的个体会白报（出生时不困，第一夜只睡五个钟头；分母算到此刻）。
+    每天该睡多久跟着这条命自己的身体走，按完整的睡醒周期算（从第一次醒到最后一次醒），不到三天不判。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "z"
+    new = lambda name, events, **kw: fake_life(cfg, folder, name, days_036(), days=5, events=events,   # noqa: E731
+                                               **{"own": {"body": NEW_BODY}, "version": "0.3.6", **kw})
+    new("z-a", nights(7.0), stamina=0.8)                   # 精力足：醒 25.3 小时攒满、睡 9.35 小时清空，每天要 6.5 小时
+    new("z-b", nights(9.0), stamina=0.35)                  # 精力低：20.35 / 11.83，每天要 8.8 小时
+    new("z-c", nights(12.0, n=3))                          # 才两个完整的周期：不判
+    new("z-d", nights(12.0, at=False))                     # 醒来的钟点没记（0.3.6 以前的日志）：不判
+    first_short = nights(8.0)
+    first_short[0]["hours"] = first_short[1]["hours"] = 2.0   # 第一觉短（出生时不困）：第一次醒之前的不算
+    new("z-e", first_short)
+    a, b, c, d, e = cohort.summarize(cfg, "z", folder)["individuals"]
+    sleep = LINES_036[1]
+    assert (check(a, sleep)["ok"], check(a, sleep)["seen"]) == (True, "7.0 小时（身体要 6.5）")
+    assert (check(b, sleep)["ok"], check(b, sleep)["seen"]) == (True, "9.0 小时（身体要 8.8）")
+    assert (check(c, sleep)["ok"], check(c, sleep)["seen"]) == (None, "12.0 小时（身体要 8.0；才 2.0 天）")
+    assert (check(d, sleep)["ok"], check(d, sleep)["seen"]) == (None, "—")
+    assert (check(e, sleep)["ok"], check(e, sleep)["seen"]) == (True, "8.0 小时（身体要 8.0）")
+
+
+def test_the_0_3_6_lines_only_judge_what_they_were_made_for(tmp_path):
+    """审查：这几条线原来不分身体和版本——c5 的旧日志每条命多报 3–5 处；“交过又交 0 次，正常”其实是看不见（那时没有标记）。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "w"
+    rough = dict(cut=40, flash_cut=20, rest=0.7, keen=("diary", "project", "x"))
+    awake = [{"kind": "sleepless", "tick": t} for t in range(200, 240, 2)]
+    fake_life(cfg, folder, "w-a", days_036(version="0.3.5", **rough), days=5, events=nights(13.0, at=False), version="0.3.5")
+    # 0.3.5 出生、在 0.3.6 下接着跑过的命：身体记下来了，是老的
+    fake_life(cfg, folder, "w-b", days_036(version="0.3.5", **rough), days=5, events=nights(13.0) + awake,
+              own={"body": OLD_BODY}, version="0.3.5")
+    # 这一版出生，但配置里还压着老的钟点（NAS 上的 config.yaml 多半显式写着 16 / 8）：五十个念头就看得出来
+    fake_life(cfg, folder, "w-c", days_036(n=50), days=0.5, events=[],
+              own={"body": {**NEW_BODY, "awake_hours_to_full": 16.0, "sleep_hours_to_clear": 8.0}}, version="0.3.6")
+    # 切除检验：这一版出生，两条睡眠的规则关掉——睡眠的三条线不判，别的照常
+    fake_life(cfg, folder, "w-d", days_036(**rough), days=5, events=nights(13.0) + awake,
+              own={"body": {**NEW_BODY, "can_sleep_at": 0.0, "wake_when_rested": False}}, version="0.3.6")
+    # 投入的事才十几件，散在三类上：太少，看不出是不是“什么都带劲”
+    fake_life(cfg, folder, "w-e", days_036(keen=("diary", "project", "x"), keen_until=15), days=5, events=nights(8.0),
+              own={"body": NEW_BODY}, version="0.3.6")
+    s = cohort.summarize(cfg, "w", folder)
+    a, b, c, d, e = s["individuals"]
+    assert (check(e, LINES_036[6])["ok"], check(e, LINES_036[6])["seen"]) == (None, "写日记 33%、自己的项目 33%、这类事 33%（15 次）")
+    assert [check(a, x)["ok"] for x in LINES_036] == [None] * 8
+    assert [check(b, x)["ok"] for x in LINES_036] == [None] * 8
+    assert check(a, LINES_036[7])["seen"] == "—" and check(a, LINES_036[0])["seen"] == "—"
+    assert (check(c, LINES_036[0])["ok"], check(c, LINES_036[0])["seen"]) == (False, "醒 16 小时攒满、睡 8 小时清空（这一版是 22 / 11）")
+    assert [check(d, x)["ok"] for x in LINES_036] == [True, None, None, None, False, False, False, True]
+    cohort.text(s)                                                            # 身体各不一样、有的没记：汇总照样写得出来
+
+
+def test_percent_lines_are_judged_at_the_precision_they_are_written(tmp_path):
+    """写着 5% 的不算过了 5% 的线（原来会写出“不超过 5%——5%，要看”）。"""
+    cfg = load_config(write_cfg(tmp_path))
+    folder = tmp_path / "genomes" / "v"
+    fake_life(cfg, folder, "v-a", days_036(cut=21), days=5, events=nights(8.0), own={"body": NEW_BODY}, version="0.3.6")   # 5.25%
+    fake_life(cfg, folder, "v-b", days_036(cut=23), days=5, events=nights(8.0), own={"body": NEW_BODY}, version="0.3.6")   # 5.75%
+    a, b = cohort.summarize(cfg, "v", folder)["individuals"]
+    assert (check(a, LINES_036[4])["ok"], check(a, LINES_036[4])["seen"]) == (True, "5%")
+    assert (check(b, LINES_036[4])["ok"], check(b, LINES_036[4])["seen"]) == (False, "6%")

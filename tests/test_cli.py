@@ -176,7 +176,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["version"] == pkg.__version__ == "0.3.5"
+    assert meta["project"]["version"] == pkg.__version__ == "0.3.6"
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():

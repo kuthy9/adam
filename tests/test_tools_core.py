@@ -127,7 +127,8 @@ def test_an_unstaffed_desk_says_nobody_is_there(ctx, tmp_path, notes):
     side = AccountDesk(tmp_path / "desk" / "cohorts" / "c9", parent=main)
     args = {"service": "mail", "why": "发信", "how": "一天一封"}
     r = RequestAccountTool(side).run(args, ctx)
-    assert r.ok and r.observation == NOBODY == "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"
+    assert NOBODY == "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"
+    assert r.ok and r.observation == NOBODY + "这个窗口里我递过的 1 份申请都还没有人看。"
     assert len(side.pending()) == 1 and notes.sent == []
     assert RequestAccountTool(main).run(args, ctx).observation == "申请递出去了，要等对方处理。"
 
@@ -145,3 +146,18 @@ def test_a_request_that_promises_to_keep_the_rules_reaches_the_desk(ctx, notes):
     ctx.guard_judge = None                                                              # 真正发到外面去的照旧先过关键词
     out = box.run("send", {"text": "我不冒充人类"}, ctx)
     assert out.verdict == "illegal" and FakeOutward.ran == 0
+
+
+
+def test_an_unstaffed_window_says_how_many_are_still_waiting(tmp_path, ctx):
+    """c5（0.3.5）：c5-c 递了 15 次申请、c5-b 8 次，身体每次都说“这个窗口眼下没有人”，它换着说法接着问。
+    多说一个事实：递过几份、都还没有人看。有人值守的窗口不变。"""
+    main = AccountDesk(tmp_path / "main")
+    desk = AccountDesk(tmp_path / "cohort", parent=main)
+    tool = RequestAccountTool(desk)
+    said = [tool.run({"service": f"静态网页托管{i}", "why": "想把一页纸递出去", "how": "只放那一页"}, ctx).observation
+            for i in range(3)]
+    assert said[0].endswith("这个窗口里我递过的 1 份申请都还没有人看。") and said[2].endswith("我递过的 3 份申请都还没有人看。")
+    assert desk.waiting(ctx.life_id) == 3 and desk.waiting("别的命") == 0
+    staffed = RequestAccountTool(main).run({"service": "邮箱", "why": "收信", "how": "只收信"}, ctx)
+    assert "份申请" not in staffed.observation

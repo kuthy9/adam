@@ -88,4 +88,4 @@ def test_cli_end(tmp_path, capsys):
 
 
 def test_version_bumped_for_next_generation():
-    assert adam.__version__ == "0.3.5" and adam.PROMPT_VERSION == "p8"
+    assert adam.__version__ == "0.3.6" and adam.PROMPT_VERSION == "p9"

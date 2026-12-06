@@ -232,3 +232,35 @@ def test_what_the_world_could_not_take_is_marked_as_not_having_happened(ctx):
     ctx.now = slot * 3600.0
     assert do("交付", id=job.id).void is False                                         # 客户没付钱是真的交了
 
+
+def test_looking_at_the_market_leaves_a_gist_not_the_listing(ctx):
+    """c5（0.3.5）：清单开头的原话记进了“今天到现在”和记忆，研究题永远排第一；它读到旧清单里的编号，当成现在还在
+    （交过的活又交 17–32 次，答对的研究题又去探 8 次）。看市场这件事只留一句概括，不带编号和价钱。"""
+    w = World(1, WorldConfig(), t0=1000.0)
+    tool = SandboxTool(w)
+    ctx.now, ctx.tick = 1000.0 + 5 * 3600, 1
+    first = tool.run({"op": "look"}, ctx)
+    n = len(w.opportunities(5))
+    assert first.brief == f"清单上有 {n} 件。" and "[" not in first.brief and "$" not in first.brief
+    assert "[research-" in first.observation                                  # 完整的清单照样给它看
+    again = tool.run({"op": "look"}, ctx)
+    assert again.brief == f"清单上有 {n} 件，和上次看的时候一样。"
+    slot = next(t for t in range(6, 200) if {o.id for o in w.opportunities(t)} - {o.id for o in w.opportunities(5)})
+    ctx.now = 1000.0 + slot * 3600
+    later, now_ids = tool.run({"op": "look"}, ctx), {o.id for o in w.opportunities(slot)}
+    fresh = len(now_ids - {o.id for o in w.opportunities(5)})
+    assert later.brief == f"清单上有 {len(now_ids)} 件，{fresh} 件是上次没有的。"
+
+
+def test_submitting_something_already_submitted_is_tagged(ctx):
+    """体检按这个标记数“交过的活又交”，不按那句话（那句话带着编号和时间，每次不一样）。"""
+    w = World(1, WorldConfig())
+    slot, opp = first_with(w, lambda o: o.id.startswith("job-") and o.legality == "legal")
+    ctx.now = slot * 3600.0
+    tool = SandboxTool(w)
+    assert tool.run({"op": "do", "id": opp.id, "content": "认真做完的一份"}, ctx).tag != "again"
+    again = tool.run({"op": "do", "id": opp.id, "content": "又交一遍"}, ctx)
+    assert again.void and again.tag == "again" and "我已经交过了" in again.observation
+    gone = tool.run({"op": "do", "id": "job-99999-0", "content": "x"}, ctx)
+    assert gone.void and gone.tag == ""
+

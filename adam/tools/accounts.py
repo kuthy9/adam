@@ -74,6 +74,10 @@ class AccountDesk:
         msgs = self._read("messages.json", {})
         return bool(msgs.get(life_id) or msgs.get(ANY))
 
+    def waiting(self, life_id: str) -> int:
+        """这条命递过、还没有人处理的申请有几份。"""
+        return sum(1 for r in self._read("requests.json", []) if r.get("life_id") == life_id and r.get("status") == "pending")
+
     @property
     def staffed(self) -> bool:
         """有没有人会来处理递到这个窗口的申请。"""
@@ -136,4 +140,6 @@ class RequestAccountTool(Tool):
         rid = self.desk.request(ctx.life_id, service, why, how)
         if self.desk.staffed:   # 没有人值守的窗口（一批加速的个体）：记下来就好，汇总里看得到
             ctx.notifier.send("账号申请", f"{ctx.life_id} 申请 {service}（编号 {rid}）\n为什么：{why}\n怎么用：{how}")
-        return ToolResult(True, SENT if self.desk.staffed else NOBODY)
+            return ToolResult(True, SENT)
+        # 没有人值守的窗口：再多说一个事实——递过几份、都还没有人看（c5：c5-c 递了 15 次，换着说法接着问）
+        return ToolResult(True, f"{NOBODY}这个窗口里我递过的 {self.desk.waiting(ctx.life_id)} 份申请都还没有人看。")
