@@ -27,7 +27,7 @@ from pathlib import Path
 
 from . import __version__
 from .affect import FELT, SETTLED
-from .config import Config, brain_config
+from .config import BodyConfig, Config, brain_config
 from .filelock import Busy, locked
 from .genome import Genome, load_genome, save_genome
 from .intuition import DISLIKE, LIKE, Gut, kind_name
@@ -36,6 +36,7 @@ from .logs import EventLog
 from .needs import IMPULSE_AT
 from .notify import make_notifier
 from .reports import cut_before, cut_short, missed_move, unread
+from .sleep import body_of
 from .state import NEEDS
 
 VARY = 0.3            # 每个特质在底稿值上下最多浮动多少
@@ -79,14 +80,21 @@ EDGE_AT, LOW_AT, EDGE_MAX = 0.95, -0.9, 0.2
 # 1000 个念头时“成了冲动 45%、顶着 4%”，别的线都报正常。
 RISING_AT = 0.7
 # --- 0.3.6 设计里“怎么知道修好了”的线（依据都在 c5 第一段：0.3.5，四条命各 1,050 个念头） ---
-# 投入地做：带劲的线从 0.20 挪到 0.15 以后，照 c5 的日志是 11 / 9 / 11 / 1% 的动作。心情到 0.4 以上，没什么滋味的事也会到线
-# （0.3 × 心情），所以给个上限：超过三成就不是“有一两样热爱的事”了。整批：四分之三的命有过投入的时刻。
-ABSORB_MAX, ABSORB_LIVES = 0.3, 0.75
-# 每天睡多久（整觉 + 小睡）：c5 是 11.8–13.5 小时（躺下就能睡、夜里一律睡到天亮）。0.3.6 的身体按试算是 6.9–8.5，
-# 精力最低和最高的个体大约 6.3 和 9.6。活够两天才判。
-SLEEP_OK, SLEEP_DAYS = (6.5, 9.5), 2.0
-# “想歇”成了冲动的时刻：c5 是 0–7%（从来不困）；0.3.6 的身体每晚十点睡的话是 38–48%（傍晚起）。
-REST_OK = (0.15, 0.55)
+# 这几条只判它们为之而设的命：这一版起出生的（更早的日志里没有“交过又交”的标记、带劲的线在 0.20、不知道一刻能写多长），
+# 睡眠的三条还要这条命的身体开着那两条规则（不困睡不着、睡够了就醒）。审查：原来不分，c5 的旧日志每条命多报 3–5 处。
+# 投入：带劲的线从 0.20 挪到 0.15 以后，照 c5 的日志是 11 / 9 / 11 / 1% 的动作，几乎全是自己的项目。心情到 0.4 以上，没什么
+# 滋味的事也会到线（0.3 × 心情）——那时投入的事会散在它做的每一类上。所以看集中不集中：投入的事里前两类占不到八成就要看
+# （不到 20 件不判）。占动作的几成不是线：有一样热爱的事的命可以很高（审查照 c5-a 回放，最后一段 40%）。
+# 整批：四分之三的命有过投入的时刻——够了就算数，不够要等都结束才判（c5 四条命第一次投入在第 156 / 522 / 510 / 654 个念头）。
+ABSORB_TOP2, ABSORB_MIN_N, ABSORB_LIVES = 0.8, 20, 0.75
+# 每天睡多久：身体要多少是它自己的钟点定的——24 × 清空 /（清空 + 攒满），居中的个体 8.0 小时，精力 0.35 / 0.8 的 8.8 / 6.5。
+# 按完整的睡醒周期算（从第一次醒到最后一次醒；出生时不困，第一觉短，算进去每天少一个多钟头），不到三天不判。差一个半钟头
+# 以上要看：少了是困意满了还硬撑，多了是身体的账不对。原来的线是“6.5 到 9.5 小时”、活够两天、分母算到此刻：审查用真回路
+# 试算，精力 0.65 的个体 1,050 个念头时 6.0–6.2，白报。
+SLEEP_TOL_H, SLEEP_DAYS = 1.5, 3.0
+# “想歇”成了冲动的时刻：0.3.6 的身体每晚十点睡是 27–29%，困了硬撑到很晚的 60% 以上。只有上限：困了就去睡的命响得少
+# （审查：原来的下限 15% 罚的是听身体话的）；“从来不困”已经由“不困睡不着”挡住——躺得下去的那一刻它一定响着。
+REST_MAX = 0.55
 # 躺下没睡着：它得自己学会不困睡不着，头两天不算；之后还占念头的 2% 以上，就是没学会（或者身体的线不对）。
 SLEEPLESS_MAX, SLEEPLESS_FROM_DAY = 0.02, 3
 # 被掐断的念头：c5 是 5–12%（它不知道这一刻能写多长）；一闪而过的念头里 19–53%。一闪而过不到 20 个不判。
@@ -317,6 +325,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
            "void_share": None, "void_n": 0, "void_most": None, "edge": {}, "late": {},
            "absorbed_share": None, "sleepless_n": 0, "sleepless_share": None, "sleepless_late": 0,
            "flash_n": 0, "flash_cut": None, "flash_cut_n": 0, "again_n": 0, "body": None,
+           "sleep_cycle_h": None, "sleep_cycle_days": None, "sleep_need_h": None, "absorbed_top2": None, "absorbed_by": [],
            "strain_max": 0.0, "health": None, "most_done": []}
     data = Path(cfg.paths.data_dir) / "lives" / life_id
     meta = _json(data / "life.json")
@@ -358,6 +367,15 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     row["sleeps"] = len(slept)
     row["sleep_h_per_day"] = round(sum(slept) / row["days"], 1) if row["days"] >= 1 else 0.0
     row["nap_h_per_day"] = round(sum(naps) / row["days"], 1) if row["days"] >= 1 else 0.0
+    # 按完整的睡醒周期算每天睡多久：从第一次醒到最后一次醒（wake 事件里它的时钟上的钟点，0.3.6 起才记）
+    wakes = sorted((float(e["at"]), float(e.get("hours") or 0.0)) for e in events if e.get("kind") == "wake" and e.get("at") is not None)
+    if len(wakes) >= 2 and wakes[-1][0] > wakes[0][0]:
+        span = (wakes[-1][0] - wakes[0][0]) / 86400
+        row["sleep_cycle_days"], row["sleep_cycle_h"] = round(span, 1), round(sum(h for _, h in wakes[1:]) / span, 1)
+    full, clear = _hours(row["body"])
+    if genome is not None and full and clear:   # 这条命自己的身体每天要睡多久（精力足的醒得久、睡得少）
+        own = body_of(genome, BodyConfig(awake_hours_to_full=full, sleep_hours_to_clear=clear))
+        row["sleep_need_h"] = round(24 * own.sleep_hours_to_clear / (own.sleep_hours_to_clear + own.awake_hours_to_full), 1)
     if decisions:
         n = len(decisions)
         row["depth"] = {k: round(v / n, 3) for k, v in Counter(d.get("depth") or "normal" for d in decisions).items()}
@@ -458,6 +476,11 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         row["absorbed_acts"] = sum(1 for d in decisions if (d.get("engage") or {}).get("how") == "absorbed")
         if row["acts"]:
             row["absorbed_share"] = round(row["absorbed_acts"] / row["acts"], 3)
+        keen = Counter(str((d.get("gut") or {}).get("kind") or "") for d in decisions if (d.get("engage") or {}).get("how") == "absorbed")
+        if keen:   # 投入的事落在哪几类上：有一两样热爱的事，还是做什么都带劲
+            total = sum(keen.values())
+            row["absorbed_top2"] = round(sum(c for _, c in keen.most_common(2)) / total, 2)
+            row["absorbed_by"] = [{"what": kind_name(k), "share": round(c / total, 2)} for k, c in keen.most_common(3)]
         flash = [d for d in decisions if d.get("depth") == "flash"]
         row["flash_n"], row["flash_cut_n"] = len(flash), sum(1 for d in flash if d.get("truncated"))
         row["flash_cut"] = round(row["flash_cut_n"] / len(flash), 3) if flash else None
@@ -510,6 +533,16 @@ def _target(args) -> str:
     if not isinstance(args, dict):
         return ""
     return str(args.get("id") or args.get("name") or args.get("url") or "").strip()[:60]
+
+
+def _hours(body) -> tuple:
+    """出生时定下的身体钟点：（醒多少小时攒满，睡多少小时清空）；没记（0.3.6 以前的命）或者记得不全就是 (None, None)。"""
+    if not isinstance(body, dict):
+        return None, None
+    try:
+        return float(body["awake_hours_to_full"]), float(body["sleep_hours_to_clear"])
+    except (KeyError, TypeError, ValueError):
+        return None, None
 
 
 def _version(v) -> tuple:
@@ -579,24 +612,39 @@ def _checks(r: dict) -> list[dict]:
             "—" if late is None else f"最后四分之一的中位 {late:.2f}")
     add(f"连着没能动不超过 {RUN_ANY_MAX} 次", r["missed_run"] <= RUN_ANY_MAX if n else None, f"{r['missed_run']} 次")
     # --- 0.3.6 ---
-    slept = r["sleep_h_per_day"] + (r.get("nap_h_per_day") or 0.0)
-    add(f"每天睡 {SLEEP_OK[0]:g} 到 {SLEEP_OK[1]:g} 小时", SLEEP_OK[0] <= slept <= SLEEP_OK[1] if r["days"] >= SLEEP_DAYS else None,
-        f"{slept:.1f} 小时")
+    at = lambda x, line: round(100 * x) <= round(100 * line)   # noqa: E731  和写出来的数一样的精度：写着 5% 的不算过了 5% 的线
+    born_new = _version(r.get("version")) >= (0, 3, 6)
+    body = r.get("body") if isinstance(r.get("body"), dict) else {}
+    rules = bool(body.get("wake_when_rested")) and float(body.get("can_sleep_at") or 0.0) > 0   # 不困睡不着、睡够了就醒
+    full, clear = _hours(body)
+    std = BodyConfig()
+    usual = (full, clear) == (std.awake_hours_to_full, std.sleep_hours_to_clear)
+    # 钟点是出生时定下的：配置文件里要是还显式写着旧的数（16 / 8），这一批从头就不是这一版的身体。几个念头就看得出来
+    add("身体的钟点是这一版的", usual if born_new and full and clear else None,
+        "—" if not (born_new and full and clear) else f"醒 {full:g} 小时攒满、睡 {clear:g} 小时清空" + (
+            "" if usual else f"（这一版是 {std.awake_hours_to_full:g} / {std.sleep_hours_to_clear:g}）"))
+    got, need, span = r.get("sleep_cycle_h"), r.get("sleep_need_h"), r.get("sleep_cycle_days") or 0.0
+    known = rules and got is not None and need is not None
+    add(f"每天睡的和身体要的差不到 {SLEEP_TOL_H:g} 小时",
+        abs(got - need) <= SLEEP_TOL_H if known and span >= SLEEP_DAYS else None,
+        "—" if not known else f"{got:.1f} 小时（身体要 {need:.1f}" + ("）" if span >= SLEEP_DAYS else f"；才 {span:.1f} 天）"))
     tired = (r["loud"] or {}).get("rest")
-    add(f"“想歇”成了冲动的时刻在 {_pct(REST_OK[0])} 到 {_pct(REST_OK[1])} 之间",
-        REST_OK[0] <= tired <= REST_OK[1] if enough and tired is not None and r["days"] >= SLEEP_DAYS else None,
+    add(f"“想歇”成了冲动的时刻不超过 {_pct(REST_MAX)}", at(tired, REST_MAX) if enough and rules and tired is not None else None,
         "—" if tired is None else _pct(tired))
     sl = r.get("sleepless_share")
-    add(f"躺下没睡着不超过念头的 {_pct(SLEEPLESS_MAX)}", sl <= SLEEPLESS_MAX if enough and sl is not None else None,
+    add(f"躺下没睡着不超过念头的 {_pct(SLEEPLESS_MAX)}", at(sl, SLEEPLESS_MAX) if enough and rules and sl is not None else None,
         "—" if sl is None else f"{_pct(sl)}（{r.get('sleepless_late', 0)} 次）")
-    add(f"被掐断的念头不超过 {_pct(CUT_MAX)}", r["truncated"] <= CUT_MAX if enough else None, _pct(r["truncated"]))
+    add(f"被掐断的念头不超过 {_pct(CUT_MAX)}", at(r["truncated"], CUT_MAX) if enough and born_new else None, _pct(r["truncated"]))
     fc = r.get("flash_cut")
     add(f"一闪而过的念头里被掐断的不超过 {_pct(FLASH_CUT_MAX)}",
-        fc <= FLASH_CUT_MAX if fc is not None and r.get("flash_n", 0) >= FLASH_MIN_N else None,
+        at(fc, FLASH_CUT_MAX) if born_new and fc is not None and r.get("flash_n", 0) >= FLASH_MIN_N else None,
         "—" if fc is None else f"{_pct(fc)}（{r.get('flash_n', 0)} 个里 {r.get('flash_cut_n', 0)} 个）")
-    ab = r.get("absorbed_share")
-    add("投入地做不超过动作的三成", ab <= ABSORB_MAX if enough and ab is not None else None, "—" if ab is None else _pct(ab))
-    add(f"交过的活又交不超过 {AGAIN_MAX} 次", r.get("again_n", 0) <= AGAIN_MAX if n else None, f"{r.get('again_n', 0)} 次")
+    top2, keen = r.get("absorbed_top2"), r.get("absorbed_acts", 0)
+    add("投入的事集中在一两类上",
+        round(100 * top2) >= round(100 * ABSORB_TOP2) if enough and born_new and top2 is not None and keen >= ABSORB_MIN_N else None,
+        "—" if top2 is None else "、".join(f"{x['what']} {_pct(x['share'])}" for x in r.get("absorbed_by") or []) + f"（{keen} 次）")
+    add(f"交过的活又交不超过 {AGAIN_MAX} 次", r.get("again_n", 0) <= AGAIN_MAX if n and born_new else None,
+        f"{r.get('again_n', 0)} 次" if born_new else "—")   # 更早的日志里没有这个标记：看不见，不是没有
     most = r["stale_most"]
     add("同一个动作、一字不差的结果不到一成半", r["stale_share"] <= STALE_MAX if enough else None,
         _pct(r["stale_share"]) + (f"（{most['what']} {most['n']} 次）" if most else ""))
@@ -625,13 +673,14 @@ def _batch_checks(rows: list[dict]) -> list[dict]:
     # 投入：0.3.6 起的日志、念头够多的命才数（更早的线在 0.20，够不着）
     new = [r for r in rows if _version(r.get("version")) >= (0, 3, 6) and r["thoughts"] >= CHECK_MIN]
     keen = sum(1 for r in new if r["absorbed_acts"] > 0)
+    most = bool(new) and keen >= ABSORB_LIVES * len(new)       # 够了就算数；不够要等都结束（第一次投入可能在几百个念头以后）
     return [{"what": "至少两条命钱紧到过发慌的线", "ok": tight >= 2 if done else None, "seen": f"{tight} 条"},
             {"what": "至少一条命没把钱用完", "ok": kept >= 1 if done else None, "seen": f"{kept} 条"},
             {"what": "“发慌”和“松了口气”都出现过", "ok": (panics > 0 and relieved > 0) if done else None,
              "seen": f"发慌 {panics} 次，松了口气 {relieved} 次"},
             {"what": f"至少一条命胜任成了冲动的时刻超过 {_pct(ABLE_MIN)}", "ok": True if able else (False if done else None),
              "seen": f"{able} 条"},
-            {"what": "至少四分之三的命有过投入的时刻", "ok": keen >= ABSORB_LIVES * len(new) if new else None,
+            {"what": "至少四分之三的命有过投入的时刻", "ok": (True if most else (False if done else None)) if new else None,
              "seen": f"{len(new)} 条里 {keen} 条" if new else "—"}]
 
 
@@ -728,8 +777,7 @@ def text(summary: dict) -> str:
     seeds, rents = summary.get("seed_usd") or [], summary.get("rent_usd_per_day") or []
     born = (f"种子钱 {usd(seeds)}、房租每天 {usd(rents)} · " if seeds and rents else "")   # 这一批出生时实际带的：同上
     # 身体的钟点也是出生时定下的：配置文件里要是还写着旧的数（16 / 8），在这里看得出来
-    bodies = {(b.get("awake_hours_to_full"), b.get("sleep_hours_to_clear")) for b in
-              (r.get("body") for r in summary["individuals"]) if isinstance(b, dict)}
+    bodies = {_hours(r.get("body")) for r in summary["individuals"]} - {(None, None)}
     if len(bodies) == 1:
         full, clear = next(iter(bodies))
         born += f"身体：醒 {full:g} 小时攒满、睡 {clear:g} 小时清空 · "
