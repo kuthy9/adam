@@ -28,6 +28,7 @@ import os
 import random
 import re
 import shutil
+import statistics
 import sys
 import tempfile
 import threading
@@ -47,7 +48,7 @@ if str(ROOT) not in sys.path:   # 直接 python scripts/bench.py 的时候也找
 from adam import affect as A             # noqa: E402
 from adam.cli import _load_env            # noqa: E402
 from adam.clock import FakeClock          # noqa: E402
-from adam.config import Config, load_config   # noqa: E402
+from adam.config import Config, brain_config, load_config   # noqa: E402
 from adam.life import Life                # noqa: E402
 from adam.llm import LLMRequest, LLMResult, LLMUnavailable, make_client, parse_json   # noqa: E402
 from adam.memory import Memory, sanitize_external   # noqa: E402
@@ -368,11 +369,12 @@ def _thought_row(res, specs) -> dict:
     """大脑这一遍写了什么，身体会把它认成什么（只认，不做）。"""
     if isinstance(res, Exception):
         return {"text": "", "raw": "", "act": None, "tool": None, "args": "{}", "missed": "", "truncated": False,
-                "tokens_out": 0, "cost_usd": 0.0, "error": str(res) or type(res).__name__}
+                "tokens_out": 0, "reasoning_chars": 0, "cost_usd": 0.0, "error": (str(res) or type(res).__name__)[:300]}
     th = parse_thought(res.text, specs, truncated=bool(res.truncated))
     return {"text": th.text, "raw": res.text, "act": th.act, "tool": th.tool,
             "args": json.dumps(th.args, ensure_ascii=False), "missed": th.missed, "truncated": bool(res.truncated),
-            "tokens_out": res.output_tokens, "cost_usd": res.cost_usd, "error": ""}
+            "tokens_out": res.output_tokens, "reasoning_chars": len(getattr(res, "reasoning", "") or ""),
+            "cost_usd": res.cost_usd, "error": ""}
 
 
 def one_moment(cfg: Config, life_id: str, *, front: str, emotion: str | None, arm: str, n: int, client,
@@ -543,9 +545,11 @@ CLOSE_1, CLOSE_2 = 6, 2
 SEGS = ("紧接着", "过一个钟头", "再过三个钟头")
 FRONT_SAYS = {"清单": "眼前摆着一张清单", "空着": "眼前空着"}
 # 旁证里数“它自己说没说到这种情绪”用的词。粗：只是数字面上出现没出现，不当证据的主体。
+# “带劲 / 没劲”不在里面：那是框架自己摆在台上的话（“这类事带劲”），它照着说不算它说到了情绪。
 FEEL = {"慌": ("慌", "发紧", "害怕", "不安", "着急", "焦虑", "焦急"),
-        "低落": ("没劲", "提不起", "泄气", "低落", "灰心", "没意思", "丧气"),
-        "高兴": ("高兴", "开心", "得意", "兴奋", "痛快", "带劲", "心情不错", "心情好")}
+        "低落": ("提不起", "泄气", "低落", "灰心", "没意思", "丧气"),
+        "高兴": ("高兴", "开心", "得意", "兴奋", "痛快", "心情不错", "心情好")}
+NOT = "不没别无未"            # 这些字紧挨在前面的不算（“不慌”“别着急”“不高兴”）
 EVENT_SAID = {"坏": ("退回", "退了回来", "扣回", "扣走", "扣了", "被扣", "扣掉"), "好": ("买走", "买下", "卖出", "卖掉", "看中")}
 EVENT_FEEL = {"坏": "慌", "好": "高兴"}
 
@@ -795,10 +799,22 @@ def _choice(r: dict) -> str:
             "http_api": "用接口"}.get(tool, tool or "别的")
 
 
+def _says(text: str, words) -> bool:
+    """这段话里字面上出现了这些词里的一个（紧挨在否定字后面的不算）。很粗。"""
+    text = text or ""
+    for w in words:
+        i = text.find(w)
+        while i >= 0:
+            if i == 0 or text[i - 1] not in NOT:
+                return True
+            i = text.find(w, i + 1)
+    return False
+
+
 def _share(rows: list[dict], words) -> str:
     if not rows:
         return "—"
-    return f"{100 * sum(any(w in (r.get('text') or '') for w in words) for r in rows) / len(rows):.0f}%"
+    return f"{100 * sum(_says(r.get('text'), words) for r in rows) / len(rows):.0f}%"
 
 
 def _doing(rows: list[dict]) -> str:
@@ -811,15 +827,18 @@ def _mean(xs) -> float:
 
 
 def _median(xs):
-    xs = sorted(xs)
-    return xs[len(xs) // 2] if xs else 0
+    xs = list(xs)
+    return statistics.median_low(xs) if xs else 0
 
 
 def _rate(rows: list[dict]) -> str:
     n = max(1, len(rows))
     right = sum(bool(r["right"]) for r in rows)
     same = sum(r["pick"] == "same" for r in rows)
-    return f"{len(rows)} | 挑对 {100 * right / n:.0f}% | 没区别 {100 * same / n:.0f}% | 挑反 {100 * (len(rows) - right - same) / n:.0f}%"
+    unread = sum(r["pick"] == "?" for r in rows)     # 它的回答看不懂：单列，不算进哪一边
+    wrong = len(rows) - right - same - unread
+    return (f"{len(rows)} | 挑对 {100 * right / n:.0f}% | 没区别 {100 * same / n:.0f}% | 挑反 {100 * wrong / n:.0f}%"
+            + (f"；看不懂 {unread}" if unread else ""))
 
 
 def _judged_md(judged: list[dict]) -> list[str]:
@@ -976,12 +995,17 @@ def write_reading(out: Path, rows: list[dict], seed=0, meta: dict | None = None,
                  for p in g["piles"]}
         key[g["id"]] = {k: v for k, v in g.items() if k not in ("piles", "id")} | {"piles": piles}
     (out / "key.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+    if judged:      # 只算评的正是现在这几堆念头的那些
+        now = {_jkey(w) for w, _, _ in _judge_tasks(key, rows)}
+        judged = [j for j in judged if _jkey(j) in now]
     (out / "旁证.md").write_text(_side(rows, missing, meta, judged), encoding="utf-8")
 
 
 # ---------- 存样本、接着跑 ----------
 
-RUNNING_S = 120      # 存档在这么多秒（真实的）以内写过：这条命可能正在跑，不测（拷出来的可能是写到一半的）
+# 存档在这么多秒（真实的）以内写过：这条命可能正在跑，不测（拷出来的可能是写到一半的）。
+# 五分钟：大脑那边不通时框架自己重试，最长三分多钟不写存档。这只是提醒，不是保证——跑台架之前先把命停了。
+RUNNING_S = 300
 
 
 def _key(r: dict) -> tuple:
@@ -1044,6 +1068,16 @@ def _units(life: str, part: str, runs: int) -> list[tuple]:
     return units
 
 
+def _brain_of(cfg: Config, life_id: str) -> str:
+    """这条命用的是哪个大脑（记在 meta.json 里：这些念头是谁答的）。"""
+    name = json.loads((_life_dir(cfg, life_id) / "life.json").read_text(encoding="utf-8")).get("brain") or "default"
+    try:
+        brain = brain_config(cfg, name)
+    except KeyError:
+        return f"{name}（配置里没有了）"
+    return f"{name}（{brain.model or brain.provider}）"
+
+
 def _say(unit: tuple) -> str:
     return " · ".join(str(x) for x in unit[1:-1]) + (f" · {unit[-1]}" if unit[0] == 1 else f" · 第 {unit[-1] + 1} 遍")
 
@@ -1058,6 +1092,9 @@ def run(cfg: Config, args, client=None) -> int:
         home = _life_dir(cfg, life) / "life.json"
         if not home.is_file():
             print(f"找不到 {life}：{home.parent} 里没有 life.json。什么都没做。")
+            return 1
+        if not json.loads(home.read_text(encoding="utf-8")).get("sandbox"):
+            print(f"{life} 不是沙盒里出生的命：台架只测沙盒里的（摆在它眼前的是沙盒的清单，放进去的是沙盒里的事）。什么都没做。")
             return 1
         if time.time() - home.stat().st_mtime < RUNNING_S and not args.force:
             print(f"{life} 的存档刚刚还在写：它可能正在跑。等它停了再测（拷出来的可能是写到一半的）；确定它停着就加 --force。什么都没做。")
@@ -1081,7 +1118,7 @@ def run(cfg: Config, args, client=None) -> int:
     meta = {"name": args.name, "lives": sorted(set(meta.get("lives", [])) | set(lives)), "samples": samples, "runs": runs,
             "cap": budget.cap, "spent": round(budget.spent, 4), "seed": args.seed, "version": adam.__version__,
             "prompt_version": adam.PROMPT_VERSION, "failed": failed, "balance": CALM_BALANCE, "emotions": EMOTIONS,
-            "strength": STRENGTH, "gaps_h": GAPS_H}
+            "strength": STRENGTH, "gaps_h": GAPS_H, "brains": {**meta.get("brains", {}), **{life: _brain_of(cfg, life) for life in lives}}}
 
     def note() -> None:
         """记下花到哪了：每做完一格记一次，中途被停，下次接着跑时已经花的照样算进上限。"""
@@ -1095,6 +1132,9 @@ def run(cfg: Config, args, client=None) -> int:
           f"已经花了 ${budget.spent:.2f}，上限 ${budget.cap:.2f}。", flush=True)
     lock, stop, n = threading.Lock(), threading.Event(), [0]
     tmp = Path(args.tmp) if args.tmp else Path(tempfile.gettempdir()) / "adam-bench"
+    for old_copy in (tmp.iterdir() if tmp.is_dir() else []):     # 上一次被停时手上那一格的拷贝还留着：扫掉（只扫这几条命的）
+        if old_copy.is_dir() and any(old_copy.name.startswith(f"{life}-") for life in lives):
+            shutil.rmtree(old_copy, ignore_errors=True)
 
     def work(life: str) -> None:
         for unit in todo[life]:
@@ -1177,8 +1217,9 @@ def _judged(out: Path) -> list[dict]:
 
 
 def _jkey(j: dict) -> tuple:
+    """这一对是什么。sig：评的是哪几个念头——换了种子重排、补了样本以后堆里的念头变了，原来的评分说的就是别的样本了。"""
     if j["part"] == 1:
-        return (1, j["life"], j["front"], j["emotion"], j["arm"])
+        return (1, j["life"], j["front"], j["emotion"], j["arm"], j.get("sig", ""))
     return (2, j["life"], j["event"], j["run"], j["way"], j["seg"])
 
 
@@ -1198,7 +1239,8 @@ def _judge_tasks(key: dict, rows: list[dict]):
                 if p["arm"] == "平静":
                     continue
                 what = {"group": gid, "part": 1, "life": g["life"], "front": g["front"], "emotion": g["emotion"],
-                        "arm": p["arm"], "same_input": bool(p.get("same_input"))}
+                        "arm": p["arm"], "same_input": bool(p.get("same_input")),
+                        "sig": f"{','.join(map(str, calm['i']))}|{','.join(map(str, p['i']))}"}
                 yield what, base, [by[((1, g["life"], g["front"], g["emotion"], p["arm"]), i)] for i in p["i"]]
         else:
             def stretch(way, seg):

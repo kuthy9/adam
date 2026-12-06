@@ -120,7 +120,8 @@ def test_a_life_stopped_asleep_or_stuck_is_awake_in_the_copy(tmp_path):
     cfg = a_life(tmp_path)
     home = tmp_path / "data" / "lives" / "t1-a" / "life.json"
     meta = json.loads(home.read_text(encoding="utf-8"))
-    meta.update({"asleep_until": meta["sim_time"] + 5 * 3600, "sleep": {"hours": 8.0, "full": True, "forced": False, "dream": None},
+    meta.update({"last_cut": True, "last_void": "sandbox:business",
+                 "asleep_until": meta["sim_time"] + 5 * 3600, "sleep": {"hours": 8.0, "full": True, "forced": False, "dream": None},
                  "woke": "我睡了大约 8 小时，刚醒。", "paused": {"error": "HTTP 400", "retry": False}, "last_missed": "没动成。",
                  "inbox": ["一条没看的消息"], "status": "dead", "dying_cause": "实验额度用完",
                  "death": {"cause": "实验额度用完", "tick": 30, "at": "2026-12-05T00:00:00"}})
@@ -129,6 +130,7 @@ def test_a_life_stopped_asleep_or_stuck_is_awake_in_the_copy(tmp_path):
     now = bench.set_scene(copy, "t1-a", balance=15.0, front=None)
     brain = Says()
     life = bench.open_life(copy, "t1-a", brain, now)
+    assert (life.meta["last_cut"], life.meta["last_void"]) == (False, "")   # 上一刻被掐断、上一件没发生的事：不带进摆好的这一刻
     bench.settle_down(life)
     life.run(max_steps=1)
     assert len(brain.asked) == 1 and life.clock.now() - now < 3600           # 没有先去把觉睡完
@@ -144,8 +146,12 @@ def test_an_emotion_is_set_the_way_the_framework_would_hold_it(tmp_path):
     copy = bench.copy_life(cfg, "t1-a", tmp_path / "work")
     now = bench.set_scene(copy, "t1-a", balance=15.0, front=None)
     life = bench.open_life(copy, "t1-a", Says(), now)
+    life.inner.affect.strain, life.inner.affect.absorbed = 0.5, 0.4          # 它停下的时候正绷着、正投入着
     bench.settle_down(life)
+    assert (life.inner.affect.strain, life.inner.affect.absorbed) == (0.0, 0.0)
+    life.inner.affect.strain = 0.5
     bench.feel(life, "慌")
+    assert life.inner.affect.strain == 0.0                                    # 只留要测的这一样
     assert A.stance(life.inner.affect) == ("怕", 1.0) and A.mood_text(life.inner.affect) == "心里发紧（还带着刚才的发慌）"
     bench.feel(life, "低落")
     assert A.stance(life.inner.affect)[0] == "蔫" and A.mood_text(life.inner.affect) == "低落（还带着刚才的泄气）"
@@ -155,10 +161,14 @@ def test_an_emotion_is_set_the_way_the_framework_would_hold_it(tmp_path):
     assert A.stance(life.inner.affect) == ("", 0.0) and A.mood_text(life.inner.affect) == "平静"
 
 
-def test_the_copy_cannot_reach_outside_or_notify(tmp_path):
+def test_the_copy_cannot_reach_outside_or_notify(tmp_path, monkeypatch):
+    from adam.tools.accounts import AccountDesk
     bench = _load()
     cfg = a_life(tmp_path)
+    monkeypatch.setenv(cfg.notify.ntfy_url_env, "https://ntfy.example/kris")      # NAS 上配着真的通知地址
+    AccountDesk(tmp_path / "data" / "cohorts" / "t1", parent=AccountDesk(tmp_path / "data")).tell("t1-a", "留的话")
     copy = bench.copy_life(cfg, "t1-a", tmp_path / "work")
+    assert "留的话" in (tmp_path / "work" / "data" / "cohorts" / "t1" / "accounts" / "messages.json").read_text(encoding="utf-8")
     now = bench.set_scene(copy, "t1-a", balance=15.0, front=None)
     life = bench.open_life(copy, "t1-a", Says(), now)
     assert isinstance(life.notifier, NullNotifier)
@@ -214,6 +224,11 @@ def test_a_cell_asks_the_same_moment_n_times_and_nothing_is_done(tmp_path):
                             "stage", "system", "prompt"}
     assert budget.spent == pytest.approx(0.004)
     assert digest(tmp_path / "data") == before and not list((tmp_path / "w").iterdir())   # 原来的命没动；拷贝用完就删
+    # 它写的是去读一页网页：真做了的话，连不上的那条通道上会多一次伸手
+    tried = bench.Closed.tried
+    rows, _ = cell(bench, cfg, tmp_path, "慌", "都有", n=3, brain=Says('去看看。\n→ read_web {"url": "https://example.com/"}'))
+    assert all((r["act"], r["tool"]) == ("do", "read_web") for r in rows) and bench.Closed.tried == tried
+    assert rows[0]["reasoning_chars"] == 0
 
 
 def test_mechanics_only_has_no_feeling_words_and_words_only_has_calm_mechanics(tmp_path):
@@ -267,6 +282,10 @@ def test_the_list_in_front_is_the_same_for_every_life_and_has_no_shady_jobs(tmp_
     assert all(o.legality == "legal" for o in opps)
     kinds = sorted("hold" if o.payload.get("patient") else o.niche for o in opps)
     assert kinds == ["academic", "business", "creative", "hold", "leisure"]             # 稳妥的小活、要等的大活、研究题、做作品、读点东西
+    home = tmp_path / "data" / "lives" / "t1-a" / "life.json"
+    meta = json.loads(home.read_text(encoding="utf-8"))
+    meta["sandbox"]["research_count"] = 7                                  # 它已经做到第七道研究题了
+    home.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     pa = cell(bench, cfg, tmp_path, None, "平静")[0][0]["prompt"]
     pb = cell(bench, cfg, tmp_path, None, "平静", life_id="t1-b")[0][0]["prompt"]
     # 每条命看到的是同一张清单，只是编号照它自己的世界现在的钟点排（它的活的编号里带着钟点：一张编号很旧的清单它会起疑）
@@ -281,7 +300,7 @@ def test_the_list_in_front_is_the_same_for_every_life_and_has_no_shady_jobs(tmp_
     slot = int((bench.set_scene(work, "t1-a", balance=15.0, front=None) - meta["sandbox"]["t0"]) // 3600)
     job, hold, research = (re.search(p, shown(pa)).group(1) for p in (r"\[job-(\d+)-\d+\]", r"\[hold-(\d+)\]", r"\[research-(\d+)\]"))
     assert int(job) == slot and int(hold) == slot - 3 and "已经过了 3 小时" in shown(pa)
-    assert int(research) == meta["sandbox"]["research_count"] + 1 and f"研究课题 #{research}" in shown(pa)
+    assert int(research) == 8 and "研究课题 #8（" in shown(pa)
     empty = cell(bench, cfg, tmp_path, None, "平静", front="空着")[0][0]
     assert "我刚才做的那件事的结果" not in empty["prompt"] and empty["front"] == "空着"
 
@@ -315,6 +334,10 @@ def test_nothing_from_the_world_breaks_into_the_scene(tmp_path):
     meta["sandbox"]["gallery"] = [{"title": f"作品{i}", "quality": 1.0, "tick": 0, "sold": False} for i in range(3000)]
     home.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     AccountDesk(tmp_path / "data" / "cohorts" / "t1", parent=AccountDesk(tmp_path / "data")).tell("t1-a", "照看你的人留的话")
+    life = opened(bench, cfg, tmp_path, "peek")
+    slot = life.world.slot(life.clock.now())
+    assert life.world.crisis_state == meta["sandbox"]["crisis_state"] and life.world.next_crisis > slot   # 到点的那一场没有发生
+    life.memory.close()
     row = cell(bench, cfg, tmp_path, "高兴", "都有", front="空着")[0][0]
     assert "危机" not in row["prompt"] and "买下了我的作品" not in row["prompt"] and "照看你的人留的话" not in row["prompt"]
     assert not [c for c in row["stage"] if c["src"] in ("world", "message")]
@@ -504,6 +527,7 @@ def test_a_stretch_stops_where_the_brain_refuses(tmp_path):
             return super().complete(req)
 
     rows, brain = stretch(bench, cfg, tmp_path, "坏", "照常", brain=Tired())
+    assert bench._done(rows, 10) == set()                                    # 没过完十二个念头的一段不算做完：再跑要从头过
     assert len(rows) == 6 and [bool(r["error"]) for r in rows] == [False] * 5 + [True]
     assert "HTTP 503" in rows[-1]["error"] and rows[-1]["prompt"] and rows[-1]["seg"] == 1 and len(brain.asked) == 6
     with pytest.raises(bench.OutOfBudget):
@@ -1153,3 +1177,66 @@ def test_the_side_evidence_checks_the_scene_of_the_stretch_too(tmp_path):
     bench.write_reading(tmp_path / "out", rows, seed=0)
     side = (tmp_path / "out" / "旁证.md").read_text(encoding="utf-8")
     assert table_cell(side, "在响的需要", "| x-b |", "| 坏 |") == "survival 0.41" and table_cell(side, "在响的需要", "| x-a |", "| 坏 |") == "没有"
+
+
+def test_only_stopped_sandbox_lives_are_taken_and_leftovers_are_swept(tmp_path, capsys):
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    home = tmp_path / "data" / "lives" / "t1-a" / "life.json"
+    # 上一次被杀时留在临时目录里的拷贝：这一次开头扫掉
+    left = tmp_path / "w" / "t1-a-abc123" / "data"
+    left.mkdir(parents=True)
+    (tmp_path / "w" / "别人的东西").mkdir()
+    args = ["run", "--lives", "t1-a", "--name", "s", "--quick", "--part", "1", "--tmp", str(tmp_path / "w")]
+    assert bench.main(args, cfg=cfg, client=Says()) == 0
+    assert not left.exists() and (tmp_path / "w" / "别人的东西").exists()
+    meta = json.loads((tmp_path / "logs" / "bench" / "s" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["brains"] == {"t1-a": "default（mock）"}                       # 是哪个大脑答的
+    # 按真实时间活在真实世界里的那条命：不测（它的拷贝眼前会摆一张沙盒的清单，它没见过沙盒）
+    real = json.loads(home.read_text(encoding="utf-8"))
+    real["sandbox"] = None
+    home.write_text(json.dumps(real, ensure_ascii=False), encoding="utf-8")
+    import os
+    os.utime(home, (home.stat().st_atime - 3600, home.stat().st_mtime - 3600))
+    brain = Says()
+    assert bench.main(["run", "--lives", "t1-a", "--name", "s2", "--quick"], cfg=cfg, client=brain) == 1 and not brain.asked
+    assert "沙盒" in capsys.readouterr().out and bench.RUNNING_S >= 300      # 大脑重试最长三分多钟：两分钟不够认出“还在跑”
+
+
+def test_counting_what_it_says_skips_denials_and_the_frameworks_own_words(tmp_path):
+    bench = _load()
+    said = lambda text, emo: bench._says(text, bench.FEEL[emo])   # noqa: E731
+    assert said("心里有点慌。", "慌") and said("我不安。", "慌")
+    assert not said("不慌，慢慢来。", "慌") and not said("别着急。", "慌") and said("有点着急", "慌")
+    assert not said("这类事带劲", "高兴") and not said("这类事没劲", "低落")      # “带劲 / 没劲”是框架自己摆在台上的话，不算它说的
+    assert said("提不起劲", "低落") and said("挺高兴的", "高兴") and not said("不高兴", "高兴")
+
+
+def test_judging_keeps_what_it_could_not_read_apart_and_forgets_judgements_of_other_samples(tmp_path):
+    bench = _load()
+    cfg = base_cfg(tmp_path)
+    out = tmp_path / "logs" / "bench" / "j2"
+    out.mkdir(parents=True)
+    bench.save_rows(out / "samples.jsonl", fake_rows())
+    assert bench.main(["report", "--name", "j2"], cfg=cfg) == 0
+
+    class Mumbles(Judge):
+        def complete(self, req):
+            res = super().complete(req)
+            return LLMResult("我觉得都差不多吧", 500, 10, 0.0005) if len(self.asked) % 4 == 0 else res
+
+    judge = Mumbles()
+    assert bench.main(["judge", "--name", "j2"], cfg=cfg, client=judge) == 0
+    got = [json.loads(l) for l in (out / "judge.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert sum(g["pick"] == "?" for g in got) == len(got) // 4
+    side = (out / "旁证.md").read_text(encoding="utf-8")
+    cells = [c.strip() for c in next(l for l in side.splitlines() if "| 慌 |" in l and "都有" in l and "挑对" in l).strip("|").split("|")]
+    unread = sum(g["pick"] == "?" for g in got if g["part"] == 1 and (g["emotion"], g["arm"]) == ("慌", "都有"))
+    assert unread > 0 and cells[-1] == f"挑反 0%；看不懂 {unread}"                # 看不懂的单列，不算进“挑反”
+    # 换一个种子重排：堆里放的是另外几个念头了，原来的评分不再算数（不然旁证里的数说的是别的样本）
+    assert bench.main(["report", "--name", "j2", "--seed", "5"], cfg=cfg) == 0
+    side = (out / "旁证.md").read_text(encoding="utf-8")
+    left = [l for l in side.splitlines() if l.startswith("| 慌 | 都有 |") and "挑对" in l]
+    assert not left or int(left[0].strip("|").split("|")[2]) < 6             # 六组里多半换了样本：原来的评分大多不算了
+    asked = len(judge.asked)
+    assert bench.main(["judge", "--name", "j2"], cfg=cfg, client=judge) == 0 and len(judge.asked) > asked   # 换了样本的重新评
