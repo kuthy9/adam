@@ -1847,3 +1847,16 @@ def test_what_has_no_gist_is_remembered_as_before(tmp_path):
     row = life.memory.conn.execute("select text from episodes where kind='diary'").fetchone()
     assert row["text"].endswith("我去做了「写日记」：我写下了。")
 
+
+def test_the_hunch_can_be_cut_out(tmp_path):
+    """0.3.6：c5 里 70–83% 的时刻排第一的是预感，94–99% 是同一句“这类事我心里有数”。它有没有把行为带过去，
+    用切除检验看：基因里 loop_gains.hunch 设成 0，预感不上台；默认不变。带不带劲那一句归 passion 管，不受影响。"""
+    day = ["干活。\n→ 做：gig {}"] * 6
+    life, client = with_gig(tmp_path, "M40", day)
+    life.run(max_steps=6)
+    assert any("这类事我心里有数" in c.prompt for c in thoughts(client))
+    cut, quiet = with_gig(tmp_path, "M41", day, genome=Genome(id="g1", loop_gains={"hunch": 0.0}))
+    cut.run(max_steps=6)
+    assert not any("心里有数" in c.prompt for c in thoughts(quiet))
+    assert cut.gut.known("gig") > 1.5 and Genome(id="g").gain("hunch") == 1.0     # 账照样记着，只是不上台
+

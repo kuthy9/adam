@@ -38,6 +38,7 @@ DEFAULT_AXES = {
 DEFAULT_BASELINE = {"anxiety": 0.3, "joy": 0.5, "boredom": 0.2, "curiosity": 0.6}
 
 DEFAULT_GAINS = {
+    "hunch": 1.0,             # 预感上不上台（“这类事我心里有数 / 不太顺 / 总是落空”）；0 = 不上台，账照样记（0.3.6，切除检验用）
     "settle": 0.5,            # 安稳的感觉（踏实、松了口气、底气）不让它绷紧；设成 0 就照旧绷紧（0.3.5）
     "mood_memory": 0.5,       # 心情 → 回忆 → 心情
     "mood_breadth": 0.5,      # 心情 → 视野：心情好又不绷紧时，心里多装一样东西

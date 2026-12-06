@@ -453,7 +453,8 @@ class Life:
         for r in self.memory.by_kind(learned, 2, cues=[last_thought, last_result[:300]]):
             cands.append(Candidate("lesson", r.text, 0.7 if r.text.startswith("我知道") else 0.55, r))
         for k in kinds:
-            feeling = self.gut.feeling(k, g, tint)   # 有没有把握：此刻的滋味会给它染色，账本不动
+            # 有没有把握：此刻的滋味会给它染色，账本不动。hunch 关掉时不上台（切除检验：c5 里它 70–83% 的时刻排第一）
+            feeling = self.gut.feeling(k, g, tint) if g.gain("hunch") > 0 else None
             if feeling:
                 cands.append(Candidate("gut", f"{kind_name(k)}：{feeling}",
                                        clamp(0.4 + abs(clamp(self.gut.expect(k, g) + tint) - 0.5)), k))
