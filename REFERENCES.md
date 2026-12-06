@@ -1,7 +1,11 @@
 # References
 
-Each entry was checked against the publisher's page, arXiv or a library record on 2026-12-06. BibTeX is in
-[`paper/references.bib`](paper/references.bib). The notes say what the framework or the paper takes from each work.
+BibTeX is in [`paper/references.bib`](paper/references.bib). The notes say what the framework or the paper takes from each work.
+
+**Verification (2026-12-06).** The 13 entries with a DOI were resolved at Crossref: title, authors, year, venue, volume
+and pages match, and none is marked retracted (Schachter & Singer 1962 carries one correction notice,
+doi:10.1037/h0038845). The six arXiv entries were read at arXiv; Sumers et al. at the journal's own record. The two
+books and Borbély (1982), whose journal issued no DOIs, were checked against library and encyclopedia records.
 
 ## Language-model agents
 
@@ -21,11 +25,11 @@ Each entry was checked against the publisher's page, arXiv or a library record o
 ## The psychological blueprint
 
 - Baars, B. J. (1988). *A Cognitive Theory of Consciousness*. Cambridge University Press. The stage: a limited workspace for which contents compete.
-- Lazarus, R. S. (1991). Progress on a cognitive-motivational-relational theory of emotion. *American Psychologist*, 46(8), 819–834. Emotion as appraisal.
+- Lazarus, R. S. (1991). Progress on a cognitive-motivational-relational theory of emotion. *American Psychologist*, 46(8), 819–834. doi:10.1037/0003-066X.46.8.819. Emotion as appraisal.
 - Russell, J. A. (1980). A circumplex model of affect. *Journal of Personality and Social Psychology*, 39(6), 1161–1178. doi:10.1037/h0077714. Valence and arousal.
 - Damasio, A. R. (1994). *Descartes' Error: Emotion, Reason, and the Human Brain*. Putnam.
 - Bechara, A., & Damasio, A. R. (2005). The somatic marker hypothesis: A neural theory of economic decision. *Games and Economic Behavior*, 52(2), 336–372. doi:10.1016/j.geb.2004.06.010. Hunches: learned signals that bias choice.
-- Deci, E. L., & Ryan, R. M. (2000). The "what" and "why" of goal pursuits: Human needs and the self-determination of behavior. *Psychological Inquiry*, 11(4), 227–268. Competence and autonomy as needs.
+- Deci, E. L., & Ryan, R. M. (2000). The "what" and "why" of goal pursuits: Human needs and the self-determination of behavior. *Psychological Inquiry*, 11(4), 227–268. doi:10.1207/S15327965PLI1104_01. Competence and autonomy as needs.
 - Borbély, A. A. (1982). A two process model of sleep regulation. *Human Neurobiology*, 1(3), 195–204. Sleepiness from time awake plus time of day.
 - Bower, G. H. (1981). Mood and memory. *American Psychologist*, 36(2), 129–148. doi:10.1037/0003-066X.36.2.129. Mood-congruent recall.
 - Easterbrook, J. A. (1959). The effect of emotion on cue utilization and the organization of behavior. *Psychological Review*, 66(3), 183–201. doi:10.1037/h0047707. Fewer stage slots under high arousal.

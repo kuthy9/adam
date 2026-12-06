@@ -20,6 +20,11 @@ On copies of eight lives we set the affect state by hand and crossed the two (be
 
 - The effect of words was positive in all eight lives for all three emotions. The effect of mechanism was within a few
   points of zero, with lives split on its sign.
+- What is counted in the arms with words is almost always a word the mood sentence itself contains. List words that
+  are *not* in the sentence shown appear in 1, 1 and 11 of 160 words-only thoughts (panic, low, glad), against 9, 0
+  and 2 in the calm control. The model adopts the label it is given and works with it. For panic and low
+  mood the emotion does not spread into a wider vocabulary at all; for gladness a modest share of thoughts adds other
+  words (11 and 14 of 160 in the two arms with words).
 - Mechanism-only thoughts say they are calm as often as the control does (12% use the word "calm"), because calm is
   what their mood sentence says.
 - **A check that costs nothing settles two emotions out of three.** For low mood the mechanism-only input to the

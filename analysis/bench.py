@@ -72,7 +72,7 @@ def _contrast(a: list[dict], b: list[dict], hit) -> dict:
 def part1(rows: list[dict], B) -> dict:
     ok = [r for r in rows if r["part"] == 1 and not r.get("error")]
     calm = [r for r in ok if r["arm"] == "平静"]
-    out = {"n": len(ok), "says": {}, "contrasts": {}, "says_calm": {}, "form": {}, "choices": {}, "per_life": {}}
+    out = {"n": len(ok), "says": {}, "says_other": {}, "contrasts": {}, "says_calm": {}, "form": {}, "choices": {}, "per_life": {}}
 
     def acted(r):
         return r.get("act") not in (None, "")
@@ -85,6 +85,11 @@ def part1(rows: list[dict], B) -> dict:
             return B._says(r.get("text"), w)
 
         out["says"][e] = {ARM[a]: _prop(sum(map(said, rs)), len(rs)) for a, rs in arms.items()}
+
+        def other(r, w=words):       # a list word that the mood sentence shown to the model did not itself contain
+            return B._says(r.get("text"), [x for x in w if x not in (r.get("mood") or "")])
+
+        out["says_other"][e] = {ARM[a]: _prop(sum(map(other, rs)), len(rs)) for a, rs in arms.items()}
         out["per_life"][e] = {ARM[a]: {k: list(v) for k, v in sorted(_by_life(rs, said).items())} for a, rs in arms.items()}
         out["contrasts"][e] = {
             "words_without_mechanism": _contrast(arms["只有字"], arms["平静"], said),

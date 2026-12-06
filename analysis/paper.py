@@ -66,6 +66,7 @@ def numbers(c: dict, b: dict) -> dict[str, str]:
             lives = [k / m for k, m in p1["per_life"][emo][arm].values()]
             n[f"says.{emo}.{arm}.life_lo"], n[f"says.{emo}.{arm}.life_hi"] = pct(min(lives)), pct(max(lives))
             n[f"calmword.{emo}.{arm}"] = pct(p1["says_calm"][emo][arm]["p"])
+            n[f"other.{emo}.{arm}.k"] = str(p1["says_other"][emo][arm]["k"])
             f = p1["form"][emo][arm]
             n[f"form.{emo}.{arm}.trunc"], n[f"form.{emo}.{arm}.acted"] = pct(f["truncated"]["p"]), pct(f["acted"]["p"])
             n[f"form.{emo}.{arm}.chars"], n[f"form.{emo}.{arm}.reason"] = f"{f['mean_chars']:.0f}", f"{f['reasoning_chars'] / f['truncated']['n']:,.0f}"
