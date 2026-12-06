@@ -1141,3 +1141,5 @@
 {"tick": 4362, "life_id": "c5-d", "version": "0.3.5", "prompt_version": "p8", "time": "2026-12-06T04:35:26+00:00", "kind": "fallback", "raw": ""}
 {"tick": 4365, "life_id": "c5-d", "version": "0.3.5", "prompt_version": "p8", "time": "2026-12-06T04:35:40+00:00", "kind": "nap", "hours": 0.33}
 {"tick": 4366, "life_id": "c5-d", "version": "0.3.5", "prompt_version": "p8", "time": "2026-12-06T04:35:40+00:00", "kind": "wake", "hours": 0.33, "full": false, "forced": false}
+{"tick": 4368, "life_id": "c5-d", "version": "0.3.5", "prompt_version": "p8", "time": "2026-12-06T05:49:19+00:00", "kind": "dying", "cause": "被 Kris 结束：升级到0.3.6", "self_share": 0.27, "balance": 1.8572}
+{"tick": 4368, "life_id": "c5-d", "version": "0.3.5", "prompt_version": "p8", "time": "2026-12-06T05:49:43+00:00", "kind": "death", "cause": "被 Kris 结束：升级到0.3.6", "ending": "不甘"}

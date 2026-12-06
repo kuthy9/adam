@@ -9224,3 +9224,6 @@
 {"time": 1798721523.8409317, "kind": "rent", "usd": 0.000417, "what": "房租", "balance_after": 1.86072}
 {"time": 1798721523.8409317, "kind": "spend", "usd": 0.003132, "what": "thought", "balance_after": 1.857588, "self_usd": 0.00091136}
 {"time": 1798721583.8409317, "kind": "rent", "usd": 0.000417, "what": "房租", "balance_after": 1.857171}
+{"time": 1798721523.8409317, "kind": "spend", "usd": 0.005099, "what": "life_review", "balance_after": 1.852073, "self_usd": 0.0}
+{"time": 1798721523.8409317, "kind": "spend", "usd": 0.0008, "what": "letter", "balance_after": 1.851272, "self_usd": 0.0}
+{"time": 1798721523.8409317, "kind": "spend", "usd": 0.000363, "what": "autopsy", "balance_after": 1.85091, "self_usd": 0.0}
