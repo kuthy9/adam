@@ -336,3 +336,105 @@ def one_moment(cfg: Config, life_id: str, *, front: str, emotion: str | None, ar
         if life is not None:
             life.memory.close()
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------- 第二部分：一件事之后的一段 ----------
+
+# 放进去的一件事：说给它的话只说事实；钱真的进出；记忆和“今天到现在”里都有。
+# 情绪不是手写的：是一次强的评价（强度 0.8）照框架自己的规则（affect.apply）落到情感上的样子。
+EVENTS = {
+    "坏": {"sign": -1, "word": "发慌", "usd": -2.0, "text": "一件我前两天交出去的大活被客户退回了，平台从我账上扣走了 $2.00。"},
+    "好": {"sign": +1, "word": "得意", "usd": +2.0, "text": "有人看中了我以前做的一件作品，把它买走了，付了 $2.00。"},
+}
+# 照常 / 只有机制（情感照常动，心情那句一直写“平静”）/ 余波关掉（事照样发生、照样记得，只是那一下评价没有落到情感上）
+WAYS = ("照常", "只有机制", "余波关掉")
+STRENGTH = 0.8
+# 事前账上有多少：和第一部分一样的平静白天，“钱紧”不响。照真的快照试过 $6：坏事之后剩 $4，生存的缺口到 0.7 以上，
+# 钱紧自己就把情感往绷紧那边带——“余波关掉”那一种五个钟头以后也到了同一个地方，分不出哪些是那一下的余波。
+STRETCH_BALANCE = CALM_BALANCE
+GAPS_H = (0.0, 1.0, 3.0)     # 三段，每一段开始前先过多久：紧接着 / 过一个钟头 / 再过三个钟头
+PER_STRETCH = 4              # 每一段几个念头
+# 依据：那股滋味每小时淡一半，绷紧大约半小时回落一半，心情大约两小时回落一半——
+# 一个钟头以后滋味还在一半、绷紧已经松了，四个钟头以后应该差不多都过去了。
+
+
+class Tap:
+    """包在大脑外面，只是看：每一问“这一刻”，记下问了什么、那一下的时刻和情感、答了什么（或者那一下的异常）。"""
+
+    def __init__(self, real, peek):
+        self.real, self.peek, self.calls = real, peek, []
+
+    def complete(self, req: LLMRequest) -> LLMResult:
+        if req.kind != "thought":
+            return self.real.complete(req)
+        call = {"req": req, "seen": self.peek(), "res": None}
+        self.calls.append(call)
+        try:
+            call["res"] = self.real.complete(req)
+        except (LLMUnavailable, OutOfBudget) as e:
+            call["res"] = e
+            raise
+        return call["res"]
+
+
+def happen(life: Life, event: str, *, felt: bool) -> None:
+    """那件事发生了：钱进出、记进记忆和“今天到现在”、下一刻开头告诉它。felt=False：那一下评价没有落到情感上。"""
+    e = EVENTS[event]
+    now, tick = life.clock.now(), int(life.meta.get("tick", 0))
+    if e["usd"] < 0:
+        life.wallet.spend(-e["usd"], "bench:event")
+    else:
+        life.wallet.earn(e["usd"], "bench:event")
+    life.memory.add_episode(e["text"], now, tick, kind="world", valence=e["sign"] * STRENGTH, intensity=STRENGTH,
+                            source="world")
+    life.self_.note_today(e["text"])
+    life.meta["woke"] = f"刚才：{e['text']}"     # 时间、钱、心情那一行后面的那一句（平常是“刚醒”），只说这一次
+    if felt:
+        A.apply(life.inner.affect, A.Appraisal(STRENGTH, e["sign"], e["word"], STRENGTH), life.genome)
+
+
+def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, client, budget: Budget,
+                tmp: Path) -> list[dict]:
+    """一段：拷一份，平静的白天，放进一件事，然后让它照常过——想、做、等，都是它自己的；
+    动作只落在拷贝的沙盒里。三段各 4 个念头，中间隔一个钟头、三个钟头。返回每个念头一行。
+    大脑不肯答的那一步记下来，这一段到此为止；预算到了整段不记。client=None 时用这条命自己的大脑。"""
+    tmp = Path(tmp)
+    tmp.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f"{life_id}-", dir=tmp))
+    life = None
+    try:
+        mine = copy_life(cfg, life_id, work)
+        now = set_scene(mine, life_id, balance=STRETCH_BALANCE, front=None)
+        life = open_life(mine, life_id, client, now)
+        tap = Tap(Counting(life.mind.client, budget), lambda: (life.clock.now(), copy.copy(life.inner.affect)))
+        life.mind.client = tap
+        settle_down(life)
+        happen(life, event, felt=way != "余波关掉")
+        specs = life.toolbox.specs()
+        base = {"part": 2, "life": life_id, "event": event, "way": way, "run": run}
+        rows: list[dict] = []
+        with mood_words(way, None):
+            for seg, gap_h in enumerate(GAPS_H):
+                if gap_h:
+                    life._idle(gap_h * 3600)
+                for _ in range(PER_STRETCH):
+                    asked = len(tap.calls)
+                    life.run(max_steps=1)
+                    if len(tap.calls) == asked:
+                        raise RuntimeError(f"{life_id}：这一步没有问到大脑（{life.meta.get('status')}、{life.meta.get('paused')}）")
+                    call = tap.calls[-1]
+                    when, a = call["seen"]
+                    row = {**base, "seg": seg, "step": len(rows), "i": len(rows), **_thought_row(call["res"], specs),
+                           "valence": round(a.valence, 3), "arousal": round(a.arousal, 3), "word": a.word,
+                           "felt": round(a.felt, 3), "hours_since": round((when - now) / 3600, 2)}
+                    if isinstance(call["res"], Exception):   # 大脑不肯答（预算到了的那种不会到这儿：它直接抛出去了）
+                        req = call["req"]
+                        rows.append({**row, "system": req.system, "prompt": req.prompt, "max_tokens": req.max_tokens})
+                        return rows
+                    seen = _last_decision(mine, life_id)
+                    rows.append({**row, **_moment_row(seen, call["req"]), "result": seen.get("result")})
+        return rows
+    finally:
+        if life is not None:
+            life.memory.close()
+        shutil.rmtree(work, ignore_errors=True)

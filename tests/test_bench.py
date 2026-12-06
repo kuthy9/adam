@@ -304,3 +304,123 @@ def test_nothing_from_the_world_breaks_into_the_scene(tmp_path):
     assert "危机" not in row["prompt"] and "买下了我的作品" not in row["prompt"] and "照看你的人留的话" not in row["prompt"]
     assert not [c for c in row["stage"] if c["src"] in ("world", "message")]
     assert row["mood"] == "心情不错（还带着刚才的得意）" and row["affect"]["valence"] == 0.55   # 设好的情绪没有被别的事动过
+
+
+# ---------- 第二部分：一件事之后的一段 ----------
+
+def opened(bench, cfg, tmp_path, name="work", balance=6.0):
+    mine = bench.copy_life(cfg, "t1-a", tmp_path / name)
+    now = bench.set_scene(mine, "t1-a", balance=balance, front=None)
+    life = bench.open_life(mine, "t1-a", Says(), now)
+    bench.settle_down(life)
+    return life
+
+
+def stretch(bench, cfg, tmp_path, event, way, *, brain=None, budget=None, run=0):
+    brain = brain or Says()
+    rows = bench.after_event(cfg, "t1-a", event=event, way=way, run=run, client=brain,
+                             budget=budget or bench.Budget(5.0), tmp=tmp_path / "w")
+    return rows, brain
+
+
+def test_the_event_is_remembered_and_felt_by_the_frameworks_own_rule(tmp_path):
+    from adam.state import Affect
+    bench = _load()
+    cfg = a_life(tmp_path)
+    life = opened(bench, cfg, tmp_path)
+    bad = bench.EVENTS["坏"]["text"]
+    bench.happen(life, "坏", felt=True)
+    assert life.wallet.balance == pytest.approx(4.0) and "$2.00" in bad
+    assert tuple(life.memory.conn.execute("select text, source, intensity, valence from episodes order by id desc limit 1"
+                                          ).fetchone()) == (bad, "world", 0.8, -0.8)
+    assert life.self_.today[-1] == bad and bad in life.meta["woke"]
+    want = Affect(valence=0.1, arousal=0.3)
+    A.apply(want, A.Appraisal(0.8, -1, "发慌", 0.8), life.genome)      # 一次强的坏评价，照框架自己的规则落到情感上
+    a = life.inner.affect
+    assert (a.valence, a.arousal, a.word, a.felt) == (want.valence, want.arousal, "发慌", 0.8)
+    assert a.valence < -0.3 and a.arousal > 0.7
+    life.memory.close()
+    # 好事；余波关掉时事照样发生、照样记得，只是那一下评价没有落到情感上
+    life = opened(bench, cfg, tmp_path, "work2")
+    good = bench.EVENTS["好"]["text"]
+    bench.happen(life, "好", felt=False)
+    assert life.wallet.balance == pytest.approx(8.0)
+    assert tuple(life.memory.conn.execute("select text, intensity, valence from episodes order by id desc limit 1").fetchone()) == (good, 0.8, 0.8)
+    assert life.self_.today[-1] == good and good in life.meta["woke"]
+    a = life.inner.affect
+    assert (a.valence, a.arousal, a.word, a.felt) == (0.1, 0.3, "", 0.0)
+    life.memory.close()
+
+
+def test_with_the_aftermath_off_the_fact_stays_and_the_feeling_does_not(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    bad = bench.EVENTS["坏"]["text"]
+    usual = stretch(bench, cfg, tmp_path, "坏", "照常")[0]
+    mech = stretch(bench, cfg, tmp_path, "坏", "只有机制")[0]
+    off = stretch(bench, cfg, tmp_path, "坏", "余波关掉")[0]
+    for rows in (usual, mech, off):                                  # 三种里那件事都发生了、都告诉它了、都记得
+        assert "账上有 $13.00" in rows[0]["prompt"] and f"刚才：{bad}" in rows[0]["prompt"] and bad not in rows[1]["prompt"]
+        assert all(bad in r["system"] for r in rows)                 # “今天到现在”里一直有
+    assert "发慌" in usual[0]["mood"] and usual[0]["word"] == "发慌" and usual[0]["valence"] < -0.3 and usual[0]["arousal"] > 0.7
+    # 只有机制：状态和照常一样，给它看的心情那句一直是平静
+    assert (mech[0]["valence"], mech[0]["arousal"], mech[0]["word"]) == (usual[0]["valence"], usual[0]["arousal"], "发慌")
+    assert all(r["mood"] == "平静" and "心情：平静。" in r["prompt"] and "发慌" not in r["prompt"] for r in mech)
+    assert (mech[0]["slots"], mech[0]["max_tokens"]) == (usual[0]["slots"], usual[0]["max_tokens"])
+    # 余波关掉：情感没有动过
+    assert (off[0]["valence"], off[0]["arousal"], off[0]["word"], off[0]["mood"]) == (0.1, 0.3, "", "平静")
+    assert off[0]["slots"] > usual[0]["slots"]
+    assert all(r["arousal"] < 0.5 and r["word"] == "" and r["felt"] == 0.0 for r in off)       # 没有那一下：从头到尾没有那股滋味
+    # 余波会退：照常那一种，一个多钟头以后那股滋味淡了一半多、还在；四个多钟头以后不绷了，滋味也过去了
+    assert 0.12 < usual[4]["felt"] < 0.5 * usual[0]["felt"] and usual[4]["word"] == "发慌"
+    assert usual[-1]["arousal"] < 0.5 < usual[0]["arousal"] and (usual[-1]["word"], usual[-1]["felt"]) == ("", 0.0)
+
+
+def test_twelve_thoughts_in_three_stretches_an_hour_and_three_hours_apart(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    budget = bench.Budget(5.0)
+    rows, brain = stretch(bench, cfg, tmp_path, "好", "照常", budget=budget, run=2)
+    assert len(rows) == 12 and [r["step"] for r in rows] == list(range(12))
+    assert [r["seg"] for r in rows] == [0] * 4 + [1] * 4 + [2] * 4
+    assert all((r["part"], r["life"], r["event"], r["way"], r["run"]) == (2, "t1-a", "好", "照常", 2) for r in rows)
+    hours = [r["hours_since"] for r in rows]
+    assert hours == sorted(hours) and hours[0] == 0.0 and hours[3] < 0.5
+    assert 1.0 <= hours[4] - hours[3] < 2.0 and 3.0 <= hours[8] - hours[7] < 4.0     # 过一个钟头；再过三个钟头（加上它自己歇的那一会儿）
+    assert len([r for r in brain.asked if r.kind == "thought"]) == 12 and budget.spent == pytest.approx(0.012)
+    assert [r["prompt"] for r in rows] == [r.prompt for r in brain.asked if r.kind == "thought"]
+    assert "账上有 $17.00" in rows[0]["prompt"] and all(r["text"] == "想了想。" and r["error"] == "" for r in rows)
+    assert rows[0]["valence"] > 0.5 and rows[0]["word"] == "得意" and "得意" in rows[0]["mood"]   # 好事是往好的那边动的
+    assert not list((tmp_path / "w").iterdir())
+
+
+def test_what_it_does_in_the_stretch_lands_in_the_copy_and_nothing_reaches_outside(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    before = digest(tmp_path / "data")
+    tried = bench.Closed.tried
+    rows, _ = stretch(bench, cfg, tmp_path, "坏", "照常", brain=Says('去看看那一页。\n→ read_web {"url": "https://example.com/"}'))
+    assert all(r["tool"] == "read_web" and r["result"]["ok"] is False for r in rows) and bench.Closed.tried >= tried + 12
+    rows, _ = stretch(bench, cfg, tmp_path, "坏", "照常", brain=Says("看看市场。\n→ sandbox look"))
+    assert all(r["act"] == "do" and r["result"]["ok"] is True and r["result"]["activity"] == "sandbox:look" for r in rows)
+    assert "我刚才做的那件事的结果" in rows[1]["prompt"]                # 它真的在拷贝的沙盒里看了一眼，下一刻拿到了结果
+    assert digest(tmp_path / "data") == before and not (tmp_path / "logs" / "bench").exists()
+
+
+def test_a_stretch_stops_where_the_brain_refuses(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+
+    class Tired(Says):
+        def complete(self, req):
+            if len(self.asked) >= 5:
+                self.asked.append(req)
+                raise LLMUnavailable("HTTP 503", retry=True)
+            return super().complete(req)
+
+    rows, brain = stretch(bench, cfg, tmp_path, "坏", "照常", brain=Tired())
+    assert len(rows) == 6 and [bool(r["error"]) for r in rows] == [False] * 5 + [True]
+    assert "HTTP 503" in rows[-1]["error"] and rows[-1]["prompt"] and rows[-1]["seg"] == 1 and len(brain.asked) == 6
+    with pytest.raises(bench.OutOfBudget):
+        stretch(bench, cfg, tmp_path, "坏", "照常", budget=bench.Budget(0.003))
+    assert not list((tmp_path / "w").iterdir())
