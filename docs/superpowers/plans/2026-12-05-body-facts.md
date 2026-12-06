@@ -1,0 +1,128 @@
+# 0.3.6：带劲的线、睡眠、话被掐断、旧清单、“违背”的心事 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 把 c5（0.3.5）第一段的干净数据里已经能定的七处改进框架，c5 跑完以后和“压力那一批”一起出 c6。
+
+**Architecture:** 都是“身体和世界照实说、照实记”这一类：一个常量（带劲的线）、身体的两条睡眠规则加两个钟点、身体多说三句事实（这一刻能写多长、躺下没睡着、申请没人看）、记忆里不留旧清单的原话、“违背”的心事说清是哪件事、基因里一个切除用的开关。不动需要怎么记账。体检加这几处的线。
+
+**Tech Stack:** Python 3.11，pytest（模拟大脑，不花钱）。
+
+**Spec:** Claude Docs《数字生命框架 · 设计文档 v0.2》「v3 设计」标签页“0.3.6：第五批真脑个体（c5）第一段之后”一节（Kris 2026-12-05 批准：睡眠选办法三，守卫保持不动）。
+
+## Global Constraints
+
+- 两条硬规则、`guard._HARD2`、`guard._THREAT` 不动；守卫那一次错拦保持不动。
+- 给大脑的文字全部第一人称；世界和身体只说事实，不说它该怎么办；不把状态（“我很困”“我很慌”）写给它——能写多少个字、睡没睡着是事实。
+- 需要、情感、预感、想起不调用模型；不依赖某一家模型特有的功能（每个字多少 token 要自己量，不写死）。
+- 一条命活着时不改：0.3.6 以前出生的命（`life.json` 的 `own` 里没有 `body`）睡眠照旧规则。
+- `decisions.jsonl` 里 `thought / intent / tool / args / rest / result / params / cost_usd / balance_after / fallback / truncated / act / missed` 不改名。
+- 版本：`__version__ = "0.3.6"`，`PROMPT_VERSION = "p9"`。
+- 试跑、回放只写 `/tmp`，不写仓库的 `data/`、`logs/`、`snapshots/`、`genomes/`。
+
+## Review Focus
+
+1. 0.3.5 存下来的命在 0.3.6 的代码上接着跑：睡眠规则、身体的钟点都得照旧（`own` 里没有 `body`）。
+2. 困意满了、撑不住昏睡（`forced`）：不受“不困睡不着”管，也不会因为“清了就醒”睡 0 小时。
+3. 大脑不报 token 数（`tokens_out` 为 0）或一个字都没写：每个字多少 token 的估计不能被带偏、不能除以 0。
+4. 整理时大脑给的“违背”指向看市场、写日记这类事，或者编号越界：不开心事，不出错。
+5. 没有 `brief` 的能力（读网页、交活、日记）：记忆和“今天到现在”和原来一字不差。
+
+---
+
+### Task 1: 带劲的线 0.20 → 0.15
+
+**Files:** Modify `adam/intuition.py`（`LIKE`）；Test `tests/test_intuition.py`、`tests/test_affect.py`
+
+**Interfaces:** Produces `intuition.LIKE = 0.15`（`affect.engage`、`Gut.taste`、`cohort` 都用它）。
+
+- [ ] 测试 `test_what_it_does_for_its_own_sake_reads_as_absorbing_at_0_15`：一类事的分 0.16 → `Gut.taste` 说“这类事我做着带劲”、`affect.engage(e=0.16)` 返回 `"absorbed"`；0.14 两样都不是。先看它失败。
+- [ ] `LIKE, DISLIKE = 0.15, -0.15`，注释写依据（c5：最高 0.12–0.21；0.15 时到线的动作 11 / 9 / 11 / 1%）。旧测试里卡在 0.2 上的数跟着改。
+- [ ] `pytest -q` 全绿，提交。
+
+### Task 2: 睡眠——不困睡不着，睡够了就醒，身体的钟点
+
+**Files:** Modify `adam/config.py`（`BodyConfig`）、`adam/sleep.py`、`adam/prompts.py`、`adam/life.py`；Test `tests/test_sleep.py`、`tests/test_life.py`、`tests/test_prompts.py`
+
+**Interfaces:**
+- `BodyConfig.awake_hours_to_full = 22.0`、`sleep_hours_to_clear = 11.0`、新 `can_sleep_at: float = 0.35`（0 = 躺下就能睡）、新 `wake_when_rested: bool = True`（False = 夜里一律睡到天亮）。
+- `sleep.can_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> bool`：`cfg.can_sleep_at <= 0` 或 `sleepiness(pressure, 当地钟点) >= cfg.can_sleep_at`。
+- `sleep.plan_sleep`：白天小睡的分支不变；`cfg.wake_when_rested` 时夜里睡 `max(lo, min(hi, max(0, pressure - 0.1) * sleep_hours_to_clear))`，否则照旧睡到天亮。
+- `prompts.SLEEPLESS = "我躺下了，可是不困，睡不着。"`；处境里那一句改成“……睡觉能整理记忆、恢复精神。不困的时候躺下也睡不着；睡够了身体自己会醒。”
+- `life._rest`：`th.act == "sleep"` 而 `can_sleep` 为假 → 不睡；`meta["last_result"] = prompts.SLEEPLESS`；事件 `sleepless`（`sleepiness`）；照平常隔一会儿来下一个念头。不评价，不动需要、情感、预感。
+- `life.json` 的 `own["body"] = {awake_hours_to_full, sleep_hours_to_clear, can_sleep_at, wake_when_rested}` 出生时记下；`own_config`：有就用它，没有（0.3.6 以前的命）就 `can_sleep_at=0.0, wake_when_rested=False`、钟点照配置。
+
+- [ ] 测试（sleep）：`test_it_cannot_fall_asleep_when_it_is_not_sleepy`（下午三点困意 0.4 → 假；0.6 → 真；凌晨三点 0.2 → 真；`can_sleep_at=0` 永远真）；`test_it_wakes_when_the_sleepiness_is_slept_off_not_at_dawn`（晚上十点困意 0.8、清空 11 小时 → 7.7 小时；`wake_when_rested=False` → 8 小时到早上 6 点；白天困意 0.4 仍是小睡 ≤ 1.5）。先看失败。
+- [ ] 测试（life）：`test_lying_down_when_not_sleepy_does_not_put_it_to_sleep`（没有 `asleep_until`、下一刻的此刻里有 `SLEEPLESS`、有 `sleepless` 事件、需要和情感没动）；`test_a_body_that_can_no_longer_stay_up_still_sleeps`（昏睡照睡）；`test_a_life_born_before_0_3_6_keeps_its_old_sleep`（`own` 里没有 `body` → 躺下就睡、睡到天亮）；`test_the_body_settings_are_fixed_at_birth`。
+- [ ] 实现，`pytest -q` 全绿，提交。
+
+### Task 3: 话被掐断——这一刻能写多长
+
+**Files:** Modify `adam/config.py`（`MindConfig.tokens_per_char = 0.67`）、`adam/mind.py`、`adam/prompts.py`、`adam/life.py`；Test `tests/test_mind.py`、`tests/test_prompts.py`、`tests/test_life.py`
+
+**Interfaces:**
+- `mind.chars_for(tokens: int, per_char: float) -> int`：`tokens / per_char` 往下取到整十，至少 10；`per_char <= 0` 用 0.67。
+- `mind.depth_of(..., after_cut: bool = False)`：本来该给一闪而过、而上一刻被掐断 → `"normal"`；慌到头（`clarity < FOGGY`）照旧是一闪而过。
+- `prompts.missed_text(th, room: int = 0)`：`th.missed == MISSED_CUT` 且 `room` → 句末加“一刻最多写得出大约 {room} 个字。”
+- `prompts.moment(..., room: int = 0)`：`room` 非 0 → 多一句“这一刻我写得出的话比平常少：大约 {room} 个字。”
+- `life`：`meta["tokens_per_char"]`（没掐断、不是深想、`tokens_out >= 50` 的念头按 0.9 / 0.1 滑动更新，夹在 0.2–3.0）；`meta["last_cut"]`；没写到“→”就断的，`last_thought` 结尾写成“……（没想完就断了：一刻最多写得出大约 N 个字）”；这一刻的上限小于 `normal_tokens` 的九成 → `moment(room=…)`。
+
+- [ ] 测试：`test_how_much_it_can_write_is_told_in_characters`、`test_after_a_cut_off_thought_the_next_one_is_not_fleeting`、`test_a_cut_off_line_comes_back_with_how_much_room_there_is`、`test_a_moment_with_less_room_than_usual_says_so`、（life）`test_a_cut_off_thought_is_followed_by_the_fact_and_a_normal_length`、`test_the_brain_that_reports_no_tokens_does_not_skew_the_estimate`。先看失败。
+- [ ] 实现，`pytest -q` 全绿，提交。
+
+### Task 4: 旧清单的原话不进“今天到现在”和记忆
+
+**Files:** Modify `adam/tools/__init__.py`（`ToolResult.brief: str = ""`）、`adam/tools/sandbox.py`、`adam/world.py`（`World.was_done(id) -> bool`）、`adam/selfhood.py`（`note_today`）、`adam/life.py`；Test `tests/test_tools_sandbox.py`、`tests/test_selfhood.py`、`tests/test_life.py`
+
+**Interfaces:**
+- 看市场：`brief = "清单上有 {n} 件活。"`；和上次一样 → `"清单上有 {n} 件活，和上次看的时候一样。"`；有新的 → `"清单上有 {n} 件活，{k} 件是上次没有的。"`
+- 交一件交过的活：`ToolResult.tag = "again"`（体检按它数，不按那句话）。
+- `life._consequence`（真的发生了的那一支）：`seen = res.brief or obs`，记忆（正文和 `obs`）和 `note_today` 用 `seen`；`meta["last_result"]` 照旧是完整的结果。
+- `Self.note_today(line)`：和最后一条一样（不算后缀）→ 不加新的一条，最后一条写成“{line}（{k} 次）”。
+
+- [ ] 测试：`test_looking_at_the_market_leaves_a_gist_not_the_listing`（brief 三种）、`test_submitting_something_already_submitted_is_tagged`、`test_the_same_line_twice_in_a_row_is_kept_once_with_a_count`、（life）`test_an_old_listing_is_not_remembered_word_for_word`（记忆和今天里没有“[job-”，下一刻的结果里有完整清单）、`test_what_has_no_gist_is_remembered_as_before`。先看失败。
+- [ ] 实现，`pytest -q` 全绿，提交。
+
+### Task 5: “我做了违背……的事”说清是哪件事，只有交出去的事才算
+
+**Files:** Modify `adam/sleep.py`；Test `tests/test_sleep.py`
+
+**Interfaces:** `sleep.DELIVERED = ("sandbox:business", "sandbox:academic", "sandbox:creative", "sandbox:patient", "request_account", "http_api")`；心事的话 `f"我做了违背「{v.text}」的事：{kind_name(kind)}——{那件事的结果[:50]}"`。
+
+- [ ] 测试 `test_a_regret_names_the_deed_and_only_deeds_handed_over_count`：整理的回答里两条 `betrayed`，一条指向生意活、一条指向日记 → 只开一件心事，话里有“小市场里的生意活——客户没付钱”；编号越界不出错。先看失败。
+- [ ] 实现，`pytest -q` 全绿，提交。
+
+### Task 6: 申请没人看——多说一个事实
+
+**Files:** Modify `adam/tools/accounts.py`；Test `tests/test_tools_accounts.py`
+
+**Interfaces:** `AccountDesk.waiting(life_id) -> int`（这条命递过、还没人处理的申请数）；没人值守的窗口：`f"{NOBODY}这个窗口里我递过的 {n} 份申请都还没有人看。"`
+
+- [ ] 测试 `test_an_unstaffed_window_says_how_many_are_still_waiting`（第一份说 1 份，第三份说 3 份；有人值守的窗口不变）。先看失败。
+- [ ] 实现，`pytest -q` 全绿，提交。
+
+### Task 7: 基因里的切除开关 `hunch`
+
+**Files:** Modify `adam/genome.py`（`DEFAULT_GAINS["hunch"] = 1.0`）、`adam/life.py`；Test `tests/test_life.py`
+
+- [ ] 测试 `test_the_hunch_can_be_cut_out`：`loop_gains: {hunch: 0}` 的命，做熟了一类事以后台上没有“这类事我心里有数”；默认的有。先看失败。
+- [ ] 实现，`pytest -q` 全绿，提交。
+
+### Task 8: 体检和汇总
+
+**Files:** Modify `adam/cohort.py`；Test `tests/test_cohort.py`
+
+**Interfaces（常量都写依据）:** `ABSORB_MAX = 0.3`；`SLEEP_OK = (6.5, 9.5)`（活够 2 天才判）；`REST_OK = (0.15, 0.55)`；`SLEEPLESS_MAX = 0.02`（第三天起算）；`CUT_MAX = 0.05`；`FLASH_CUT_MAX = 0.15`（一闪而过不到 20 个不判）；`AGAIN_MAX = 10`。`_row` 新键：`absorbed_share`、`sleepless_n`、`sleepless_share`、`flash_n`、`flash_cut`、`again_n`、`body`。整批：`ABSORB_LIVES = 0.75`（0.3.6 起的日志，四分之三的命有过投入的时刻）。汇总开头写身体的钟点。
+
+- [ ] 测试 `test_the_checkup_sees_sleep_cut_off_thoughts_absorption_and_resubmitting`：手写的命各踩一条线，报得出、说得对；正常的一条不报。先看失败。
+- [ ] 实现；旧测试里体检的条数跟着改；`pytest -q` 全绿，提交。
+
+### Task 9: 版本和文档
+
+- [ ] `__version__ = "0.3.6"`、`PROMPT_VERSION = "p9"`；`config.example.yaml`（身体的钟点 22 / 11、`can_sleep_at`、`wake_when_rested`、`tokens_per_char`）；`README.md`、`CLAUDE.md`（规矩）、`logs/README.md`（新键、新事件）。测试里的版本断言跟着改。`pytest -q` 全绿，提交。
+
+## 实现之后的核对
+
+- 用真的框架代码回放 c5 的四条命（睡眠两条规则关掉，时间按账本）：需要、心事、情感的线照样正常；“投入地做”的份额。
+- 用真的身体代码试算睡眠（每晚十点躺下；照 c5 那些时刻躺下）。
+- 用模拟大脑整批跑一次（只写 `/tmp`），汇总和体检出得来。
