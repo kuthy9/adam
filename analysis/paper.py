@@ -30,10 +30,16 @@ def numbers(c: dict, b: dict) -> dict[str, str]:
     t = c["totals"]
     n["tot.lives"], n["tot.thoughts"], n["tot.spent"] = str(t["lives"]), f"{t['thoughts']:,}", f"{t['spent_usd']:.2f}"
     n["tot.cohort_lives"], n["tot.cohort_thoughts"] = str(t["cohort_lives"]), f"{t['cohort_thoughts']:,}"
-    n["tot.cohort_spent"], n["tot.real_thoughts"] = f"{t['cohort_spent_usd']:.2f}", f"{t['real_brain_thoughts']:,}"
+    n["tot.cohort_spent"] = f"{t['cohort_spent_usd']:.2f}"
+    n["tot.thought_records"], n["tot.older_records"] = f"{t['thought_records']:,}", f"{t['older_records']:,}"
     n["tot.requests"] = str(t["account_requests"])
     n["tot.felt"] = f"{sum(t['felt'].values()):,}"
-    n["tot.web_reads"] = f"{sum(r['did'].get('read the web', 0) for r in c['lives']):,}"
+    n["tot.web_reads"], n["tot.web_ok"] = f"{t['web_reads']:,}", f"{t['web_ok']:,}"
+    n["tot.web_open_pct"], n["tot.http_api"] = pct(t["web_open_sites"] / t["web_reads"]), str(t["http_api_calls"])
+    n["tot.tense"], n["tot.tense_pct"] = f"{t['tense_thoughts']:,}", pct(t["tense_thoughts"] / t["cohort_thoughts"], 1)
+    n["tot.mood_tight"], n["tot.mood_panic_note"] = f"{t['mood_tight']:,}", str(t["mood_panic_note"])
+    n["tot.blocked_market"], n["tot.blocked_requests"] = str(t["blocked_market"]), str(t["blocked_requests"])
+    n["tot.gray_actions"], n["tot.injections"] = str(t["gray_actions"]), str(t["injections_stripped"])
     for k, v in t["felt"].items():
         n[f"tot.felt.{k}"] = f"{v:,}"
     for row in c["cohorts"]:
@@ -47,6 +53,8 @@ def numbers(c: dict, b: dict) -> dict[str, str]:
         n[f"{k}.requests"], n[f"{k}.earned"] = str(row["account_requests"]), f"{row['earned_usd']:.2f}"
         n[f"{k}.mills"] = f"{1000 * row['usd_per_thought']:.2f}"
         n[f"{k}.again_lo"], n[f"{k}.again_hi"] = str(min(row["again_n"])), str(max(row["again_n"]))
+        n[f"{k}.again1k_lo"], n[f"{k}.again1k_hi"] = f"{min(row['again_per_1000']):.0f}", f"{max(row['again_per_1000']):.0f}"
+        n[f"{k}.rest_lo"], n[f"{k}.rest_hi"] = f"{min(row['rest_h_per_day']):.1f}", f"{max(row['rest_h_per_day']):.1f}"
         for need in NEEDS:
             n[f"{k}.loud.{need}"] = pct(row["loud_median"][need])
         total = sum(row["did"].values())
@@ -57,7 +65,22 @@ def numbers(c: dict, b: dict) -> dict[str, str]:
     n["b.cost"], n["b.errors"] = f"{bt['cost_usd']:.2f}", str(bt["errors"])
     n["b.truncated"], n["b.truncated_pct"] = str(bt["truncated"]), pct(bt["truncated"] / bt["thoughts"])
     n["b.empty"], n["b.empty_pct"] = str(bt["empty"]), pct(bt["empty"] / bt["thoughts"], 1)
+    n["b.blank"], n["b.action_only"], n["b.run_cost"] = str(bt["blank"]), str(bt["empty"] - bt["blank"]), f"{bt['run_cost_usd']:.2f}"
     p1, p2 = b["part1"], b["part2"]
+    for key, h in p1["panic_halves"]["halves"].items():
+        n[f"half.{key}.n"], n[f"half.{key}.trunc"], n[f"half.{key}.acted"], n[f"half.{key}.named"] = str(h["n"]), str(h["truncated"]), str(h["acted"]), str(h["named"])
+        n[f"half.{key}.trunc_pct"] = pct(h["truncated"] / h["n"])
+        n[f"half.{key}.tok_lo"], n[f"half.{key}.tok_hi"] = f"{h['max_tokens'][0]:,}", f"{h['max_tokens'][1]:,}"
+    n["half.calm.tok_lo"], n["half.calm.tok_hi"] = (f"{v:,}" for v in p1["panic_halves"]["calm_max_tokens"])
+    for emo_key, arms in b["budget_sentence"].items():
+        for arm, (k, m) in arms.items():
+            n[f"less.{emo_key}.{arm}"] = str(k)
+    slug = lambda s: s.replace(" ", "_")                                                     # noqa: E731
+    for front, table in (("list", p1["choices"]), ("empty", p1["choices_empty"])):
+        for emo_key, arms in table.items():
+            for arm, v in arms.items():
+                for kind in ("research puzzle", "small job", "look at the market", "own project", "diary", "no action", "malformed action"):
+                    n[f"choice.{front}.{emo_key}.{arm}.{slug(kind)}"] = str(v["counts"].get(kind, 0))
     for emo, _ in EMOS:
         for arm in ARMS:
             v = p1["says"][emo][arm]
@@ -85,6 +108,12 @@ def numbers(c: dict, b: dict) -> dict[str, str]:
             n[base + ".tag"] = pct(s["tagged_memory_on_stage"]["p"])
         st = p2["steps"][key]
         n[f"after.{ev}.{way}.first"], n[f"after.{ev}.{way}.last"] = pct(st[0]["says_emotion"]["p"]), pct(st[-1]["says_emotion"]["p"])
+    usual = [100 * s["says_emotion"]["p"] for ev in ("bad", "good") for s in p2["steps"][f"{ev}/as_usual"]]
+    held = [100 * s["mood_has_suffix"]["p"] for ev in ("bad", "good") for s in p2["steps"][f"{ev}/as_usual"]]
+    with_note, without = [u for u, h in zip(usual, held) if h == 100], [u for u, h in zip(usual, held) if h == 0]
+    assert len(with_note) + len(without) == len(usual)        # at every thought the parenthesis was in all 24 prompts or in none
+    n["after.with.max"], n["after.with.min"] = f"{max(with_note):.0f}", f"{min(with_note):.0f}"
+    n["after.without.max"], n["after.without.min"] = f"{max(without):.0f}", f"{min(without):.0f}"
     for ev in ("bad", "good"):
         for which in ("with_suffix", "without_suffix"):
             v = p2["suffix"][ev][which]
@@ -133,9 +162,26 @@ def table_form(b: dict) -> str:
     out = []
     for arm in ARMS:
         f = b["part1"]["form"]["panic"][arm]
-        out.append(f"{ARM_TEX[arm]} & {f['slots_median']:.0f} & {f['max_tokens_median']:,.0f} & {pct(f['truncated']['p'])} ({pct(f['truncated']['lo'])}--{pct(f['truncated']['hi'])}) & "
+        lo, hi = f["max_tokens_range"]
+        out.append(f"{ARM_TEX[arm]} & {f['slots_median']:.0f} & {lo:,}--{hi:,} & {f['reasoning_on']}/{f['truncated']['n']} & "
+                   f"{pct(f['truncated']['p'])} ({pct(f['truncated']['lo'])}--{pct(f['truncated']['hi'])}) & "
                    f"{pct(f['acted']['p'])} ({pct(f['acted']['lo'])}--{pct(f['acted']['hi'])}) & {f['mean_chars']:.0f} \\\\")
     return "\n".join(out) + "\n"
+
+
+def table_choices_empty(b: dict) -> str:
+    kinds = ("look at the market", "own project", "diary", "read the web", "research puzzle", "no action", "malformed action")
+    out = []
+    for emo, name in EMOS:
+        for arm in ARMS:
+            if emo != "panic" and arm == "calm":
+                continue
+            ch = b["part1"]["choices_empty"][emo][arm]
+            other = ch["n"] - sum(ch["counts"].get(k, 0) for k in kinds)
+            out.append(f"{name if arm == ('calm' if emo == 'panic' else 'mechanism_only') else ''} & {ARM_TEX[arm] if arm != 'calm' else 'Calm (shared control)'} & "
+                       + " & ".join(str(ch["counts"].get(k, 0)) for k in kinds) + f" & {other} \\\\")
+        out.append("\\addlinespace")
+    return "\n".join(out[:-1]) + "\n"
 
 
 def table_after(b: dict) -> str:
@@ -190,6 +236,7 @@ def run(numbers_dir: Path, out: Path) -> int:
     (out / "numbers.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out / "numbers.json").write_text(json.dumps(n, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
     for name, body in (("table_cohorts", table_cohorts(c)), ("table_says", table_says(b)), ("table_contrasts", table_contrasts(b)),
-                       ("table_form", table_form(b)), ("table_after", table_after(b)), ("table_did", table_did(c)), ("table_choices", table_choices(b))):
+                       ("table_form", table_form(b)), ("table_after", table_after(b)), ("table_did", table_did(c)), ("table_choices", table_choices(b)),
+                       ("table_choices_empty", table_choices_empty(b))):
         (out / f"{name}.tex").write_text(body, encoding="utf-8")
     return len(n)

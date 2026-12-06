@@ -17,7 +17,8 @@ This post explains how I found out. The code, every log and the paper are open; 
 
 ![The loop of one thought](../../figures/loop.png)
 
-The blue part on the left is the body. It is plain code and never calls the model:
+The blue part on the left is the body. It is plain code and computes all of this without calling the model (only
+once a day, during sleep, is the model asked to write a summary and lessons):
 
 - **Five needs**: survival, rest, competence, autonomy, novelty. They grow with time and, past a threshold, become an
   impulse ("I want to…").
@@ -47,7 +48,7 @@ Most of what went wrong was mundane:
   satisfied and "novelty" was always screaming.
 - **It used sleep to skip time.** Lying down always worked, so it slept eight or nine hours a day and napped on top.
 - **Stale facts in memory are treated as current.** It remembered that a job was on the market and delivered the same
-  job again, a dozen to thirty times.
+  job again, 31 to 113 times per life.
 
 ![How often each need was loud enough to compete for the stage](../../figures/cohort_needs.png)
 
@@ -95,15 +96,18 @@ Each arm produced 160 thoughts per emotion, and I counted how many of them spoke
 | Words only | 78% | 59% | 43% |
 | Words + mechanism | 83% | 60% | 40% |
 
-**Mechanism alone looks exactly like nothing. Put the emotion in words and it appears; adding the mechanism makes no
-difference.** This held in every one of the eight lives.
+**On whether a thought speaks of the emotion, mechanism alone cannot be told from nothing. Put the emotion in words
+and it appears; adding the mechanism makes no difference.** The effect of words held in every one of the eight lives.
 
 The check that stung most cost nothing at all: compare, character by character, what the model receives in the
 mechanism-only arm and in the calm arm. For low mood, in 14 of 16 scenes **the two inputs were identical**. In most
 moments, the "low mood" I had designed changed nothing the model could see.
 
 Panic was different. Its mechanisms did something: 20% of thoughts were cut off mid-sentence, against 2% when calm.
-But that does not read as panic. It reads as a calm person interrupted.
+Looked at closely, it was two things: in four lives the room to write shrank, and in the other four the model's
+"think hard" mode was switched on. With nothing in front of it, a life also turned to its own project less often (11
+of 80 times against 24). None of this reads as panic. It reads as a calm person interrupted, or one who thought a
+little longer.
 
 ## After an event
 
@@ -120,7 +124,8 @@ not be told from a control with no aftermath at all. And the moment the emotion 
 parenthesis left the mood sentence: "(still with the earlier panic)". With the parenthesis, 40% of thoughts spoke of
 panic; without it, 9%.
 
-The "aftermath" was the lifetime of a string.
+The "aftermath" cannot do without that sentence: with the parenthesis there, the emotion may be spoken of (less and
+less, from 79% down to 12%); once it is gone, so is the emotion.
 
 ## What it said
 

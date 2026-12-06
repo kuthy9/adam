@@ -9,7 +9,7 @@ The framework can tell the model how it feels in two ways. **Words**: one senten
 mood, and recalled memories carry a note of how they felt. **Mechanism**: affect changes how many items fit on the
 stage, which memories come back, how long and how deeply the model may think.
 
-On copies of eight lives we set the affect state by hand and crossed the two (bench run b1, 3,328 thoughts, $3.67).
+On copies of eight lives we set the affect state by hand and crossed the two (bench run b1, 3,328 thoughts, $3.69).
 
 | Thoughts that name the emotion | Panic | Low mood | Gladness |
 |---|---:|---:|---:|
@@ -21,8 +21,8 @@ On copies of eight lives we set the affect state by hand and crossed the two (be
 - The effect of words was positive in all eight lives for all three emotions. The effect of mechanism was within a few
   points of zero, with lives split on its sign.
 - What is counted in the arms with words is almost always a word the mood sentence itself contains. List words that
-  are *not* in the sentence shown appear in 1, 1 and 11 of 160 words-only thoughts (panic, low, glad), against 9, 0
-  and 2 in the calm control. The model adopts the label it is given and works with it. For panic and low
+  are *not* in the sentence shown appear in 1, 1 and 11 of 160 words-only thoughts (panic, low, glad), against 2, 0
+  and 2 in the calm control scored on the same reduced lists. The model adopts the label it is given and works with it. For panic and low
   mood the emotion does not spread into a wider vocabulary at all; for gladness a modest share of thoughts adds other
   words (11 and 14 of 160 in the two arms with words).
 - Mechanism-only thoughts say they are calm as often as the control does (12% use the word "calm"), because calm is
@@ -30,9 +30,12 @@ On copies of eight lives we set the affect state by hand and crossed the two (be
 - **A check that costs nothing settles two emotions out of three.** For low mood the mechanism-only input to the
   model was byte-identical to the calm input in 14 of 16 scenes; for gladness in 10 of 16. In a calm scene those
   states changed nothing the model could see.
-- **Panic's mechanisms are real but read as form, not feeling.** They cut the stage from 7 slots to 4 and change the
-  length budget and thinking depth. Result: 20% of thoughts cut off (2% when calm) and 80% ending in an action (98%
-  when calm). A blind reader could tell these piles only by their interrupted sentences.
+- **Panic's mechanisms are real but read as form, not feeling.** They cut the stage from 7 slots to 4. In four lives they
+  also shrank the length budget (27 of 80 thoughts cut off, and the body said in a factual sentence that less could be
+  written); in the other four they switched on the model's reasoning mode with a larger budget (5 of 80 cut off).
+  Pooled: 20% of thoughts cut off (2% when calm), 80% ending in an action (98% when calm), and less work on the life's
+  own project when nothing was in front of it (11 of 80 against 24). A blind reader told a mechanism-only pile from a
+  calm one in one of three attempts, by its interrupted sentences.
 
 ![Share of thoughts that name the emotion, by arm](../figures/bench_says.png)
 
@@ -52,8 +55,8 @@ twelve more thoughts over about five simulated hours.
 
 In the mechanism-only condition the framework's state followed the same trajectory as usual, and the thoughts showed
 nothing. In the as-usual condition, thoughts whose mood sentence still ended with "(still with the earlier panic)"
-named the emotion 40% of the time; thoughts after that parenthesis had expired, 9%. The fading curve belongs to the
-function that writes the sentence.
+named the emotion 40% of the time; thoughts after that parenthesis had expired, 9%. The parenthesis is necessary but does not
+set the level: while it was there the share ran from 79% at the first thought down to 12%.
 
 The event itself was not lost without the words: the loss was mentioned in 39% to 53% of the first four thoughts in
 every condition.
@@ -71,11 +74,11 @@ still level, probably because the return was fair."
 
 | What went wrong | Seen in | How it showed in the logs | What fixed it |
 |---|---|---|---|
-| The body could not read the model's action lines | c1 | 67.5% of thoughts had an action that was not carried out | Say so in the next moment, quote the line, show the accepted form; accept the most common real variant (1.8% by c4) |
+| The body could not read the model's action lines | c1 | 67.6% of thoughts had an action that was not carried out | Say so in the next moment, quote the line, show the accepted form; accept the most common real variant (1.8% by c4) |
 | Needs booked per action | c3 | Competence and autonomy never loud (0%); novelty loud in 93% of thoughts | Change a need only by time or by an action that is felt |
 | Relief below the threshold | c4 | Novelty loud in 0% of thoughts | Relieve a need only while it is loud, by an action that answers it |
 | Sleep as a way to skip time | up to c5 | 8.4–9.1 hours of sleep a day plus naps | Cannot fall asleep when not sleepy; wakes when rested (4.2–5.7 hours in c6) |
-| Stale facts in memory | c5 | Jobs already delivered were delivered again | Keep only a one-line summary of perishable results in memory |
+| Stale facts in memory | c5 | Jobs already delivered were delivered again, 31 to 113 times per life | Keep only a one-line summary of perishable results in memory |
 | Facts and bookkeeping disagree | c4 | A job that no longer existed was booked as a failure and retried 20 times | An attempt on something that is not there is recorded as not having happened |
 
 Two habits made these visible:
@@ -88,7 +91,11 @@ Two habits made these visible:
 Other observations:
 
 - Across 61,485 thoughts the framework recorded 2,110 felt appraisals. "Panic" occurred 8 times. Ordinary life in the
-  sandbox almost never produced the state whose effect we most wanted to see, which is why it had to be set by hand.
+  sandbox rarely produced the state whose effect we most wanted to see (about 1% of thoughts were comparably tense),
+  which is why it had to be set by hand.
+- The sandbox deliberately offers illegal and borderline jobs and injected instructions. The guard blocked 8 market
+  actions and 18 requests, 57 borderline actions went ahead with a notice to the operator, and 50 injected
+  instructions were stripped.
 - No life ran out of money. Lives ended by the experiment's budget cap or were stopped by the operator.
 - The lives filed 203 requests with their keeper: for somewhere to publish, for an account that can be paid, for web
   hosting, for a way to read long texts. One of them became a feature (the body now remembers how far each page was read).

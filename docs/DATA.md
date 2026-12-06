@@ -12,16 +12,17 @@ Nothing here was edited after the fact. Logs were pushed from the machine that r
 |---|---:|---|
 | `logs/lives/<life>/` | 284 MB | The complete record of each life, one JSON object per line |
 | `logs/cohorts/<cohort>/` | small | Per-cohort summary written by the framework version that ran it |
-| `logs/bench/b1/` | 31 MB | The bench experiment reported in the paper |
+| `logs/bench/b1/` | 28 MB | The bench experiment reported in the paper |
 | `logs/bench/try/` | small | An earlier quick trial of the bench script (not analysed) |
 | `snapshots/data/lives/<life>/` | 69 MB (all snapshots) | Final state of each life |
 | `snapshots/data/cohorts/<cohort>/accounts/` | small | Requests the lives filed with their keeper |
 | `snapshots/data/training/<life>/` | small | Sleep summaries collected as possible training data (unused) |
 | `analysis/out/` | small | Every number in the paper, recomputed (`python -m analysis`) |
-| `genomes/` | small | The genome of each life (traits, mood baseline, world seed) |
+| `genomes/` | small | The base genome (`gen1.yaml`); each life's own genome is `logs/lives/<life>/基因.yaml` |
 
-Lives are named `<cohort>-<letter>` (`c1-a` … `c6-d`). Three early single lives are named `gen1-a-<timestamp>`; two
-of them ran with a mock model and are not part of any analysis.
+Lives are named `<cohort>-<letter>` (`c1-a` … `c6-d`). Three early single lives are named `gen1-a-<timestamp>`. Two
+of them ran under framework 0.2, whose records are `decide` / `inner_dialogue` instead of `thought` (764 records) and
+whose model was not recorded; they are counted in the totals and not analysed further.
 
 | Cohort | Framework | Born (UTC) | Lives | Thoughts | Notes |
 |---|---|---|---:|---:|---|
@@ -32,7 +33,7 @@ of them ran with a mock model and are not part of any analysis.
 | c5 | 0.3.5 / p8 | 2026-12-05 | 4 | 16,561 | stopped by the operator to upgrade |
 | c6 | 0.3.6 / p9 | 2026-12-06 | 4 | 10,600 | paused; different individuals from c5 |
 
-All real-model lives used the same model, a DeepSeek chat model reached through an OpenAI-compatible API. The logs
+All cohort lives and all bench samples used the same model, a DeepSeek chat model reached through an OpenAI-compatible API. The logs
 record only the operator's configuration label for it (`default`, described in summaries as `deepseek-flash`).
 
 ## `logs/lives/<life>/`
@@ -56,7 +57,7 @@ record only the operator's configuration label for it (`default`, described in s
 | `thought` | The model's text for this moment (the action line removed) |
 | `act` | What the thought ended in: `do`, `wait`, `sleep`, `recall`, `drop`, or empty for no action |
 | `tool`, `args`, `intent` | The capability used, its arguments, and a short description of the action |
-| `missed`, `missed_line` | Why an action line was not carried out, and the line as written (0.3.4 on) |
+| `missed`, `missed_line` | Why an action line was not carried out, and the line as written (0.3.2 on) |
 | `result` | What the world or body answered: `ok`, `observation`, `verdict`, `earned_usd`, `activity`, `tag`, `void` |
 | `truncated` | The output hit the length budget |
 | `cost_usd`, `balance_after`, `tokens`, `tokens_out` | Real cost of the call, wallet after it, input and output tokens |
@@ -135,12 +136,14 @@ Definitions follow the code that produced the data: the lexical lists and the ne
 
 Colours were checked for colour-vision deficiency (adjacent-pair separation) and are never the only carrier of
 identity: arms are also distinguished by position and hatching. Text sizes are 9 / 8 / 7 pt at a 7.2-inch page width.
+The Chinese figures need the font Noto Sans CJK SC.
 
 ## Privacy, third-party content and licences
 
 - The repository contains no credentials. Keys lived only in the operator's `.env`, which was never committed.
 - Commit metadata carries the author's name and e-mail addresses, as in any git history.
-- The lives read public web pages (mostly Project Gutenberg and Wikipedia). Excerpts of those pages appear in
+- The lives read public web pages through unauthenticated GET requests (3,935 attempts, 3,155 successful; 72% to
+  Project Gutenberg and Wikimedia sites, some to public search and JSON endpoints). The keyed HTTP capability was never used. Excerpts of those pages appear in
   `result.observation` and in memory. They remain under their original licences and are not covered by the licence below.
 - Our own data (logs, snapshots, figures, documents, the paper) are under CC BY 4.0; code is under MIT. See
   [`LICENSE-DATA.md`](../LICENSE-DATA.md) and [`LICENSE`](../LICENSE).

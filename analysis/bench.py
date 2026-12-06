@@ -64,7 +64,7 @@ def _contrast(a: list[dict], b: list[dict], hit) -> dict:
     per = {k: round(la[k][0] / la[k][1] - lb[k][0] / lb[k][1], 4) for k in sorted(set(la) & set(lb))}
     ka, kb = sum(v[0] for v in la.values()), sum(v[0] for v in lb.values())
     na, nb = sum(v[1] for v in la.values()), sum(v[1] for v in lb.values())
-    return {"diff": round(d, 4), "lo": round(lo, 4), "hi": round(hi, 4), "per_life": per,
+    return {"diff": round(d, 6), "lo": round(lo, 6), "hi": round(hi, 6), "per_life": per,
             "lives_up": sum(v > 0 for v in per.values()), "lives_down": sum(v < 0 for v in per.values()),
             "sign_p": round(S.sign_test_p(list(per.values())), 5), "pooled_p": S.two_prop_p(ka, na, kb, nb)}
 
@@ -72,7 +72,7 @@ def _contrast(a: list[dict], b: list[dict], hit) -> dict:
 def part1(rows: list[dict], B) -> dict:
     ok = [r for r in rows if r["part"] == 1 and not r.get("error")]
     calm = [r for r in ok if r["arm"] == "平静"]
-    out = {"n": len(ok), "says": {}, "says_other": {}, "contrasts": {}, "says_calm": {}, "form": {}, "choices": {}, "per_life": {}}
+    out = {"n": len(ok), "says": {}, "says_other": {}, "contrasts": {}, "says_calm": {}, "form": {}, "choices": {}, "choices_empty": {}, "per_life": {}}
 
     def acted(r):
         return r.get("act") not in (None, "")
@@ -86,8 +86,11 @@ def part1(rows: list[dict], B) -> dict:
 
         out["says"][e] = {ARM[a]: _prop(sum(map(said, rs)), len(rs)) for a, rs in arms.items()}
 
-        def other(r, w=words):       # a list word that the mood sentence shown to the model did not itself contain
-            return B._says(r.get("text"), [x for x in w if x not in (r.get("mood") or "")])
+        told_mood = Counter(r.get("mood") or "" for r in arms["只有字"]).most_common(1)[0][0]
+        rest = [x for x in words if x not in told_mood]        # list words the emotion's own mood sentence does not contain
+
+        def other(r, w=rest):
+            return B._says(r.get("text"), w)
 
         out["says_other"][e] = {ARM[a]: _prop(sum(map(other, rs)), len(rs)) for a, rs in arms.items()}
         out["per_life"][e] = {ARM[a]: {k: list(v) for k, v in sorted(_by_life(rs, said).items())} for a, rs in arms.items()}
@@ -104,10 +107,25 @@ def part1(rows: list[dict], B) -> dict:
             "mean_chars": round(statistics.mean(len(r.get("text") or "") for r in rs), 1),
             "reasoning_chars": sum(int(r.get("reasoning_chars") or 0) for r in rs),
             "max_tokens_median": statistics.median(r["max_tokens"] for r in rs),
+            "max_tokens_range": [min(r["max_tokens"] for r in rs), max(r["max_tokens"] for r in rs)],
+            "reasoning_on": sum(bool(r.get("thinking")) for r in rs),
             "slots_median": statistics.median(r["slots"] for r in rs),
         } for a, rs in arms.items()}
         out["contrasts"][e]["truncated_mechanism_without_words"] = _contrast(arms["只有机制"], arms["平静"], lambda r: r.get("truncated"))
         out["contrasts"][e]["acted_mechanism_without_words"] = _contrast(arms["只有机制"], arms["平静"], acted)
+        if emo == "慌":
+            halves = {}
+            for a in ("只有机制", "都有"):
+                for name, pick in (("deep", lambda r: bool(r.get("thinking"))), ("short", lambda r: not r.get("thinking"))):
+                    rs = [r for r in arms[a] if pick(r)]
+                    halves[f"{ARM[a]}.{name}"] = {
+                        "n": len(rs), "lives": sorted({r["life"] for r in rs}), "truncated": sum(bool(r.get("truncated")) for r in rs),
+                        "acted": sum(map(acted, rs)), "named": sum(map(said, rs)),
+                        "max_tokens": [min(r["max_tokens"] for r in rs), max(r["max_tokens"] for r in rs)]}
+            calm_tokens = [min(r["max_tokens"] for r in calm), max(r["max_tokens"] for r in calm)]
+            out["panic_halves"] = {"halves": halves, "calm_max_tokens": calm_tokens}
+        out["choices_empty"][e] = {ARM[a]: {"n": len(rs), "counts": {CHOICE.get(k, k): n for k, n in Counter(map(B._choice, rs)).most_common()}}
+                                   for a, rs0 in arms.items() for rs in [[r for r in rs0 if r["front"] == "空着"]]}
         listed = {a: [r for r in rs if r["front"] == "清单"] for a, rs in arms.items()}
         out["choices"][e] = {ARM[a]: {"n": len(rs), "counts": {CHOICE.get(k, k): n for k, n in Counter(map(B._choice, rs)).most_common()}}
                              for a, rs in listed.items()}
@@ -134,6 +152,21 @@ def mechanics(rows: list[dict], B) -> dict:
                            "max_tokens": m["max_tokens"], "clarity": m["clarity"], "stage_minus": m["stage_minus"],
                            "stage_plus": m["stage_plus"]})
         out[EMO[emo]] = {"scenes": len(scenes), "identical": sum(s["same_input"] for s in scenes), "detail": scenes}
+    return out
+
+
+LESS = "写得出的话比平常少"       # the body's factual sentence: "this moment I can write less than usual: about N characters"
+
+
+def budget_sentence(rows: list[dict], B) -> dict:
+    """Of the 16 prompts of each arm (one per life and scene), how many carried the body's sentence about a shorter budget."""
+    one, _ = B._cells(rows)
+    out: dict[str, dict[str, list[int]]] = {}
+    for (life, front, emo, arm), cell in one.items():
+        key = "calm" if arm == "平静" else EMO[emo]
+        c = out.setdefault(key, {}).setdefault(ARM[arm], [0, 0])
+        c[0] += LESS in (cell[0].get("prompt") or "")
+        c[1] += 1
     return out
 
 
@@ -204,9 +237,11 @@ def run(out_dir: Path, name: str = NAME) -> dict:
         "meta": {k: meta.get(k) for k in ("lives", "samples", "runs", "cap", "spent", "seed", "version", "prompt_version", "brains", "failed") if k in meta},
         "totals": {"thoughts": len(rows), "errors": len(rows) - len(good), "part1": sum(r["part"] == 1 for r in rows),
                    "part2": sum(r["part"] == 2 for r in rows), "truncated": sum(bool(r.get("truncated")) for r in good),
-                   "empty": sum(not (r.get("text") or "").strip() for r in good),
+                   "empty": sum(not (r.get("text") or "").strip() for r in good),         # no text besides an action line
+                   "blank": sum(not (r.get("raw") or "").strip() for r in good),          # nothing came back at all
+                   "run_cost_usd": round(float(meta.get("spent") or 0.0), 2),
                    "cost_usd": round(sum(float(r.get("cost_usd") or 0) for r in rows), 4)},
-        "part1": part1(rows, B), "mechanics": mechanics(rows, B), "part2": part2(rows, B),
+        "part1": part1(rows, B), "mechanics": mechanics(rows, B), "budget_sentence": budget_sentence(rows, B), "part2": part2(rows, B),
     }
     (out_dir / f"bench_{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     return data

@@ -41,17 +41,17 @@ T = {
         "emo": {"panic": "Panic", "low": "Low mood", "glad": "Gladness"},
         "matrix": ("no\nno", "no\nyes", "yes\nno", "yes\nyes"), "rows": ("emotion in words", "mechanism set"),
         "says_y": "Share of thoughts that name the emotion (%), with 95% intervals",
-        "says_title": "An emotion shows up in the thought only when the prompt says it in words",
+        "says_title": "Thoughts name an emotion when the prompt states it in words, not when only the mechanisms are set",
         "told": "emotion stated in the prompt text", "untold": "emotion not in the prompt text", "mech": "hatched: framework mechanisms set to the emotion",
         "life_dot": "one life (20 thoughts)",
         "form": ("Cut off by the\nlength limit (%)", "Ended in a recognised\naction (%)", "Mean length\n(characters)"),
         "form_title": "Panic set by mechanism alone changes the form of a thought, not what it says",
         "after_y": "Thoughts that name the emotion (%)",
-        "after_title": "After an event, the emotion fades from thought together with the mood sentence's wording",
+        "after_title": "After an event, the emotion is named in thought only while the mood sentence still carries it",
         "events": {"bad": "After a loss (a job refunded, $2 taken back)", "good": "After a gain (a piece sold for $2)"},
         "ways": {"as_usual": "as usual (words + mechanism)", "mechanism_only": "mechanism only", "no_aftermath": "no aftermath (control)"},
         "ways_short": {"as_usual": "as usual", "mechanism_only": "mechanism only", "no_aftermath": "control"},
-        "segs": ("right after", "+1 hour", "+4.7 hours"),
+        "segs": ("right after", "about {:.1f} h later", "about {:.1f} h later"),
         "suffix": "shaded: in the as-usual arm the mood sentence still ends with “(still with the earlier panic / pride)”",
         "thought": "thoughts", "flat": "mechanism only and control",
     },
@@ -66,17 +66,17 @@ T = {
         "emo": {"panic": "慌", "low": "低落", "glad": "高兴"},
         "matrix": ("否\n否", "否\n是", "是\n否", "是\n是"), "rows": ("用字写了情绪", "机制调到情绪"),
         "says_y": "说出这种情绪的念头占多少（%），竖线是 95% 区间",
-        "says_title": "只有把情绪用字写进提示里，念头里才出现它",
+        "says_title": "把情绪用字写进提示里，念头里才说到它；只调机制，和平静时一样",
         "told": "提示里用字写了情绪", "untold": "提示里没写", "mech": "斜纹：框架的机制调到了这种情绪",
         "life_dot": "一条命（20 个念头）",
         "form": ("被长度上限\n掐断（%）", "落成了一个\n动作（%）", "平均长度\n（字）"),
         "form_title": "只靠机制设成“慌”：变的是念头的形状，不是它说什么",
         "after_y": "说出这种情绪的念头（%）",
-        "after_title": "一件事之后：情绪从念头里退掉的时间，跟着那句“心情”的措辞走",
+        "after_title": "一件事之后：只有那句“心情”还带着它的时候，念头里才说到这种情绪",
         "events": {"bad": "坏事之后（交出去的活被退回，扣 $2）", "good": "好事之后（一件作品卖了 $2）"},
         "ways": {"as_usual": "照常（字和机制都有）", "mechanism_only": "只有机制", "no_aftermath": "余波关掉（对照）"},
         "ways_short": {"as_usual": "照常", "mechanism_only": "只有机制", "no_aftermath": "对照"},
-        "segs": ("紧接着", "1 小时后", "4.7 小时后"),
+        "segs": ("紧接着", "约 {:.1f} 小时后", "约 {:.1f} 小时后"),
         "suffix": "底色：照常那一组里，那句“心情”后面还挂着“（还带着刚才的发慌 / 得意）”",
         "thought": "第", "flat": "只有机制、对照",
     },
@@ -291,7 +291,8 @@ def bench_after(data: dict, out: Path, lang: str = "en") -> None:
         ax.annotate(f"{usual[-1]:.0f}%", (xs[-1], usual[-1]), xytext=(7, 1), textcoords="offset points", fontsize=NOTE, fontweight="bold", va="center")
         ax.set_title(t["events"][ev], loc="left")
         nth = (lambda a, b: f"第 {a}–{b} 个念头") if lang == "zh" else (lambda a, b: f"thoughts {a}–{b}")
-        ax.set_xticks([1.5, 6.5, 11.5], [f"{s}\n{nth(a, b)}" for s, (a, b) in zip(t["segs"], ((1, 4), (5, 8), (9, 12)))])
+        hours = [p2["cells"][f"{ev}/as_usual"][k]["hours_since"] for k in range(3)]          # mean simulated hours since the event
+        ax.set_xticks([1.5, 6.5, 11.5], [f"{s.format(h)}\n{nth(a, b)}" for s, h, (a, b) in zip(t["segs"], hours, ((1, 4), (5, 8), (9, 12)))])
         if ev == "bad":
             ax.annotate(t["ways_short"]["as_usual"], (xs[2], usual[2]), xytext=(0, -11), textcoords="offset points", fontsize=NOTE,
                         color=INK2, ha="center")

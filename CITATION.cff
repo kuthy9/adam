@@ -7,7 +7,9 @@ authors:
     affiliation: Independent Researcher
     email: krisjiang0220@gmail.com
 repository-code: "https://github.com/kuthy9/adam"
-license: MIT
+license:
+  - MIT
+  - CC-BY-4.0
 date-released: "2026-12-06"
 version: "0.3.6"
 preferred-citation:

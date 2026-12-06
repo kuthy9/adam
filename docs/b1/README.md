@@ -14,4 +14,8 @@ attempts (by cut-off thoughts, not by tone), and the two groups with identical i
 indistinguishable; in Part 2 the "as usual" pile was identified in 2 of 2 groups and "mechanism only" was told from
 "no aftermath" in 0 of 2.
 
+The reader was the same assistant that had helped write the bench, so it knew the design and the word lists; it was
+blind to the labels only. One number in the comparison differs from the paper: it gives 41% where the paper gives 40%
+for thoughts whose mood sentence still carried the parenthesis (the paper counts all 192 such thoughts).
+
 Anyone can repeat the reading: `盲读.md` and `盲读-其余.md` are still blind, and `答案.md` is the key.

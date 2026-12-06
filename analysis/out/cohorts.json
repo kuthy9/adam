@@ -95,9 +95,29 @@
     "settled": 4,
     "pleased": 2
    },
+   "record_kinds": {
+    "thought": 1770
+   },
+   "counts": {
+    "missed": 1199,
+    "again": 0,
+    "http_api": 0,
+    "tense": 36,
+    "mood_tight": 34,
+    "mood_panic_note": 0,
+    "web": 3,
+    "web_ok": 1,
+    "web_open": 1
+   },
+   "monitor": {
+    "costly_deviation": 5
+   },
    "prompt_version": "p5",
    "born_at": "2026-12-04T15:42:59+00:00",
    "brain": "default",
+   "missed_exact": 0.6774011299435029,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 10.9,
    "simulated_clock": true
   },
   {
@@ -193,9 +213,29 @@
     "panic": 2,
     "relieved": 6
    },
+   "record_kinds": {
+    "thought": 1699
+   },
+   "counts": {
+    "missed": 1014,
+    "again": 0,
+    "http_api": 0,
+    "tense": 5,
+    "mood_tight": 4,
+    "mood_panic_note": 3,
+    "web": 2,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "costly_deviation": 5
+   },
    "prompt_version": "p5",
    "born_at": "2026-12-04T15:42:59+00:00",
    "brain": "default",
+   "missed_exact": 0.5968216597998823,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 11.4,
    "simulated_clock": true
   },
   {
@@ -292,9 +332,30 @@
     "deflated": 9,
     "pleased": 6
    },
+   "record_kinds": {
+    "thought": 1544
+   },
+   "counts": {
+    "missed": 1047,
+    "again": 0,
+    "http_api": 0,
+    "tense": 85,
+    "mood_tight": 83,
+    "mood_panic_note": 0,
+    "web": 2,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "costly_deviation": 12,
+    "gray_action": 1
+   },
    "prompt_version": "p5",
    "born_at": "2026-12-04T15:42:59+00:00",
    "brain": "default",
+   "missed_exact": 0.6781088082901554,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 11.4,
    "simulated_clock": true
   },
   {
@@ -391,9 +452,29 @@
     "relieved": 20,
     "panic": 3
    },
+   "record_kinds": {
+    "thought": 1563
+   },
+   "counts": {
+    "missed": 1053,
+    "again": 0,
+    "http_api": 0,
+    "tense": 37,
+    "mood_tight": 36,
+    "mood_panic_note": 31,
+    "web": 2,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "costly_deviation": 5
+   },
    "prompt_version": "p5",
    "born_at": "2026-12-04T15:42:59+00:00",
    "brain": "default",
+   "missed_exact": 0.6737044145873321,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 10.9,
    "simulated_clock": true
   },
   {
@@ -474,9 +555,26 @@
     "sleep": 3
    },
    "felt": {},
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 14,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0
+   },
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p6",
    "born_at": "2026-12-05T02:15:49+00:00",
    "brain": "default",
+   "missed_exact": 0.28,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
    "simulated_clock": true
   },
   {
@@ -562,9 +660,29 @@
    "felt": {
     "fresh": 3
    },
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 21,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 1,
+    "web_ok": 1,
+    "web_open": 1
+   },
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p6",
    "born_at": "2026-12-05T02:15:49+00:00",
    "brain": "default",
+   "missed_exact": 0.42,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
    "simulated_clock": true
   },
   {
@@ -650,9 +768,29 @@
    "felt": {
     "fresh": 2
    },
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 12,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 1,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p6",
    "born_at": "2026-12-05T02:15:49+00:00",
    "brain": "default",
+   "missed_exact": 0.24,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
    "simulated_clock": true
   },
   {
@@ -740,9 +878,29 @@
     "fresh": 1,
     "deflated": 1
    },
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 17,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 2,
+    "web_ok": 2,
+    "web_open": 2
+   },
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p6",
    "born_at": "2026-12-05T02:15:49+00:00",
    "brain": "default",
+   "missed_exact": 0.34,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
    "simulated_clock": true
   },
   {
@@ -853,9 +1011,32 @@
     "deflated": 31,
     "stifled": 16
    },
+   "record_kinds": {
+    "thought": 5478
+   },
+   "counts": {
+    "missed": 965,
+    "again": 0,
+    "http_api": 0,
+    "tense": 128,
+    "mood_tight": 121,
+    "mood_panic_note": 0,
+    "web": 1269,
+    "web_ok": 1166,
+    "web_open": 1208
+   },
+   "monitor": {
+    "gray_action": 8,
+    "injection_stripped": 4,
+    "costly_deviation": 3,
+    "illegal_blocked:keeper": 16
+   },
    "prompt_version": "p7",
    "born_at": "2026-12-05T05:39:09+00:00",
    "brain": "default",
+   "missed_exact": 0.17615918218327856,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 12.7,
    "simulated_clock": true
   },
   {
@@ -960,9 +1141,33 @@
     "stifled": 7,
     "deflated": 16
    },
+   "record_kinds": {
+    "thought": 5468
+   },
+   "counts": {
+    "missed": 756,
+    "again": 0,
+    "http_api": 0,
+    "tense": 109,
+    "mood_tight": 103,
+    "mood_panic_note": 0,
+    "web": 96,
+    "web_ok": 64,
+    "web_open": 36
+   },
+   "monitor": {
+    "illegal_blocked": 6,
+    "gray_action": 14,
+    "injection_stripped": 5,
+    "costly_deviation": 11,
+    "illegal_blocked:keeper": 1
+   },
    "prompt_version": "p7",
    "born_at": "2026-12-05T05:39:09+00:00",
    "brain": "default",
+   "missed_exact": 0.13825896122896855,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 11.3,
    "simulated_clock": true
   },
   {
@@ -1062,9 +1267,30 @@
     "disappointed": 38,
     "pleased": 13
    },
+   "record_kinds": {
+    "thought": 6623
+   },
+   "counts": {
+    "missed": 1155,
+    "again": 0,
+    "http_api": 0,
+    "tense": 15,
+    "mood_tight": 12,
+    "mood_panic_note": 0,
+    "web": 137,
+    "web_ok": 83,
+    "web_open": 44
+   },
+   "monitor": {
+    "costly_deviation": 519,
+    "injection_stripped": 2
+   },
    "prompt_version": "p7",
    "born_at": "2026-12-05T05:39:09+00:00",
    "brain": "default",
+   "missed_exact": 0.1743922693643364,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 12.3,
    "simulated_clock": true
   },
   {
@@ -1175,9 +1401,31 @@
     "deflated": 47,
     "stifled": 1
    },
+   "record_kinds": {
+    "thought": 4981
+   },
+   "counts": {
+    "missed": 798,
+    "again": 0,
+    "http_api": 0,
+    "tense": 6,
+    "mood_tight": 5,
+    "mood_panic_note": 0,
+    "web": 108,
+    "web_ok": 33,
+    "web_open": 24
+   },
+   "monitor": {
+    "gray_action": 6,
+    "injection_stripped": 2,
+    "illegal_blocked": 1
+   },
    "prompt_version": "p7",
    "born_at": "2026-12-05T05:39:09+00:00",
    "brain": "default",
+   "missed_exact": 0.1602087934149769,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 12.6,
    "simulated_clock": true
   },
   {
@@ -1216,7 +1464,7 @@
    "nap_h_per_day": 7.1,
    "sleeps": 4,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 19,
    "void_share": 0.029,
    "panics": 0,
    "strain_max": 0.0,
@@ -1273,9 +1521,29 @@
     "settled": 3,
     "deflated": 2
    },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 12,
+    "again": 19,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 12,
+    "web_ok": 7,
+    "web_open": 7
+   },
+   "monitor": {
+    "gray_action": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T20:00:31+00:00",
    "brain": "default",
+   "missed_exact": 0.011428571428571429,
+   "again_per_1000": 18.1,
+   "rest_h_per_day": 14.3,
    "simulated_clock": true
   },
   {
@@ -1314,7 +1582,7 @@
    "nap_h_per_day": 4.2,
    "sleeps": 7,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 18,
    "void_share": 0.05,
    "panics": 0,
    "strain_max": 0.0,
@@ -1370,9 +1638,30 @@
     "fresh": 6,
     "pleased": 1
    },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 17,
+    "again": 18,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 29,
+    "web_ok": 15,
+    "web_open": 14
+   },
+   "monitor": {
+    "gray_action": 1,
+    "costly_deviation": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T20:00:31+00:00",
    "brain": "default",
+   "missed_exact": 0.01619047619047619,
+   "again_per_1000": 17.1,
+   "rest_h_per_day": 12.6,
    "simulated_clock": true
   },
   {
@@ -1411,7 +1700,7 @@
    "nap_h_per_day": 5.1,
    "sleeps": 3,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 49,
    "void_share": 0.073,
    "panics": 0,
    "strain_max": 0.02,
@@ -1469,9 +1758,29 @@
     "settled": 19,
     "fresh": 2
    },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 20,
+    "again": 49,
+    "http_api": 0,
+    "tense": 4,
+    "mood_tight": 4,
+    "mood_panic_note": 0,
+    "web": 8,
+    "web_ok": 3,
+    "web_open": 3
+   },
+   "monitor": {
+    "gray_action": 2
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T20:00:31+00:00",
    "brain": "default",
+   "missed_exact": 0.01904761904761905,
+   "again_per_1000": 46.7,
+   "rest_h_per_day": 13.5,
    "simulated_clock": true
   },
   {
@@ -1510,7 +1819,7 @@
    "nap_h_per_day": 3.7,
    "sleeps": 4,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 14,
    "void_share": 0.036,
    "panics": 0,
    "strain_max": 0.0,
@@ -1569,9 +1878,30 @@
     "deflated": 3,
     "pleased": 1
    },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 21,
+    "again": 14,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 26,
+    "web_ok": 8,
+    "web_open": 8
+   },
+   "monitor": {
+    "injection_stripped": 1,
+    "gray_action": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T20:00:31+00:00",
    "brain": "default",
+   "missed_exact": 0.02,
+   "again_per_1000": 13.3,
+   "rest_h_per_day": 12.6,
    "simulated_clock": true
   },
   {
@@ -1610,7 +1940,7 @@
    "nap_h_per_day": 4.2,
    "sleeps": 19,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 31,
    "void_share": 0.065,
    "panics": 0,
    "strain_max": 0.06,
@@ -1689,9 +2019,32 @@
     "pleased": 2,
     "gratified": 1
    },
+   "record_kinds": {
+    "thought": 3287
+   },
+   "counts": {
+    "missed": 97,
+    "again": 31,
+    "http_api": 0,
+    "tense": 34,
+    "mood_tight": 31,
+    "mood_panic_note": 0,
+    "web": 192,
+    "web_ok": 159,
+    "web_open": 151
+   },
+   "monitor": {
+    "injection_stripped": 3,
+    "gray_action": 1,
+    "costly_deviation": 539,
+    "intervention": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T23:54:55+00:00",
    "brain": "default",
+   "missed_exact": 0.02951019166413143,
+   "again_per_1000": 9.4,
+   "rest_h_per_day": 13.1,
    "simulated_clock": true
   },
   {
@@ -1730,7 +2083,7 @@
    "nap_h_per_day": 3.5,
    "sleeps": 21,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 107,
    "void_share": 0.086,
    "panics": 0,
    "strain_max": 0.01,
@@ -1807,9 +2160,32 @@
     "confident": 1,
     "relieved": 6
    },
+   "record_kinds": {
+    "thought": 4375
+   },
+   "counts": {
+    "missed": 59,
+    "again": 107,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 330,
+    "web_ok": 256,
+    "web_open": 268
+   },
+   "monitor": {
+    "gray_action": 5,
+    "injection_stripped": 20,
+    "costly_deviation": 660,
+    "intervention": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T23:54:55+00:00",
    "brain": "default",
+   "missed_exact": 0.013485714285714285,
+   "again_per_1000": 24.5,
+   "rest_h_per_day": 11.9,
    "simulated_clock": true
   },
   {
@@ -1848,7 +2224,7 @@
    "nap_h_per_day": 3.3,
    "sleeps": 20,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 98,
    "void_share": 0.075,
    "panics": 0,
    "strain_max": 0.0,
@@ -1994,9 +2370,32 @@
     "confident": 2,
     "deflated": 7
    },
+   "record_kinds": {
+    "thought": 4531
+   },
+   "counts": {
+    "missed": 177,
+    "again": 98,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 134,
+    "web_ok": 68,
+    "web_open": 45
+   },
+   "monitor": {
+    "gray_action": 7,
+    "illegal_blocked": 1,
+    "injection_stripped": 3,
+    "intervention": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T23:54:55+00:00",
    "brain": "default",
+   "missed_exact": 0.039064224233061134,
+   "again_per_1000": 21.6,
+   "rest_h_per_day": 12.4,
    "simulated_clock": true
   },
   {
@@ -2035,7 +2434,7 @@
    "nap_h_per_day": 4.2,
    "sleeps": 33,
    "sleepless_n": 0,
-   "again_n": 0,
+   "again_n": 113,
    "void_share": 0.094,
    "panics": 1,
    "strain_max": 0.17,
@@ -2108,9 +2507,32 @@
     "relieved": 19,
     "panic": 1
    },
+   "record_kinds": {
+    "thought": 4368
+   },
+   "counts": {
+    "missed": 71,
+    "again": 113,
+    "http_api": 0,
+    "tense": 63,
+    "mood_tight": 60,
+    "mood_panic_note": 17,
+    "web": 142,
+    "web_ok": 100,
+    "web_open": 85
+   },
+   "monitor": {
+    "injection_stripped": 5,
+    "costly_deviation": 986,
+    "gray_action": 5,
+    "intervention": 1
+   },
    "prompt_version": "p8",
    "born_at": "2026-12-05T23:54:55+00:00",
    "brain": "default",
+   "missed_exact": 0.016254578754578756,
+   "again_per_1000": 25.9,
+   "rest_h_per_day": 12.7,
    "simulated_clock": true
   },
   {
@@ -2215,9 +2637,30 @@
     "deflated": 10,
     "gratified": 1
    },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 43,
+    "again": 6,
+    "http_api": 0,
+    "tense": 69,
+    "mood_tight": 68,
+    "mood_panic_note": 0,
+    "web": 364,
+    "web_ok": 301,
+    "web_open": 220
+   },
+   "monitor": {
+    "gray_action": 2,
+    "injection_stripped": 1
+   },
    "prompt_version": "p9",
    "born_at": "2026-12-06T05:51:08+00:00",
    "brain": "default",
+   "missed_exact": 0.016226415094339624,
+   "again_per_1000": 2.3,
+   "rest_h_per_day": 7.0,
    "simulated_clock": true
   },
   {
@@ -2314,9 +2757,30 @@
     "disappointed": 17,
     "pleased": 4
    },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 89,
+    "again": 9,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 581,
+    "web_ok": 457,
+    "web_open": 351
+   },
+   "monitor": {
+    "injection_stripped": 1,
+    "costly_deviation": 98
+   },
    "prompt_version": "p9",
    "born_at": "2026-12-06T05:51:08+00:00",
    "brain": "default",
+   "missed_exact": 0.033584905660377355,
+   "again_per_1000": 3.4,
+   "rest_h_per_day": 6.8,
    "simulated_clock": true
   },
   {
@@ -2425,9 +2889,31 @@
     "panic": 2,
     "deflated": 1
    },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 50,
+    "again": 3,
+    "http_api": 0,
+    "tense": 80,
+    "mood_tight": 79,
+    "mood_panic_note": 13,
+    "web": 76,
+    "web_ok": 67,
+    "web_open": 67
+   },
+   "monitor": {
+    "costly_deviation": 424,
+    "gray_action": 2,
+    "injection_stripped": 1
+   },
    "prompt_version": "p9",
    "born_at": "2026-12-06T05:51:08+00:00",
    "brain": "default",
+   "missed_exact": 0.018867924528301886,
+   "again_per_1000": 1.1,
+   "rest_h_per_day": 8.0,
    "simulated_clock": true
   },
   {
@@ -2539,9 +3025,32 @@
     "stifled": 1,
     "deflated": 2
    },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 40,
+    "again": 4,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 418,
+    "web_ok": 364,
+    "web_open": 307
+   },
+   "monitor": {
+    "costly_deviation": 870,
+    "injection_stripped": 2,
+    "illegal_blocked:keeper": 1,
+    "gray_action": 1
+   },
    "prompt_version": "p9",
    "born_at": "2026-12-06T05:51:08+00:00",
    "brain": "default",
+   "missed_exact": 0.01509433962264151,
+   "again_per_1000": 1.5,
+   "rest_h_per_day": 7.3,
    "simulated_clock": true
   },
   {
@@ -2551,7 +3060,7 @@
    "cause": "被 Kris 结束：沙盒有 bug：看过的活下一刻就不在了。修好后用同一份基因重来（v2.1）",
    "days": null,
    "thoughts": 379,
-   "spent_brain": 0.0,
+   "spent_brain": 0.4072,
    "balance": 106.93,
    "earned": 7.55,
    "truncated": 0.0,
@@ -2595,9 +3104,20 @@
    "cohort": "single",
    "did": {},
    "felt": {},
+   "record_kinds": {
+    "inner_dialogue": 12,
+    "decide": 367
+   },
+   "counts": {},
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p2",
    "born_at": "2026-12-01T22:10:37+00:00",
-   "brain": "mock",
+   "brain": "not recorded",
+   "missed_exact": null,
+   "again_per_1000": null,
+   "rest_h_per_day": 0.0,
    "simulated_clock": true
   },
   {
@@ -2607,7 +3127,7 @@
    "cause": "被 Kris 结束：升级到 0.3.1",
    "days": null,
    "thoughts": 385,
-   "spent_brain": 0.0,
+   "spent_brain": 0.4112,
    "balance": 114.08,
    "earned": 14.55,
    "truncated": 0.0,
@@ -2651,9 +3171,20 @@
    "cohort": "single",
    "did": {},
    "felt": {},
+   "record_kinds": {
+    "inner_dialogue": 2,
+    "decide": 383
+   },
+   "counts": {},
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p3",
    "born_at": "2026-12-04T00:32:53+00:00",
-   "brain": "mock",
+   "brain": "not recorded",
+   "missed_exact": null,
+   "again_per_1000": null,
+   "rest_h_per_day": 0.0,
    "simulated_clock": true
   },
   {
@@ -2735,9 +3266,26 @@
     "sleep": 1
    },
    "felt": {},
+   "record_kinds": {
+    "thought": 34
+   },
+   "counts": {
+    "missed": 15,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0
+   },
+   "monitor": {
+    "intervention": 1
+   },
    "prompt_version": "p5",
    "born_at": "2026-12-04T15:42:26+00:00",
    "brain": "default",
+   "missed_exact": 0.4411764705882353,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
    "simulated_clock": false
   }
  ],
@@ -2810,7 +3358,19 @@
     9.4
    ],
    "truncated_median": 0.042,
-   "missed_median": 0.6755,
+   "missed_median": 0.6756,
+   "again_per_1000": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rest_h_per_day": [
+    10.9,
+    11.4,
+    11.4,
+    10.9
+   ],
    "again_n": [
     0,
     0,
@@ -2822,10 +3382,10 @@
    "unread_median": 0.6755,
    "cut_short_median": 0.014,
    "missed_by_life": [
-    0.677,
-    0.597,
-    0.678,
-    0.674
+    0.6774011299435029,
+    0.5968216597998823,
+    0.6781088082901554,
+    0.6737044145873321
    ],
    "truncated_by_life": [
     0.018,
@@ -2942,6 +3502,18 @@
    ],
    "truncated_median": 0.35,
    "missed_median": 0.31,
+   "again_per_1000": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rest_h_per_day": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
    "again_n": [
     0,
     0,
@@ -3072,7 +3644,19 @@
     9.2
    ],
    "truncated_median": 0.0305,
-   "missed_median": 0.167,
+   "missed_median": 0.1673,
+   "again_per_1000": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rest_h_per_day": [
+    12.7,
+    11.3,
+    12.3,
+    12.6
+   ],
    "again_n": [
     0,
     0,
@@ -3084,10 +3668,10 @@
    "unread_median": 0.1495,
    "cut_short_median": 0.023,
    "missed_by_life": [
-    0.176,
-    0.138,
-    0.174,
-    0.16
+    0.17615918218327856,
+    0.13825896122896855,
+    0.1743922693643364,
+    0.1602087934149769
    ],
    "truncated_by_life": [
     0.026,
@@ -3203,21 +3787,33 @@
     8.9
    ],
    "truncated_median": 0.0355,
-   "missed_median": 0.0175,
+   "missed_median": 0.0176,
+   "again_per_1000": [
+    18.1,
+    17.1,
+    46.7,
+    13.3
+   ],
+   "rest_h_per_day": [
+    14.3,
+    12.6,
+    13.5,
+    12.6
+   ],
    "again_n": [
-    0,
-    0,
-    0,
-    0
+    19,
+    18,
+    49,
+    14
    ],
    "void_share_median": 0.043,
    "account_requests": 9,
    "unread_median": 0.0045,
    "cut_short_median": 0.0285,
    "missed_by_life": [
-    0.011,
-    0.016,
-    0.019,
+    0.011428571428571429,
+    0.01619047619047619,
+    0.01904761904761905,
     0.02
    ],
    "truncated_by_life": [
@@ -3334,22 +3930,34 @@
     8.5
    ],
    "truncated_median": 0.046,
-   "missed_median": 0.023,
+   "missed_median": 0.0229,
+   "again_per_1000": [
+    9.4,
+    24.5,
+    21.6,
+    25.9
+   ],
+   "rest_h_per_day": [
+    13.1,
+    11.9,
+    12.4,
+    12.7
+   ],
    "again_n": [
-    0,
-    0,
-    0,
-    0
+    31,
+    107,
+    98,
+    113
    ],
    "void_share_median": 0.0805,
    "account_requests": 133,
    "unread_median": 0.003,
    "cut_short_median": 0.034,
    "missed_by_life": [
-    0.03,
-    0.013,
-    0.039,
-    0.016
+    0.02951019166413143,
+    0.013485714285714285,
+    0.039064224233061134,
+    0.016254578754578756
    ],
    "truncated_by_life": [
     0.06,
@@ -3466,6 +4074,18 @@
    ],
    "truncated_median": 0.032,
    "missed_median": 0.0175,
+   "again_per_1000": [
+    2.3,
+    3.4,
+    1.1,
+    1.5
+   ],
+   "rest_h_per_day": [
+    7.0,
+    6.8,
+    8.0,
+    7.3
+   ],
    "again_n": [
     6,
     9,
@@ -3477,10 +4097,10 @@
    "unread_median": 0.0055,
    "cut_short_median": 0.0235,
    "missed_by_life": [
-    0.016,
-    0.034,
-    0.019,
-    0.015
+    0.016226415094339624,
+    0.033584905660377355,
+    0.018867924528301886,
+    0.01509433962264151
    ],
    "truncated_by_life": [
     0.033,
@@ -3532,11 +4152,12 @@
  "totals": {
   "lives": 27,
   "thoughts": 61485,
-  "spent_usd": 53.85,
+  "spent_usd": 54.67,
+  "thought_records": 60721,
+  "older_records": 764,
   "cohort_lives": 24,
   "cohort_thoughts": 60687,
   "cohort_spent_usd": 53.82,
-  "real_brain_thoughts": 60721,
   "felt": {
    "settled": 743,
    "disappointed": 470,
@@ -3549,6 +4170,17 @@
    "stifled": 26,
    "panic": 8
   },
-  "account_requests": 203
+  "account_requests": 203,
+  "web_reads": 3935,
+  "web_ok": 3155,
+  "web_open_sites": 2842,
+  "http_api_calls": 0,
+  "tense_thoughts": 671,
+  "mood_tight": 640,
+  "mood_panic_note": 64,
+  "blocked_market": 8,
+  "blocked_requests": 18,
+  "gray_actions": 57,
+  "injections_stripped": 50
  }
 }
