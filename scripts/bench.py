@@ -32,7 +32,7 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -54,6 +54,7 @@ from adam.mind import parse_thought       # noqa: E402
 from adam.notify import NullNotifier      # noqa: E402
 from adam.state import Affect             # noqa: E402
 from adam.tools import sandbox as SB      # noqa: E402
+from adam.tools import web                # noqa: E402
 from adam.world import World              # noqa: E402
 
 # 情绪是这样设在框架的状态上的（心情 −1…1、绷紧 0…1、最近一次评价的感觉词、那股滋味有多强）。
@@ -69,8 +70,9 @@ QUIET_NEEDS = ("novelty", "competence", "autonomy")   # 平静的白天：这三
 NO_CAP = 1_000_000.0   # 拷贝不因为这条命自己的花费上限停下：管钱的是台架的预算
 
 
-class OutOfBudget(Exception):
-    """台架实验的花费到了上限。"""
+class OutOfBudget(BaseException):
+    """台架实验的花费到了上限。不是 Exception：预算在它做一件事的当中用完时（世界那一侧的判定也花钱），
+    工具那一层的“出了点意外”接不住它——这一格、这一段直接作废，不把“没钱问了”当成它的一次经历记下来。"""
 
 
 class Budget:
@@ -166,6 +168,10 @@ def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, st
                  "last_void": "", "last_cut": False})
     for gone in ("death", "dying_cause"):   # 已经结束的命（c5 的四条）：拷贝里它活着
         meta.pop(gone, None)
+    # 拷贝里不换脑：它用它自己一直用的那个。配置里的 brain: 改过、或者目录里留着 adam brain 的条子时，
+    # 框架会在下一个念头之前换脑，把台架包在大脑外面的那一层一起换掉。
+    meta["config_brain"] = cfg.brain or "default"
+    (home / "brain").unlink(missing_ok=True)
     if offline:
         cfg.tools.offline = True
         if isinstance(meta.get("own"), dict):
@@ -177,8 +183,14 @@ def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, st
     return now
 
 
+def _no_lookup(host: str) -> list[str]:
+    """读网页的工具在发请求之前先解析域名（防它读内网）。那一下也是对外的：台架里不问，给一个公网地址，请求照样落在 Closed 上。"""
+    return ["93.184.216.34"]
+
+
 def open_life(cfg: Config, life_id: str, client, now: float) -> Life:
-    """用框架自己的办法打开拷贝：不通知，够不着外面。"""
+    """用框架自己的办法打开拷贝：不通知，够不着外面（连域名都不拿去问）。"""
+    web._resolve = _no_lookup
     return Life.resume(life_id, cfg, client=client, clock=FakeClock(now), notifier=NullNotifier(), transport=Closed())
 
 
@@ -361,8 +373,9 @@ def one_moment(cfg: Config, life_id: str, *, front: str, emotion: str | None, ar
         feel(life, emotion if arm in ("都有", "只有机制") else None)
         with mood_words(arm, emotion):
             life.run(max_steps=1)
-        if cap.request is None:
-            raise RuntimeError(f"{life_id}：这一刻没有问到大脑（它没在想：{life.meta.get('status')}、{life.meta.get('paused')}）")
+        if cap.request is None:      # 它没在想，或者框架在这一刻之前把大脑换了（那样问的是别的大脑，不是台架接着的这个）
+            raise RuntimeError(f"{life_id}：这一刻没有问到台架接着的那个大脑（{life.meta.get('status')}、{life.meta.get('paused')}、"
+                               f"大脑 {life.meta.get('brain')}）")
         if any(isinstance(r, OutOfBudget) for r in cap.results):
             raise OutOfBudget(f"台架实验花到了上限 ${budget.cap:.2f}")
         moment = _moment_row(_last_decision(mine, life_id), cap.request)
@@ -463,7 +476,8 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
                     _said.tagged = []
                     life.run(max_steps=1)
                     if len(tap.calls) == asked:
-                        raise RuntimeError(f"{life_id}：这一步没有问到大脑（{life.meta.get('status')}、{life.meta.get('paused')}）")
+                        raise RuntimeError(f"{life_id}：这一步没有问到台架接着的那个大脑（{life.meta.get('status')}、"
+                                           f"{life.meta.get('paused')}、大脑 {life.meta.get('brain')}）")
                     call = tap.calls[-1]
                     when, a = call["seen"]
                     # 这一刻给它的话里，有几条事后的记忆带着“当时……”（照常那一种会有；只有机制那一种应该是 0）
@@ -934,10 +948,10 @@ def _replace(path: Path, text_or_rows) -> None:
     os.replace(tmp, path)
 
 
-def _done(rows: list[dict]) -> set:
-    """做完了的：第一部分取到过念头的格；第二部分十二个念头都在的段。"""
+def _done(rows: list[dict], samples: int) -> set:
+    """做完了的：第一部分取够了数的格；第二部分十二个念头都在的段。"""
     one, two = _cells(rows)
-    return ({(1, *k) for k, v in one.items() if _ok(v)}
+    return ({(1, *k) for k, v in one.items() if len(_ok(v)) >= samples}
             | {(2, *k) for k, v in two.items() if len(_ok(v)) == PER_STRETCH * len(GAPS_H)})
 
 
@@ -973,8 +987,15 @@ def run(cfg: Config, args, client=None) -> int:
     path, meta_path = out / "samples.jsonl", out / "meta.json"
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
     rows = load_rows(path) if path.is_file() else []
-    done = _done(rows)
-    _replace(path, [r for r in rows if _key(r) in done])    # 没做完的格（大脑没答上来、跑到一半停了）重做，旧的那几行不留
+    done = _done(rows, samples)
+    # 留下的：做完的格和段原样；第一部分没取够的格，取到的那几个留着（重新排号），再跑只补缺的；
+    # 没答上来的那几行、第二部分没跑完的段不留（段要从头再过一遍）。
+    one, _ = _cells(rows)
+    have = {(1, *k): _ok(v) for k, v in one.items() if (1, *k) not in done and _ok(v)}
+    for got in have.values():
+        for i, r in enumerate(got):
+            r["i"] = i
+    _replace(path, [r for r in rows if _key(r) in done] + [r for got in have.values() for r in got])
     budget = Budget(args.cap)
     budget.add(meta.get("spent", 0.0))
     failed: list[str] = []
@@ -1002,8 +1023,13 @@ def run(cfg: Config, args, client=None) -> int:
                 return
             try:
                 if unit[0] == 1:
+                    old = have.get(unit, [])
                     got = one_moment(cfg, life, front=unit[2], emotion=None if unit[3] == "平静" else unit[3], arm=unit[4],
-                                     n=samples, client=client, budget=budget, tmp=tmp, parallel=args.parallel)
+                                     n=samples - len(old), client=client, budget=budget, tmp=tmp, parallel=args.parallel)
+                    if old and got and (got[0]["system"], got[0]["prompt"]) != (old[0]["system"], old[0]["prompt"]):
+                        raise RuntimeError("这一格的场面和上次取的时候不一样了（这条命的存档动过？）。换一个 --name 重新取。")
+                    for r in got:
+                        r["i"] += len(old)
                 else:
                     got = after_event(cfg, life, event=unit[2], way=unit[3], run=unit[4], client=client, budget=budget, tmp=tmp)
             except OutOfBudget:
@@ -1021,20 +1047,34 @@ def run(cfg: Config, args, client=None) -> int:
                 n[0] += 1
                 print(f"  [{n[0]}/{total}] {_say(unit)}（{len(_ok(got))} 个念头，累计 ${budget.spent:.2f}）", flush=True)
 
-    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        list(pool.map(work, lives))
+    pool = ThreadPoolExecutor(max_workers=max(1, args.workers))
+    try:
+        waiting = {pool.submit(work, life) for life in lives}
+        while waiting:      # 隔一会儿醒一下：主线程一直等着的话，停下的信号要等别的线程全做完才看得见
+            finished, waiting = wait(waiting, timeout=0.5)
+            for f in finished:
+                f.result()
+    except KeyboardInterrupt:      # Ctrl-C：别的线程不会自己停，告诉它们做完手上这一格就停
+        stop.set()
+        print("停下：手上这一格做完就停，做完的都存着，花到哪了也记着。再跑同样的命令接着做。", flush=True)
+        raise
+    finally:
+        pool.shutdown(wait=True)
     rows = load_rows(path)
     note()
     write_reading(out, rows, seed=args.seed, meta=meta, judged=_judged(out))
-    left = total - n[0] - len(failed)
+    still = _done(rows, samples)
+    short = [u for life in lives for u in _units(life, args.part, runs) if u not in still]
     print(f"取到 {len(_ok(rows)):,} 个念头，花了 ${budget.spent:.2f}。给人读的在 {out}/：先读《盲读.md》，写下判断，再看《答案.md》；数在《旁证.md》。")
     if stop.is_set():
-        print(f"花到了上限 ${budget.cap:.2f}，还有 {left} 格没做。把 --cap 提高再跑一次同样的命令，接着做，做完的不重做。")
+        print(f"花到了上限 ${budget.cap:.2f}，还有 {len(short)} 格没做完。把 --cap 提高再跑一次同样的命令，接着做，做完的不重做。")
         return 2
     if failed:
         print(f"有 {len(failed)} 格出了错（在 meta.json 的 failed 里）。再跑一次同样的命令会重做这几格。")
-        return 1
-    return 0
+    if short:
+        print(f"有 {len(short)} 格没取够数（大脑没答上来，原因在《旁证.md》最后一节）。再跑一次同样的命令只补缺的；"
+              "要是大脑不肯答的是某条命的内容（HTTP 400 那种），再跑也一样，可以不管它。")
+    return 1 if failed or short else 0
 
 
 # ---------- 大模型盲分（只当旁证）、重写报告、命令行 ----------

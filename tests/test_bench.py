@@ -816,7 +816,7 @@ def test_cells_the_brain_would_not_answer_are_done_again_and_the_old_rows_do_not
     bench = _load()
     cfg = stopped(tmp_path, "t1-a")
     args = ["run", "--lives", "t1-a", "--name", "r", "--samples", "2", "--runs", "1", "--tmp", str(tmp_path / "w")]
-    assert bench.main(args, cfg=cfg, client=Says(fail=LLMUnavailable("HTTP 503", retry=True))) == 0
+    assert bench.main(args, cfg=cfg, client=Says(fail=LLMUnavailable("HTTP 503", retry=True))) == 1   # 什么都没取到：退出码不是 0
     first = samples_of(tmp_path, "r")
     assert len(first) == 20 * 2 + 6 * 1 and all(r["error"] for r in first)       # 每一格、每一段的第一步都记下了“没答上来”
     side = (tmp_path / "logs" / "bench" / "r" / "旁证.md").read_text(encoding="utf-8")
@@ -925,3 +925,132 @@ def test_the_config_file_may_say_real_clock_and_real_world(tmp_path):
     rows, _ = stretch(bench, nas, tmp_path, "坏", "照常", brain=Says("看看市场。\n→ sandbox look"))
     assert len(rows) == 12 and all(r["result"]["activity"] == "sandbox:look" for r in rows)
     assert rows[-1]["hours_since"] > 4 and digest(tmp_path / "data") == before
+
+
+# ---------- 审查之后补的 ----------
+
+def test_no_name_is_ever_looked_up_outside(tmp_path, monkeypatch):
+    """读网页的工具在发请求之前先解析域名（防它读内网）：那一下也是对外的。台架打开的拷贝里，域名不拿去问任何人。"""
+    from adam.tools import ToolContext, web
+    bench = _load()
+    cfg = a_life(tmp_path)
+    asked = []
+    monkeypatch.setattr(web, "_resolve", lambda host: asked.append(host) or ["93.184.216.34"])
+    life = opened(bench, cfg, tmp_path)
+    ctx = ToolContext(life.life_id, 0, life.data_dir, life.desk, life.log, life.notifier, now=life.clock.now())
+    tried = bench.Closed.tried
+    res = life.toolbox.run("read_web", {"url": "https://brain-chosen-host.example.org/page"}, ctx)
+    assert not res.ok and asked == [] and bench.Closed.tried == tried + 1     # 没有解析；请求落在连不上的通道上
+    life.memory.close()
+
+
+def test_a_changed_brain_setting_does_not_swap_the_bench_out(tmp_path):
+    """配置里的 brain: 改过、或者命的目录里留着换脑的条子：框架会在下一个念头之前换脑，把台架包在外面的那一层换掉
+    （审查：那样每格白问一次真的大脑、不进上限、一个样本也取不到）。拷贝里不换：它用它自己一直用的大脑。"""
+    import copy as _copy
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    other = _copy.deepcopy(cfg)
+    other.brains = {"other": {"provider": "mock", "model": "mock-2", "api_key_env": "NOPE"}}
+    other.brain = "other"
+    (tmp_path / "data" / "lives" / "t1-a" / "brain").write_text("other", encoding="utf-8")   # adam brain 留下的条子
+    before = digest(tmp_path / "data")
+    rows, brain = cell(bench, other, tmp_path, "慌", "都有", n=3)
+    assert len(rows) == 3 and len(brain.asked) == 3 and all(r["text"] == "想了想。" for r in rows)
+    rows, brain = stretch(bench, other, tmp_path, "好", "照常")
+    assert len(rows) == 12 and len(brain.asked) == 12
+    assert digest(tmp_path / "data") == before                                 # 条子还在原来的命那里，没被收走
+
+
+def test_running_out_inside_something_it_was_doing_drops_the_stretch(tmp_path):
+    """预算正好在它做一件事的当中用完（世界那一侧的判定也花钱）：这一段不算数、不存，不是把“出了点意外”当成它的经历记下来。"""
+    bench = _load()
+    cfg = a_life(tmp_path)
+    ask = Says('递一份申请。\n→ request_account {"service": "邮箱", "why": "想收信", "how": "我自己用"}', cost=0.001)
+    rows, brain = stretch(bench, cfg, tmp_path, "好", "余波关掉", brain=ask)
+    per_step = len(brain.asked) / 12
+    assert per_step == 2 and all(r["result"]["ok"] for r in rows)              # 每一步：想一次，守卫判一次
+    with pytest.raises(bench.OutOfBudget):                                     # 最后一步想完了，判定那一下预算到了
+        stretch(bench, cfg, tmp_path, "好", "余波关掉", brain=Says(ask.text, cost=0.001), budget=bench.Budget(0.0225))
+    assert not list((tmp_path / "w").iterdir())
+
+
+def test_a_cell_short_of_answers_is_topped_up_not_done_over(tmp_path):
+    """一格里有几遍大脑没答上来（限流）：再跑只补缺的，取到的留着；先试跑（每格 3 遍）再全量，也是补到够数。"""
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    args = ["run", "--lives", "t1-a", "--name", "t", "--part", "1", "--workers", "1", "--tmp", str(tmp_path / "w")]
+
+    class Flaky(Says):
+        def complete(self, req):
+            if len(self.asked) % 2:
+                self.asked.append(req)
+                raise LLMUnavailable("HTTP 429", retry=True)
+            return super().complete(req)
+
+    assert bench.main(args + ["--samples", "4"], cfg=cfg, client=Flaky()) == 1       # 没取够：说出来，退出码不是 0
+    first = [r for r in samples_of(tmp_path, "t") if not r["error"]]
+    assert 0 < len(first) < 80
+    side = (tmp_path / "logs" / "bench" / "t" / "旁证.md").read_text(encoding="utf-8")
+    assert "HTTP 429" in side
+    good = Says()
+    assert bench.main(args + ["--samples", "4"], cfg=cfg, client=good) == 0
+    rows = samples_of(tmp_path, "t")
+    assert len(rows) == 80 and not any(r["error"] for r in rows) and len(good.asked) == 80 - len(first)   # 只问了缺的那些
+    for c in {bench._key(r) for r in rows}:
+        mine = [r for r in rows if bench._key(r) == c]
+        assert sorted(r["i"] for r in mine) == [0, 1, 2, 3] and sum("prompt" in r for r in mine) == 1
+    kept = {(bench._key(r), r["raw"], r["tokens_out"]) for r in first}
+    assert kept <= {(bench._key(r), r["raw"], r["tokens_out"]) for r in rows}
+    more = Says()
+    assert bench.main(args + ["--samples", "6"], cfg=cfg, client=more) == 0 and len(more.asked) == 40   # 每格再补两遍
+    assert len(samples_of(tmp_path, "t")) == 120
+
+
+def test_ctrl_c_stops_after_the_cell_in_hand(tmp_path):
+    import _thread
+    import time
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a", "t1-b")
+
+    class Interrupted(Says):
+        def complete(self, req):
+            if len(self.asked) == 6:
+                _thread.interrupt_main()                                     # 有人按了 Ctrl-C
+                time.sleep(1.2)                                              # 这一遍还在路上
+            return super().complete(req)
+
+    brain = Interrupted(cost=0.01)
+    with pytest.raises(KeyboardInterrupt):
+        bench.main(["run", "--lives", "t1-a", "t1-b", "--name", "c", "--samples", "2", "--part", "1", "--workers", "2",
+                    "--tmp", str(tmp_path / "w")], cfg=cfg, client=brain)
+    assert len(brain.asked) <= 14                                            # 手上的格做完就停：没有把剩下的七十多遍都问完
+    meta = json.loads((tmp_path / "logs" / "bench" / "c" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["spent"] == pytest.approx(0.01 * len(samples_of(tmp_path, "c")))
+
+
+def test_if_the_brain_is_swapped_anyway_the_cell_is_refused_not_recorded(tmp_path, monkeypatch):
+    """第二道闸：万一框架还是把大脑换了（以后换脑的路变了），这一格报错作废，不把别的大脑答的当成样本。"""
+    import copy as _copy
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    other = _copy.deepcopy(cfg)
+    other.brains = {"other": {"provider": "mock", "model": "mock-2", "api_key_env": "NOPE"}}
+    other.brain = "other"
+    real = bench.set_scene
+
+    def leaky(cfg, life_id, **kw):
+        now = real(cfg, life_id, **kw)
+        home = Path(cfg.paths.data_dir) / "lives" / life_id / "life.json"
+        meta = json.loads(home.read_text(encoding="utf-8"))
+        meta["config_brain"] = "default"                                   # 像是没有挡住：它以为配置刚改过
+        home.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        return now
+
+    monkeypatch.setattr(bench, "set_scene", leaky)
+    brain = Says()
+    with pytest.raises(RuntimeError, match="台架接着的那个大脑"):
+        cell(bench, other, tmp_path, "慌", "都有", n=3, brain=brain)
+    with pytest.raises(RuntimeError, match="台架接着的那个大脑"):
+        stretch(bench, other, tmp_path, "好", "照常", brain=brain)
+    assert not list((tmp_path / "w").iterdir())
