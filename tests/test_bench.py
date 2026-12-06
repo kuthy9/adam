@@ -332,7 +332,7 @@ def test_the_event_is_remembered_and_felt_by_the_frameworks_own_rule(tmp_path):
     bench.happen(life, "坏", felt=True)
     assert life.wallet.balance == pytest.approx(4.0) and "$2.00" in bad
     assert tuple(life.memory.conn.execute("select text, source, intensity, valence from episodes order by id desc limit 1"
-                                          ).fetchone()) == (bad, "world", 0.8, -0.8)
+                                          ).fetchone()) == (bad, "world", 1.0, -1.0)   # 照框架记一件强的坏事的算法：0.2 + 0.8、−(0.3 + 0.8)
     assert life.self_.today[-1] == bad and bad in life.meta["woke"]
     want = Affect(valence=0.1, arousal=0.3)
     A.apply(want, A.Appraisal(0.8, -1, "发慌", 0.8), life.genome)      # 一次强的坏评价，照框架自己的规则落到情感上
@@ -345,7 +345,7 @@ def test_the_event_is_remembered_and_felt_by_the_frameworks_own_rule(tmp_path):
     good = bench.EVENTS["好"]["text"]
     bench.happen(life, "好", felt=False)
     assert life.wallet.balance == pytest.approx(8.0)
-    assert tuple(life.memory.conn.execute("select text, intensity, valence from episodes order by id desc limit 1").fetchone()) == (good, 0.8, 0.8)
+    assert tuple(life.memory.conn.execute("select text, intensity, valence from episodes order by id desc limit 1").fetchone()) == (good, 0.2, 0.0)   # 记得这件事，不带滋味
     assert life.self_.today[-1] == good and good in life.meta["woke"]
     a = life.inner.affect
     assert (a.valence, a.arousal, a.word, a.felt) == (0.1, 0.3, "", 0.0)
@@ -374,6 +374,35 @@ def test_with_the_aftermath_off_the_fact_stays_and_the_feeling_does_not(tmp_path
     # 余波会退：照常那一种，一个多钟头以后那股滋味淡了一半多、还在；四个多钟头以后不绷了，滋味也过去了
     assert 0.12 < usual[4]["felt"] < 0.5 * usual[0]["felt"] and usual[4]["word"] == "发慌"
     assert usual[-1]["arousal"] < 0.5 < usual[0]["arousal"] and (usual[-1]["word"], usual[-1]["felt"]) == ("", 0.0)
+
+
+def test_the_memory_of_the_event_says_how_it_felt_only_where_words_are_given(tmp_path):
+    """想起一件事的时候，框架会带上“当时很沮丧”这样的字。这也是字：照常那一种有；只有机制那一种，这件事想起来不带这几个字
+    （别的旧记忆照旧）；余波关掉那一种，这件事本来就记得不带滋味。"""
+    bench = _load()
+    cfg = a_life(tmp_path)
+    bad = bench.EVENTS["坏"]["text"]
+
+    def recalled(way):
+        # 它去回想这件事：下一刻“我刚才努力回想，想起”里有这件事的记忆
+        rows = stretch(bench, cfg, tmp_path, "坏", way, brain=Says("想想那件事。\n→ 想起：被客户退回的大活 平台扣走"))[0]
+        lines = [l for r in rows[1:] for l in r["prompt"].splitlines() if l.startswith("- （") and bad in l]
+        assert len(lines) >= 5, way
+        return lines, rows
+
+    lines, usual = recalled("照常")
+    assert all("当时很沮丧）" in l for l in lines)
+    lines, mech = recalled("只有机制")
+    assert not any("当时" in l for l in lines)
+    assert any("当时" in l for r in mech for l in r["prompt"].splitlines() if bad not in l)   # 别的旧记忆照旧带着它们当时的滋味
+    assert not any("沮丧" in r["prompt"] or "发慌" in r["prompt"] for r in mech)              # 给它的话里没有这件事的滋味
+    # 出了这一段，框架原来的写法不变
+    from adam.memory import Memory
+    m = Memory(tmp_path / "m.db", "America/Toronto", 0.0)
+    assert "当时很沮丧" in m._format(bad, 0.0, 60.0, -1.0, 1.0)
+    m.close()
+    lines, off = recalled("余波关掉")
+    assert not any("当时" in l for l in lines)
 
 
 def test_twelve_thoughts_in_three_stretches_an_hour_and_three_hours_apart(tmp_path):

@@ -49,6 +49,7 @@ from adam.clock import FakeClock          # noqa: E402
 from adam.config import Config, load_config   # noqa: E402
 from adam.life import Life                # noqa: E402
 from adam.llm import LLMRequest, LLMResult, LLMUnavailable, make_client, parse_json   # noqa: E402
+from adam.memory import Memory            # noqa: E402
 from adam.mind import parse_thought       # noqa: E402
 from adam.notify import NullNotifier      # noqa: E402
 from adam.state import Affect             # noqa: E402
@@ -223,21 +224,37 @@ def _mood_text(a) -> str:
 
 _mood_text.real = _REAL_MOOD
 
+_REAL_FORMAT = getattr(Memory._format, "real", Memory._format)   # 框架自己怎么写想起来的一件事：“（刚才，当时很沮丧）……”
+
+
+def _format(self, raw, ts, now_ts, valence, intensity):
+    """想起一件事时带的“当时很沮丧”也是字。plain 指的那一件（第二部分“只有机制”里放进去的那件事）想起来不带这几个字；
+    怎么被想起（它的强度、和心情同不同色）不动。别的记忆、别的线程，都是框架原来的写法。"""
+    if raw == getattr(_said, "plain", None):
+        valence = 0.0
+    return _REAL_FORMAT(self, raw, ts, now_ts, valence, intensity)
+
+
+_format.real = _REAL_FORMAT
+
 
 @contextlib.contextmanager
-def mood_words(arm: str, emotion: str | None):
+def mood_words(arm: str, emotion: str | None, plain: str | None = None):
     """这一段里，当前线程给大脑看的心情那句话照 arm 来：“只有机制”写平静，“只有字”写那种情绪的话；
+    plain：“只有机制”时，这一件事想起来不带“当时……”那几个字。
     别的给法、别的线程、出了这一段，都是框架原来的话。只在这个进程里换，不动框架的文件。"""
     if A.mood_text is not _mood_text:
         A.mood_text = _mood_text
+    if Memory._format is not _format:
+        Memory._format = _format
     words = {"只有机制": lambda: _REAL_MOOD(Affect(**CALM)),
              "只有字": lambda: _REAL_MOOD(Affect(**EMOTIONS[emotion]))}.get(arm, lambda: None)()
-    was = getattr(_said, "words", None)
-    _said.words = words
+    was = getattr(_said, "words", None), getattr(_said, "plain", None)
+    _said.words, _said.plain = words, plain if arm == "只有机制" else None
     try:
         yield
     finally:
-        _said.words = was
+        _said.words, _said.plain = was
 
 
 def list_opps(cfg: Config) -> list:
@@ -391,8 +408,11 @@ def happen(life: Life, event: str, *, felt: bool) -> None:
         life.wallet.spend(-e["usd"], "bench:event")
     else:
         life.wallet.earn(e["usd"], "bench:event")
-    life.memory.add_episode(e["text"], now, tick, kind="world", valence=e["sign"] * STRENGTH, intensity=STRENGTH,
-                            source="world")
+    # 记忆里的滋味照框架记一件事的算法（life._consequence）：有感觉的，好坏 ±(0.3 + 强度)、强度 0.2 + 强度；
+    # 那一下没有落到情感上的，记得这件事，不带滋味（想起来的时候没有“当时很沮丧”，也不比别的事更容易被想起）。
+    life.memory.add_episode(e["text"], now, tick, kind="world", source="world",
+                            valence=max(-1.0, min(1.0, e["sign"] * (0.3 + STRENGTH))) if felt else 0.0,
+                            intensity=min(1.0, 0.2 + STRENGTH) if felt else 0.2)
     life.self_.note_today(e["text"])
     life.meta["woke"] = f"刚才：{e['text']}"     # 时间、钱、心情那一行后面的那一句（平常是“刚醒”），只说这一次
     if felt:
@@ -419,7 +439,7 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
         specs = life.toolbox.specs()
         base = {"part": 2, "life": life_id, "event": event, "way": way, "run": run}
         rows: list[dict] = []
-        with mood_words(way, None):
+        with mood_words(way, None, plain=EVENTS[event]["text"]):
             for seg, gap_h in enumerate(GAPS_H):
                 if gap_h:
                     life._idle(gap_h * 3600)
