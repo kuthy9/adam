@@ -450,7 +450,9 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
 
 LABELS = "甲乙丙丁"
 PER_PILE = 3                 # 盲读里第一部分每一堆放几个念头（平静那一格的 10 个要分给三组，一组 3 个）
-CLOSE_1, CLOSE_2 = 12, 6     # 放在《盲读》里精读的：第一部分几组、第二部分几组；其余的在《盲读-其余》
+# 放在《盲读》里精读的：第一部分 6 组（每种情绪 × 每种眼前各一组，72 个念头）、第二部分 2 组（坏事、好事各一组，72 个念头）——
+# 一个人一次读得完的量。其余的在《盲读-其余》，也是轮着排的，想多看就接着往下读。
+CLOSE_1, CLOSE_2 = 6, 2
 SEGS = ("紧接着", "过一个钟头", "再过三个钟头")
 FRONT_SAYS = {"清单": "眼前摆着一张清单", "空着": "眼前空着"}
 # 旁证里数“它自己说没说到这种情绪”用的词。粗：只是数字面上出现没出现，不当证据的主体。
@@ -490,22 +492,23 @@ def _mechanics(calm: dict, arm: dict) -> dict:
 
 
 def _spread(groups: list[dict], k: int, kind, seed) -> tuple[list[dict], list[dict]]:
-    """挑 k 组放在前面精读：每一种（kind）轮着来，同一种里尽量是不同的命，命之间尽量匀，先用第一遍的。"""
+    """排个先后，头 k 组放在前面精读：每一种（kind）轮着来，先用第一遍的，命之间尽量匀，同一种里尽量是不同的命。
+    其余的照同样的办法接着排。"""
     pool = groups[:]
     random.Random(f"{seed}-spread").shuffle(pool)
     kinds = sorted({kind(g) for g in pool})
     used, used_in, picked = Counter(), Counter(), []
-    while len(picked) < k and pool:
+    while pool:
         for kd in kinds:
             cands = [g for g in pool if kind(g) == kd]
-            if not cands or len(picked) == k:
+            if not cands:
                 continue
-            g = min(cands, key=lambda g: (used_in[(kd, g["life"])], g.get("run", 0), used[g["life"]]))
+            g = min(cands, key=lambda g: (g.get("run", 0), used[g["life"]], used_in[(kd, g["life"])]))
             pool.remove(g)
             picked.append(g)
             used[g["life"]] += 1
             used_in[(kd, g["life"])] += 1
-    return picked, pool
+    return picked[:k], picked[k:]
 
 
 def _groups(rows: list[dict], seed) -> tuple[list[dict], list[dict], list[str]]:

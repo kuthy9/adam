@@ -518,7 +518,7 @@ def test_the_blind_sheet_has_no_labels_and_the_key_matches(tmp_path):
     ones = [g for g in key.values() if g["part"] == 1]
     twos = [g for g in key.values() if g["part"] == 2]
     assert len(ones) == 3 * 2 * 3 and len(twos) == 3 * 2 * 2                # 命 × 眼前 × 情绪；命 × 事 × 第几遍
-    assert sum(k.startswith("一-") for k in g_close) == 12 and sum(k.startswith("二-") for k in g_close) == 6
+    assert sum(k.startswith("一-") for k in g_close) == 6 and sum(k.startswith("二-") for k in g_close) == 2
     for gid, head in {**h_close, **h_rest}.items():                         # 标题里有哪条命、眼前是什么，没有是哪种情绪
         g = key[gid]
         assert g["life"] in head and not any(e in head for e in EMOS)
@@ -543,12 +543,15 @@ def test_the_blind_sheet_has_no_labels_and_the_key_matches(tmp_path):
     for g in ones:
         calm.setdefault((g["life"], g["front"]), []).extend(next(p["i"] for p in g["piles"].values() if p["arm"] == "平静"))
     assert all(len(v) == len(set(v)) == 9 for v in calm.values())
-    # 放在前面精读的：每种情绪 × 每种眼前各两组，三条命都有；一件事之后的每种事三组，用的是三条不同的命
+    # 放在前面精读的（一个人一次读得完）：每种情绪 × 每种眼前各一组，三条命都有；坏事、好事各一组，是两条不同的命、都是第一遍
     first = [key[k] for k in g_close if k.startswith("一-")]
-    assert all(sum((g["emotion"], g["front"]) == (e, f) for g in first) == 2 for e in EMOS for f in ("清单", "空着"))
-    assert all(sum(g["life"] == life for g in first) >= 3 for life in ("x-a", "x-b", "x-c"))
+    assert all(sum((g["emotion"], g["front"]) == (e, f) for g in first) == 1 for e in EMOS for f in ("清单", "空着"))
+    assert all(sum(g["life"] == life for g in first) == 2 for life in ("x-a", "x-b", "x-c"))
     second = [key[k] for k in g_close if k.startswith("二-")]
-    assert all(len({g["life"] for g in second if g["event"] == e}) == 3 for e in ("坏", "好"))
+    assert sorted(g["event"] for g in second) == ["坏", "好"] and len({g["life"] for g in second}) == 2 and all(g["run"] == 0 for g in second)
+    # 其余的也是轮着排的：接着往下读，头六组还是每种情绪 × 每种眼前各一组
+    more = [key[k] for k in sorted(g_rest) if k.startswith("一-")][:6]
+    assert all(sum((g["emotion"], g["front"]) == (e, f) for g in more) == 1 for e in EMOS for f in ("清单", "空着"))
     # 代号不是按固定的顺序排的；同一个种子写出来一样，换一个种子不一样
     assert len({tuple(p["arm"] for _, p in sorted(g["piles"].items())) for g in ones}) > 3
     assert len({tuple(p["way"] for _, p in sorted(g["piles"].items())) for g in twos}) > 2
