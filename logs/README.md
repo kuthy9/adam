@@ -31,7 +31,7 @@
 
 ## 台架实验
 
-`python scripts/bench.py run … --name <名字>` 的结果在 `bench/<名字>/`（README“台架实验”一节）。这些念头出自命的拷贝，不在任何一条命的日志里。
+`python scripts/bench.py run … --name <名字>` 的结果在 `bench/<名字>/`（`docs/MANUAL.zh.md`“台架实验”一节）。这些念头出自命的拷贝，不在任何一条命的日志里。
 
 | 文件 | 内容 |
 | --- | --- |

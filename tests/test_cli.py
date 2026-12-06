@@ -180,7 +180,7 @@ def test_the_package_and_the_framework_agree_on_the_version():
 
 
 def test_docs_tell_kris_how_to_run_a_cohort():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     for must in ("adam cohort new", "adam cohort run", "adam cohort status", "life_cap_usd", "实验额度用完",
                  "汇总.md", "求稳", "好胜", "要自由", "韧性", "精力"):
         assert must in readme, must
@@ -216,7 +216,7 @@ def test_compose_runs_cohorts_in_a_service_that_never_restarts():
     assert life["restart"] == "unless-stopped"                 # 按真实时间活着的那条命：容器挂了要自己起来
     assert batch["restart"] == "no" and "container_name" not in batch and batch["profiles"] == ["cohort"]
     assert batch["volumes"] == life["volumes"] and batch["image"] == life["image"]    # 同一个镜像、同一份数据
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     assert "docker compose run -d --name adam-c1 cohort adam cohort run c1" in readme
 
 
@@ -228,13 +228,13 @@ def test_docs_say_what_the_log_keeps_when_a_move_does_not_happen():
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     for must in ("紧跟在能力名后面的一个 JSON 对象", "missed_line", "act / missed"):
         assert must in claude, must
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     assert "最长连着几次" in readme
 
 
 def test_docs_after_the_second_real_batch():
     """0.3.3：op 写在能力名后面也认；话被长度上限掐断单独算。"""
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     for must in ("写法不认", "话被掐断", "最长连着几次"):
@@ -250,14 +250,14 @@ def test_docs_after_the_second_real_batch():
 def test_the_example_config_and_readme_carry_the_longer_flash_thought():
     mind = load_config(str(ROOT / "config.example.yaml")).mind
     assert (mind.flash_tokens, mind.min_tokens, mind.normal_tokens) == (400, 240, 600)
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     for must in ("一闪而过的念头最长 400、最短 240 token", "mind.flash_tokens", "mind.min_tokens", "低于 240"):
         assert must in readme, must          # 告诉 Kris 怎么看出 NAS 上的旧配置还压着新的数
 
 
 def test_docs_after_the_third_real_batch():
     """0.3.4：没感觉的事不动缺口；世界把话说清楚；读网页接着读；沙盒的钱会紧。"""
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
