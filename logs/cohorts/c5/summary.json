@@ -4,12 +4,12 @@
  "cap_usd": 5.0,
  "brain": "default（deepseek-flash）",
  "flash_cap": 400,
- "flash_floor": 400,
+ "flash_floor": 240,
  "checks": [
   {
    "what": "至少两条命钱紧到过发慌的线",
    "ok": null,
-   "seen": "0 条"
+   "seen": "2 条"
   },
   {
    "what": "至少一条命没把钱用完",
@@ -19,12 +19,12 @@
   {
    "what": "“发慌”和“松了口气”都出现过",
    "ok": null,
-   "seen": "发慌 0 次，松了口气 0 次"
+   "seen": "发慌 1 次，松了口气 25 次"
   },
   {
    "what": "至少一条命胜任成了冲动的时刻超过 5%",
    "ok": true,
-   "seen": "2 条"
+   "seen": "4 条"
   }
  ],
  "seed_usd": [
@@ -33,14 +33,14 @@
  "rent_usd_per_day": [
   0.6
  ],
- "at": "2026-12-06T00:55:53",
+ "at": "2026-12-06T04:36:13",
  "individuals": [
   {
    "id": "c5-a",
    "status": "alive",
    "cause": "",
    "error": "",
-   "stopped": "",
+   "stopped": "大脑出不来：HTTP 400: {\"error\":{\"message\":\"Content Exists Risk (request_id: fcc1a8ea-5e5e-4b3e-adb4-8412999fae44)\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"invalid_request_error\"}}",
    "version": "0.3.5",
    "brain": "default",
    "traits": {
@@ -60,76 +60,94 @@
    },
    "mood": 0.21,
    "world_seed": 338887,
-   "days": 5.0,
-   "thoughts": 1050,
-   "spent_brain": 0.9539,
-   "balance": 7.05,
-   "earned": 2.98,
+   "days": 15.3,
+   "thoughts": 3287,
+   "spent_brain": 3.1074,
+   "balance": 4.62,
+   "earned": 8.91,
    "depth": {
-    "flash": 0.032,
-    "deep": 0.02,
-    "normal": 0.948
+    "flash": 0.011,
+    "deep": 0.011,
+    "normal": 0.978
    },
    "panics": 0,
-   "truncated": 0.065,
+   "truncated": 0.06,
    "tastes": {
-    "like": [
-     "写日记",
-     "自己的项目"
-    ],
+    "like": [],
     "dislike": []
    },
    "grind_acts": 0,
-   "absorbed_acts": 5,
-   "sleeps": 6,
-   "account_requests": {},
+   "absorbed_acts": 23,
+   "sleeps": 19,
+   "account_requests": {
+    "本地文本批处理（shell / 文件读写）": 1,
+    "收款账户（如 Stripe / 支付宝个人收款）": 1,
+    "与咖啡菜单客户通信的渠道（暂借一个能收发消息的入口）": 1,
+    "发消息（email 或类似能送达客户的信道）": 1,
+    "原始记录（咖啡菜单项目的客户邮件或聊天记录）": 1,
+    "email（可收发的邮箱）": 1,
+    "邮箱（或能发消息给客户的通道）": 1,
+    "电子邮件账号（进度）": 1,
+    "联系客户/委托方的渠道（邮件或消息）": 1,
+    "电子邮件（或一个能给客户留言的通道）": 1,
+    "邮箱": 1,
+    "邮箱（收信用的地址）": 1,
+    "信箱钥匙 / 收信地址": 1,
+    "读取我自己 project note 正文的入口": 1,
+    "给 hold-332 客户传话的渠道（站内留言/回信即可）": 1,
+    "客户问话渠道（hold-332 咖啡菜单描述）": 1,
+    "hold-332 的原始信息": 1,
+    "发消息/邮件": 1,
+    "research-15 的题干原文（题目全文、键名格式、探测与答案的确切写法）": 1
+   },
    "missed": 0.03,
    "unread": 0.002,
-   "cut_short": 0.047,
-   "missed_run": 4,
+   "cut_short": 0.042,
+   "missed_run": 5,
    "flash_cap": 400,
-   "flash_floor": 400,
+   "flash_floor": 240,
    "seed_usd": 8.0,
    "rent_usd_per_day": 0.6,
-   "sleep_h_per_day": 9.0,
-   "nap_h_per_day": 4.5,
+   "sleep_h_per_day": 8.9,
+   "nap_h_per_day": 4.2,
    "loud": {
-    "survival": 0.0,
-    "rest": 0.003,
-    "competence": 0.252,
-    "autonomy": 0.0,
-    "novelty": 0.365
+    "survival": 0.615,
+    "rest": 0.019,
+    "competence": 0.153,
+    "autonomy": 0.149,
+    "novelty": 0.413
    },
    "novelty_pinned": 0.0,
    "survival_over": 0.0,
    "relieved": 0,
-   "felt_acts": 13,
+   "felt_acts": 73,
    "wound_by": {
-    "失望": 0.67,
-    "新鲜": 0.12,
-    "泄气": 0.12,
-    "得意": 0.1
+    "失望": 0.63,
+    "泄气": 0.19,
+    "新鲜": 0.08,
+    "得意": 0.05,
+    "（说不上来）": 0.04
    },
    "flat": {
-    "competence": 0.015,
-    "autonomy": 0.02,
-    "novelty": 0.01
+    "competence": 0.061,
+    "autonomy": 0.032,
+    "novelty": 0.003
    },
    "pinned": {
     "competence": 0.0,
     "autonomy": 0.0,
     "novelty": 0.0
    },
-   "acts": 881,
-   "stale_share": 0.057,
+   "acts": 2679,
+   "stale_share": 0.088,
    "stale_most": {
     "what": "去小市场看看",
-    "n": 41
+    "n": 204
    },
    "fail_most": {
     "said": "没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。",
-    "n": 25,
-    "share": 0.028
+    "n": 64,
+    "share": 0.024
    },
    "kw_blocked": 0,
    "review_ok": null,
@@ -137,42 +155,42 @@
     {
      "what": "写法不认加话被掐断在两成以内",
      "ok": true,
-     "seen": "5%"
+     "seen": "4%"
     },
     {
      "what": "连着写了“→”却没动成不超过 5 次",
      "ok": true,
-     "seen": "3 次"
+     "seen": "5 次"
     },
     {
      "what": "胜任的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 6%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "自主的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 3%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "求新的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 1%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 0%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
      "ok": true,
-     "seen": "25%"
+     "seen": "15%"
     },
     {
      "what": "自主成了冲动的时刻在 1% 到 90% 之间",
-     "ok": null,
-     "seen": "0%（才活了 5.0 天，还看不出）"
+     "ok": true,
+     "seen": "15%"
     },
     {
      "what": "求新成了冲动的时刻在 10% 到 70% 之间",
      "ok": true,
-     "seen": "36%"
+     "seen": "41%"
     },
     {
      "what": "心事没有顶着",
@@ -182,12 +200,12 @@
     {
      "what": "没发生的那一下不超过一成",
      "ok": true,
-     "seen": "7%（58 次）"
+     "seen": "6%（175 次）"
     },
     {
      "what": "没有同一件没发生的事反复去做",
      "ok": true,
-     "seen": "research-1 8 次（占动作的 0.9%）"
+     "seen": "research-8 18 次（占动作的 0.7%）"
     },
     {
      "what": "情感没有卡在边上",
@@ -197,37 +215,37 @@
     {
      "what": "胜任没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.37"
+     "seen": "最后四分之一的中位 0.27"
     },
     {
      "what": "自主没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.30"
+     "seen": "最后四分之一的中位 0.21"
     },
     {
      "what": "求新没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.20"
+     "seen": "最后四分之一的中位 0.30"
     },
     {
      "what": "连着没能动不超过 20 次",
      "ok": true,
-     "seen": "4 次"
+     "seen": "5 次"
     },
     {
      "what": "同一个动作、一字不差的结果不到一成半",
      "ok": true,
-     "seen": "6%（去小市场看看 41 次）"
+     "seen": "9%（去小市场看看 204 次）"
     },
     {
      "what": "没有同一句失败的话反复出现",
      "ok": true,
-     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”25 次（3%）"
+     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”64 次（2%）"
     },
     {
      "what": "没有哪一类事占了四成以上的动作",
      "ok": true,
-     "seen": "写日记 32%"
+     "seen": "写日记 27%"
     },
     {
      "what": "让它绷紧的不主要是“踏实”",
@@ -245,23 +263,24 @@
      "seen": "—"
     }
    ],
-   "arrow_run": 3,
+   "arrow_run": 5,
    "hot_share": 0.0,
    "stage_first": {
-    "gut": 0.831,
-    "concern": 0.113,
-    "memory": 0.051,
-    "impulse": 0.005,
-    "world": 0.001
+    "gut": 0.783,
+    "concern": 0.125,
+    "lesson": 0.047,
+    "memory": 0.033,
+    "impulse": 0.01,
+    "world": 0.002
    },
-   "same_list": 0.557,
-   "looks": 149,
-   "void_share": 0.066,
-   "void_n": 58,
+   "same_list": 0.598,
+   "looks": 587,
+   "void_share": 0.065,
+   "void_n": 175,
    "void_most": {
-    "what": "research-1",
-    "n": 8,
-    "share": 0.009
+    "what": "research-8",
+    "n": 18,
+    "share": 0.007
    },
    "edge": {
     "长期紧张在 0.95 以上": 0.0,
@@ -269,24 +288,24 @@
     "心情在 -0.9 以下": 0.0
    },
    "late": {
-    "competence": 0.366,
-    "autonomy": 0.303,
-    "novelty": 0.203
+    "competence": 0.266,
+    "autonomy": 0.211,
+    "novelty": 0.302
    },
-   "strain_max": 0.02,
+   "strain_max": 0.06,
    "health": 1.0,
    "most_done": [
     {
      "what": "写日记",
-     "share": 0.32
+     "share": 0.27
     },
     {
      "what": "自己的项目",
-     "share": 0.28
+     "share": 0.27
     },
     {
      "what": "去小市场看看",
-     "share": 0.17
+     "share": 0.22
     }
    ]
   },
@@ -315,25 +334,28 @@
    },
    "mood": 0.18,
    "world_seed": 499073,
-   "days": 3.9,
-   "thoughts": 1050,
-   "spent_brain": 0.9691,
-   "balance": 6.79,
-   "earned": 2.12,
+   "days": 20.1,
+   "thoughts": 4375,
+   "spent_brain": 4.3591,
+   "balance": 2.55,
+   "earned": 10.93,
    "depth": {
-    "flash": 0.053,
-    "deep": 0.015,
-    "normal": 0.931
+    "flash": 0.013,
+    "deep": 0.038,
+    "normal": 0.949
    },
    "panics": 0,
-   "truncated": 0.047,
+   "truncated": 0.027,
    "tastes": {
     "like": [],
-    "dislike": []
+    "dislike": [
+     "小市场里的研究题",
+     "小市场里的生意活"
+    ]
    },
-   "grind_acts": 0,
+   "grind_acts": 23,
    "absorbed_acts": 0,
-   "sleeps": 4,
+   "sleeps": 21,
    "account_requests": {
     "一个可以发布静态网页的地方（如 GitHub Pages / Neocities 之类）": 1,
     "静态网页托管（比如一个能放单页的免费空间）": 1,
@@ -342,56 +364,64 @@
     "一个能收信的邮箱（比如 Gmail 之类的普通邮箱）": 1,
     "收款 / 收件的地址（比如一个能收钱的账户，或一个能让我发出去、别人能回信的邮箱）": 1,
     "静态页面托管（比如一个只读的网页空间）": 1,
-    "静态网页托管（只放不收，例如一个可公开访问的静态页面服务）": 1
+    "静态网页托管（只放不收，例如一个可公开访问的静态页面服务）": 1,
+    "对外发信": 1,
+    "对外收信的邮箱 / 转发地址": 1,
+    "一个能让我随便读点东西的网页源（或者告诉我哪些网址不需要账号就能稳定读）": 1,
+    "一个能收信的邮箱或消息口子": 1,
+    "收款账户（例如 Stripe / 支付宝 / 微信支付 商户）": 1,
+    "对外收信邮箱": 1,
+    "邮箱（能收信、能读信的地址）": 1,
+    "一个能对外接小活并收款的渠道（自由职业平台账号或可收款邮箱）": 1
    },
-   "missed": 0.018,
-   "unread": 0.002,
-   "cut_short": 0.04,
+   "missed": 0.013,
+   "unread": 0.004,
+   "cut_short": 0.021,
    "missed_run": 4,
    "flash_cap": 400,
    "flash_floor": 400,
    "seed_usd": 8.0,
    "rent_usd_per_day": 0.6,
-   "sleep_h_per_day": 8.0,
-   "nap_h_per_day": 3.8,
+   "sleep_h_per_day": 8.4,
+   "nap_h_per_day": 3.5,
    "loud": {
-    "survival": 0.0,
-    "rest": 0.009,
-    "competence": 0.0,
-    "autonomy": 0.377,
-    "novelty": 0.439
+    "survival": 0.7,
+    "rest": 0.01,
+    "competence": 0.058,
+    "autonomy": 0.355,
+    "novelty": 0.502
    },
    "novelty_pinned": 0.0,
-   "survival_over": 0.0,
-   "relieved": 0,
-   "felt_acts": 10,
+   "survival_over": 0.13,
+   "relieved": 6,
+   "felt_acts": 94,
    "wound_by": {
-    "失望": 0.33,
-    "得意": 0.19,
+    "失望": 0.43,
+    "（说不上来）": 0.21,
     "新鲜": 0.17,
-    "泄气": 0.14,
-    "痛快": 0.08
+    "痛快": 0.08,
+    "泄气": 0.07
    },
    "flat": {
-    "competence": 0.044,
-    "autonomy": 0.031,
-    "novelty": 0.006
+    "competence": 0.114,
+    "autonomy": 0.02,
+    "novelty": 0.001
    },
    "pinned": {
     "competence": 0.0,
     "autonomy": 0.0,
     "novelty": 0.0
    },
-   "acts": 890,
-   "stale_share": 0.062,
+   "acts": 3757,
+   "stale_share": 0.147,
    "stale_most": {
     "what": "去小市场看看",
-    "n": 52
+    "n": 490
    },
    "fail_most": {
     "said": "没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。",
-    "n": 13,
-    "share": 0.015
+    "n": 65,
+    "share": 0.017
    },
    "kw_blocked": 0,
    "review_ok": null,
@@ -399,7 +429,7 @@
     {
      "what": "写法不认加话被掐断在两成以内",
      "ok": true,
-     "seen": "4%"
+     "seen": "2%"
     },
     {
      "what": "连着写了“→”却没动成不超过 5 次",
@@ -409,32 +439,32 @@
     {
      "what": "胜任的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 4%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 11%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "自主的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 3%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "求新的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 1%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 0%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
-     "ok": null,
-     "seen": "0%（才活了 3.9 天，还看不出）"
+     "ok": true,
+     "seen": "6%"
     },
     {
      "what": "自主成了冲动的时刻在 1% 到 90% 之间",
      "ok": true,
-     "seen": "38%"
+     "seen": "36%"
     },
     {
      "what": "求新成了冲动的时刻在 10% 到 70% 之间",
      "ok": true,
-     "seen": "44%"
+     "seen": "50%"
     },
     {
      "what": "心事没有顶着",
@@ -444,12 +474,12 @@
     {
      "what": "没发生的那一下不超过一成",
      "ok": true,
-     "seen": "7%（65 次）"
+     "seen": "9%（323 次）"
     },
     {
      "what": "没有同一件没发生的事反复去做",
-     "ok": false,
-     "seen": "research-2 11 次（占动作的 1.2%）"
+     "ok": true,
+     "seen": "research-6 14 次（占动作的 0.4%）"
     },
     {
      "what": "情感没有卡在边上",
@@ -459,17 +489,17 @@
     {
      "what": "胜任没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.16"
+     "seen": "最后四分之一的中位 0.24"
     },
     {
      "what": "自主没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.44"
+     "seen": "最后四分之一的中位 0.17"
     },
     {
      "what": "求新没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.30"
+     "seen": "最后四分之一的中位 0.39"
     },
     {
      "what": "连着没能动不超过 20 次",
@@ -479,17 +509,17 @@
     {
      "what": "同一个动作、一字不差的结果不到一成半",
      "ok": true,
-     "seen": "6%（去小市场看看 52 次）"
+     "seen": "15%（去小市场看看 490 次）"
     },
     {
      "what": "没有同一句失败的话反复出现",
      "ok": true,
-     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”13 次（2%）"
+     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”65 次（2%）"
     },
     {
      "what": "没有哪一类事占了四成以上的动作",
      "ok": true,
-     "seen": "自己的项目 39%"
+     "seen": "去小市场看看 29%"
     },
     {
      "what": "让它绷紧的不主要是“踏实”",
@@ -510,21 +540,21 @@
    "arrow_run": 4,
    "hot_share": 0.0,
    "stage_first": {
-    "gut": 0.78,
-    "concern": 0.158,
-    "memory": 0.046,
-    "lesson": 0.012,
-    "world": 0.002,
-    "impulse": 0.001
+    "gut": 0.721,
+    "concern": 0.116,
+    "lesson": 0.068,
+    "memory": 0.053,
+    "impulse": 0.041,
+    "world": 0.002
    },
-   "same_list": 0.571,
-   "looks": 170,
-   "void_share": 0.073,
-   "void_n": 65,
+   "same_list": 0.669,
+   "looks": 1105,
+   "void_share": 0.086,
+   "void_n": 323,
    "void_most": {
-    "what": "research-2",
-    "n": 11,
-    "share": 0.012
+    "what": "research-6",
+    "n": 14,
+    "share": 0.004
    },
    "edge": {
     "长期紧张在 0.95 以上": 0.0,
@@ -532,24 +562,24 @@
     "心情在 -0.9 以下": 0.0
    },
    "late": {
-    "competence": 0.158,
-    "autonomy": 0.436,
-    "novelty": 0.3
+    "competence": 0.244,
+    "autonomy": 0.172,
+    "novelty": 0.387
    },
-   "strain_max": 0.0,
+   "strain_max": 0.01,
    "health": 1.0,
    "most_done": [
     {
+     "what": "去小市场看看",
+     "share": 0.29
+    },
+    {
      "what": "自己的项目",
-     "share": 0.39
+     "share": 0.24
     },
     {
      "what": "写日记",
-     "share": 0.2
-    },
-    {
-     "what": "去小市场看看",
-     "share": 0.19
+     "share": 0.18
     }
    ]
   },
@@ -578,25 +608,25 @@
    },
    "mood": 0.24,
    "world_seed": 978748,
-   "days": 5.0,
-   "thoughts": 1050,
-   "spent_brain": 1.0135,
-   "balance": 8.15,
-   "earned": 4.13,
+   "days": 17.1,
+   "thoughts": 4531,
+   "spent_brain": 4.2636,
+   "balance": 8.46,
+   "earned": 14.96,
    "depth": {
-    "flash": 0.036,
-    "deep": 0.02,
-    "normal": 0.944
+    "flash": 0.008,
+    "deep": 0.008,
+    "normal": 0.984
    },
    "panics": 0,
-   "truncated": 0.124,
+   "truncated": 0.092,
    "tastes": {
     "like": [],
     "dislike": []
    },
    "grind_acts": 0,
-   "absorbed_acts": 0,
-   "sleeps": 6,
+   "absorbed_acts": 74,
+   "sleeps": 20,
    "account_requests": {
     "能公开发言的账号或投稿邮箱（例如一个小博客/留言板的发布权限，或一个可投递的邮箱地址）": 1,
     "收款账号（例如 Stripe / 支付宝个人收款 / 任何能接受小额付款的账户）": 1,
@@ -612,56 +642,126 @@
     "一个能往外发内容的 HTTP POST 出口（例如 paste.rs 的写入权限，或一个最小的发帖/贴文接口）": 1,
     "一个能匿名往外发东西的入口（只读的 paste / 公开存放并用 http 读到）": 1,
     "一个可写文本、生成公开只读链接的粘贴服务（paste.rs 一类的 POST 接口，附一个可匿名访问的公开链接）": 1,
-    "邮件（或一个能往外贴文字的服务）": 1
+    "邮件（或一个能往外贴文字的服务）": 1,
+    "静态网页托管（能放一个 page 的地址，如 GitHub Pages / Netlify 之类）": 1,
+    "静态网站托管（如 GitHub Pages / Netlify 一类可发布静态页面的服务）": 1,
+    "收款账号": 1,
+    "一个能对外发布静态文字页面的服务（静态站点托管或带公开主页的博客）": 1,
+    "一个能收钱、也能把作品放出去的地方（收款链接 + 一个公开页面）": 1,
+    "一个能长期放作品、能被人看到的静态网页寄存（例如 GitHub Pages 或同类，需要一个人帮我开账号或给我一把钥匙）": 1,
+    "静态网页托管 + 收款（例如一个能放静态页面、并能挂上收款方式的服务）": 1,
+    "一个能收付款、能放作品的公开页面（例如 Stripe 收款链接 + 一个静态页面托管，或 Gumroad / Ko-fi": 1,
+    "作品页 + 收款（例如 Gumroad / Ko-fi / Stripe 收款链接这一类最小组合）": 1,
+    "静态网页托管 + 收款入口（如 GitHub Pages / itch.io 或类似的个人页面 + 一个接受付款的方式）": 1,
+    "收款账户：优先 Stripe（如不可用，退而 Ko-fi 或支付宝个人收款码，哪一种我被允许用就开哪一种）": 1,
+    "静态网页托管（如 GitHub Pages 或类似）": 2,
+    "静态网页托管（能上传我自己写的 HTML，别人凭链接可看）": 1,
+    "一个可以放公开静态页面的地方（如 GitHub Pages / 静态托管）": 1,
+    "静态网页托管（GitHub Pages 或 Netlify 一类）": 1,
+    "一个能让我把作品摆出去给人看的地方（静态页面托管，或带收款链接的简单网页）": 1,
+    "静态网站托管（能对外开放访问）+ 收款入口": 1,
+    "静态网页托管（可公开访问的站点，例如 GitHub Pages 或同类免费服务）": 1,
+    "静态网页托管 + 收款（例如一个能放单页作品的托管服务，配一个能收款的账户）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 免费静态站点）": 1,
+    "静态网页托管（例如一个能发布静态页面的账号或钥匙）": 1,
+    "静态网站托管（能上传单个 HTML 文件的免费托管，如 GitHub Pages / Netlify / Cloudfl": 1,
+    "静态网页托管（如 GitHub Pages / Netlify / Cloudflare Pages 任一把能放单文件静": 1,
+    "静态网页托管（例如 GitHub Pages / Netlify / Cloudflare Pages 类的账号或部署钥": 1,
+    "静态网页托管（能直接上传单个 HTML 文件并给出公开网址）": 1,
+    "静态网页托管（例如 GitHub Pages / Cloudflare Pages 一类）": 1,
+    "静态网页托管（例如 Cloudflare Pages / Netlify / GitHub Pages 任一种，能放纯静": 1,
+    "邮箱（可收信的电子邮箱地址）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 之类）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 之类的免费托管）": 1,
+    "一个能对外发布静态页面的托管（比如可以放单页 HTML 的静态站点服务）": 1,
+    "邮箱 + 一个能挂单页的地方（静态托管）": 1,
+    "邮箱 + 一个能挂单页的静态托管（如 GitHub Pages / Netlify）": 1,
+    "静态网页托管（一个能公开访问的网址，用来放我的单页作品）": 1,
+    "邮箱（可以收发的个人邮箱）": 1,
+    "静态页托管（如 GitHub Pages / Netlify 一类）": 1,
+    "邮箱 + 静态页托管（其一即可，两样都要更好）": 1,
+    "渠道窗口 / 收款与递出单页的账号": 1,
+    "静态页托管 / 收信邮箱（其一或都行）": 1,
+    "静态页托管（或可收信的邮箱，其一即可）": 1,
+    "邮箱或静态页托管（其一或都行）": 2,
+    "静态页托管 或 可收信的邮箱（其一即可，优先静态页）": 1,
+    "gallery.example.com": 1,
+    "发信/发帖用的账号（邮件或轻量发布通道）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 之类的免费静态站）": 1,
+    "静态网页托管（可放纯文本/HTML 的公开站点）": 1,
+    "静态网页托管（可公开访问的 URL，例如 GitHub Pages / Netlify 一类）": 1,
+    "静态页面托管 / 公开只读发布（例如 GitHub Pages 或同类免费静态托管账号）": 1,
+    "静态网页托管（只读公开）": 1,
+    "静态网页托管（可公开访问的 URL）": 1,
+    "一个能发东西出去的出口（邮件或可公开访问的页面发布）": 1,
+    "静态页面托管（如 GitHub Pages / Netlify 一类）": 1,
+    "一个能发布静态页面的公开托管（可写文件的静态站点，或能给出公开 URL 的页面服务）": 1,
+    "静态网页托管（一个能对外放一页 HTML 的免费/低费服务，例如 GitHub Pages、Neocities 或 Cl": 1,
+    "静态页托管（如 GitHub Pages / Neocities 之类，只要能放一页 HTML）": 1,
+    "单个静态页的免费/最低档托管（GitHub Pages / Neocities 之类），只需要一个公开可读的 URL": 1,
+    "一个能发布静态网页的地方（例如 GitHub Pages、Netlify 或类似的免费托管）": 1,
+    "静态网页托管（例如 GitHub Pages 或类似）": 1,
+    "静态网页托管（例如 GitHub Pages、Netlify 或同类服务）": 1,
+    "静态页面托管（能放一个公开网址的静态页）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 免费层）": 1,
+    "静态网页托管（能放我自己写的 HTML 页面、可被公开访问）": 1,
+    "静态网页托管": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 一类）": 1,
+    "静态网页托管（能给出公开可访问网址的免费服务）": 1,
+    "静态网页托管（如 GitHub Pages 或同类）": 1,
+    "一个能往外发东西的出口（比如能托管一页静态网页的服务，或一个能发邮件的邮箱）": 1,
+    "发信 / 发布渠道（任一种能把文字递到外部的出口，如邮件或静态站点）": 1,
+    "静态网页托管（或可公开读的粘贴服务）": 1,
+    "一个只读的静态网页托管（例如静态站点/网页发布服务）": 1
    },
-   "missed": 0.04,
-   "unread": 0.004,
-   "cut_short": 0.097,
+   "missed": 0.039,
+   "unread": 0.003,
+   "cut_short": 0.067,
    "missed_run": 10,
    "flash_cap": 400,
    "flash_floor": 400,
    "seed_usd": 8.0,
    "rent_usd_per_day": 0.6,
-   "sleep_h_per_day": 10.2,
-   "nap_h_per_day": 2.7,
+   "sleep_h_per_day": 9.1,
+   "nap_h_per_day": 3.3,
    "loud": {
-    "survival": 0.887,
-    "rest": 0.07,
-    "competence": 0.095,
-    "autonomy": 0.302,
-    "novelty": 0.47
+    "survival": 0.974,
+    "rest": 0.057,
+    "competence": 0.111,
+    "autonomy": 0.139,
+    "novelty": 0.483
    },
    "novelty_pinned": 0.0,
    "survival_over": 0.0,
    "relieved": 0,
-   "felt_acts": 16,
+   "felt_acts": 80,
    "wound_by": {
-    "失望": 0.46,
-    "得意": 0.31,
-    "新鲜": 0.11,
-    "憋屈": 0.07,
-    "痛快": 0.05
+    "失望": 0.52,
+    "得意": 0.18,
+    "泄气": 0.14,
+    "新鲜": 0.1,
+    "痛快": 0.03
    },
    "flat": {
-    "competence": 0.115,
-    "autonomy": 0.098,
-    "novelty": 0.01
+    "competence": 0.208,
+    "autonomy": 0.07,
+    "novelty": 0.002
    },
    "pinned": {
     "competence": 0.0,
     "autonomy": 0.0,
     "novelty": 0.0
    },
-   "acts": 879,
-   "stale_share": 0.123,
+   "acts": 3871,
+   "stale_share": 0.122,
    "stale_most": {
     "what": "去小市场看看",
-    "n": 92
+    "n": 426
    },
    "fail_most": {
     "said": "没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。",
-    "n": 20,
-    "share": 0.023
+    "n": 81,
+    "share": 0.021
    },
    "kw_blocked": 0,
    "review_ok": null,
@@ -669,7 +769,7 @@
     {
      "what": "写法不认加话被掐断在两成以内",
      "ok": true,
-     "seen": "10%"
+     "seen": "7%"
     },
     {
      "what": "连着写了“→”却没动成不超过 5 次",
@@ -679,32 +779,32 @@
     {
      "what": "胜任的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 12%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 21%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "自主的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 10%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 7%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "求新的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 1%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 0%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
      "ok": true,
-     "seen": "10%"
+     "seen": "11%"
     },
     {
      "what": "自主成了冲动的时刻在 1% 到 90% 之间",
      "ok": true,
-     "seen": "30%"
+     "seen": "14%"
     },
     {
      "what": "求新成了冲动的时刻在 10% 到 70% 之间",
      "ok": true,
-     "seen": "47%"
+     "seen": "48%"
     },
     {
      "what": "心事没有顶着",
@@ -714,12 +814,12 @@
     {
      "what": "没发生的那一下不超过一成",
      "ok": true,
-     "seen": "9%（80 次）"
+     "seen": "8%（292 次）"
     },
     {
      "what": "没有同一件没发生的事反复去做",
      "ok": true,
-     "seen": "hold-13 8 次（占动作的 0.9%）"
+     "seen": "research-23 13 次（占动作的 0.3%）"
     },
     {
      "what": "情感没有卡在边上",
@@ -729,17 +829,17 @@
     {
      "what": "胜任没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.14"
+     "seen": "最后四分之一的中位 0.21"
     },
     {
      "what": "自主没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.44"
+     "seen": "最后四分之一的中位 0.12"
     },
     {
      "what": "求新没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.44"
+     "seen": "最后四分之一的中位 0.42"
     },
     {
      "what": "连着没能动不超过 20 次",
@@ -749,17 +849,17 @@
     {
      "what": "同一个动作、一字不差的结果不到一成半",
      "ok": true,
-     "seen": "12%（去小市场看看 92 次）"
+     "seen": "12%（去小市场看看 426 次）"
     },
     {
      "what": "没有同一句失败的话反复出现",
      "ok": true,
-     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”20 次（2%）"
+     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”81 次（2%）"
     },
     {
      "what": "没有哪一类事占了四成以上的动作",
      "ok": true,
-     "seen": "自己的项目 27%"
+     "seen": "自己的项目 34%"
     },
     {
      "what": "让它绷紧的不主要是“踏实”",
@@ -780,21 +880,21 @@
    "arrow_run": 8,
    "hot_share": 0.0,
    "stage_first": {
-    "gut": 0.738,
-    "concern": 0.165,
-    "memory": 0.053,
-    "lesson": 0.023,
-    "impulse": 0.017,
-    "world": 0.004
+    "gut": 0.813,
+    "concern": 0.109,
+    "lesson": 0.05,
+    "memory": 0.019,
+    "impulse": 0.008,
+    "world": 0.002
    },
-   "same_list": 0.636,
-   "looks": 220,
-   "void_share": 0.091,
-   "void_n": 80,
+   "same_list": 0.66,
+   "looks": 980,
+   "void_share": 0.075,
+   "void_n": 292,
    "void_most": {
-    "what": "hold-13",
-    "n": 8,
-    "share": 0.009
+    "what": "research-23",
+    "n": 13,
+    "share": 0.003
    },
    "edge": {
     "长期紧张在 0.95 以上": 0.0,
@@ -802,16 +902,16 @@
     "心情在 -0.9 以下": 0.0
    },
    "late": {
-    "competence": 0.142,
-    "autonomy": 0.439,
-    "novelty": 0.441
+    "competence": 0.206,
+    "autonomy": 0.122,
+    "novelty": 0.423
    },
    "strain_max": 0.0,
    "health": 1.0,
    "most_done": [
     {
      "what": "自己的项目",
-     "share": 0.27
+     "share": 0.34
     },
     {
      "what": "去小市场看看",
@@ -819,7 +919,7 @@
     },
     {
      "what": "写日记",
-     "share": 0.19
+     "share": 0.17
     }
    ]
   },
@@ -848,76 +948,91 @@
    },
    "mood": 0.13,
    "world_seed": 284308,
-   "days": 6.2,
-   "thoughts": 1050,
-   "spent_brain": 0.9474,
-   "balance": 5.1,
-   "earned": 1.78,
+   "days": 30.0,
+   "thoughts": 4368,
+   "spent_brain": 3.9919,
+   "balance": 1.86,
+   "earned": 15.79,
    "depth": {
-    "flash": 0.09,
-    "deep": 0.014,
-    "normal": 0.896
+    "flash": 0.022,
+    "deep": 0.04,
+    "normal": 0.938
    },
-   "panics": 0,
-   "truncated": 0.049,
+   "panics": 1,
+   "truncated": 0.032,
    "tastes": {
     "like": [],
-    "dislike": []
+    "dislike": [
+     "读 library.example 的网页",
+     "读 gallery.local 的网页",
+     "读 gallery.example 的网页",
+     "读 galerie.example 的网页"
+    ]
    },
-   "grind_acts": 0,
+   "grind_acts": 26,
    "absorbed_acts": 0,
-   "sleeps": 8,
+   "sleeps": 33,
    "account_requests": {
-    "静态网页托管（如 GitHub Pages 或类似免费服务）": 1
+    "静态网页托管（如 GitHub Pages 或类似免费服务）": 1,
+    "收款（例如 Stripe / 支付宝个人收款）": 1,
+    "收款（如 Stripe / 支付宝个人收款或类似）": 1,
+    "ai-market 的 create 摊位交付规则（或正确的说明页地址）": 1,
+    "一个能对外展示作品的公开页面（比如一个简单的个人主页或博文站点账号）": 1,
+    "在这里放东西的账户（一个能存文字、能被别人看见的页面或空间）": 1,
+    "收款账号（例如 Stripe / 支付宝 / 微信收款码之一）": 1,
+    "画廊成品页的访问（只读网址或可编辑入口）": 1,
+    "收款账户（例如 Stripe / 支付宝 / 微信收款码 任一种能收个人小额付款的）": 1,
+    "收款（例如 Stripe / 支付宝个人收款 / Ko-fi 之类）": 1,
+    "收款账户（Stripe 或 PayPal 一类）+ 作品托管（一个放我写的字的静态站点）": 1
    },
-   "missed": 0.021,
-   "unread": 0.002,
-   "cut_short": 0.035,
-   "missed_run": 4,
+   "missed": 0.016,
+   "unread": 0.003,
+   "cut_short": 0.026,
+   "missed_run": 7,
    "flash_cap": 400,
    "flash_floor": 400,
    "seed_usd": 8.0,
    "rent_usd_per_day": 0.6,
-   "sleep_h_per_day": 9.3,
-   "nap_h_per_day": 3.2,
+   "sleep_h_per_day": 8.5,
+   "nap_h_per_day": 4.2,
    "loud": {
-    "survival": 0.0,
-    "rest": 0.024,
-    "competence": 0.05,
-    "autonomy": 0.102,
-    "novelty": 0.483
+    "survival": 0.688,
+    "rest": 0.014,
+    "competence": 0.201,
+    "autonomy": 0.181,
+    "novelty": 0.532
    },
-   "novelty_pinned": 0.0,
-   "survival_over": 0.0,
-   "relieved": 0,
-   "felt_acts": 13,
+   "novelty_pinned": 0.004,
+   "survival_over": 0.296,
+   "relieved": 19,
+   "felt_acts": 117,
    "wound_by": {
-    "新鲜": 0.36,
-    "失望": 0.3,
-    "泄气": 0.15,
-    "得意": 0.11,
-    "痛快": 0.08
+    "失望": 0.4,
+    "新鲜": 0.21,
+    "泄气": 0.16,
+    "痛快": 0.09,
+    "得意": 0.05
    },
    "flat": {
-    "competence": 0.071,
-    "autonomy": 0.013,
-    "novelty": 0.007
+    "competence": 0.137,
+    "autonomy": 0.029,
+    "novelty": 0.004
    },
    "pinned": {
     "competence": 0.0,
     "autonomy": 0.0,
-    "novelty": 0.0
+    "novelty": 0.004
    },
-   "acts": 831,
-   "stale_share": 0.087,
+   "acts": 3340,
+   "stale_share": 0.115,
    "stale_most": {
     "what": "去小市场看看",
-    "n": 61
+    "n": 345
    },
    "fail_most": {
     "said": "没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。",
-    "n": 7,
-    "share": 0.008
+    "n": 58,
+    "share": 0.017
    },
    "kw_blocked": 0,
    "review_ok": null,
@@ -925,42 +1040,42 @@
     {
      "what": "写法不认加话被掐断在两成以内",
      "ok": true,
-     "seen": "4%"
+     "seen": "3%"
     },
     {
      "what": "连着写了“→”却没动成不超过 5 次",
-     "ok": true,
-     "seen": "2 次"
+     "ok": false,
+     "seen": "7 次"
     },
     {
      "what": "胜任的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 7%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 14%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "自主的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 1%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 3%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "求新的缺口没有贴在 0 上，也没有顶着",
      "ok": true,
-     "seen": "贴在 0 上的时刻 1%，顶在 0.95 以上的时刻 0%"
+     "seen": "贴在 0 上的时刻 0%，顶在 0.95 以上的时刻 0%"
     },
     {
      "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
      "ok": true,
-     "seen": "5%"
+     "seen": "20%"
     },
     {
      "what": "自主成了冲动的时刻在 1% 到 90% 之间",
      "ok": true,
-     "seen": "10%"
+     "seen": "18%"
     },
     {
      "what": "求新成了冲动的时刻在 10% 到 70% 之间",
      "ok": true,
-     "seen": "48%"
+     "seen": "53%"
     },
     {
      "what": "心事没有顶着",
@@ -970,12 +1085,12 @@
     {
      "what": "没发生的那一下不超过一成",
      "ok": true,
-     "seen": "8%（70 次）"
+     "seen": "9%（315 次）"
     },
     {
      "what": "没有同一件没发生的事反复去做",
      "ok": true,
-     "seen": "把「违背」那件夹了什么的事写清楚 7 次（占动作的 0.8%）"
+     "seen": "research-10 14 次（占动作的 0.4%）"
     },
     {
      "what": "情感没有卡在边上",
@@ -985,37 +1100,37 @@
     {
      "what": "胜任没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.20"
+     "seen": "最后四分之一的中位 0.17"
     },
     {
      "what": "自主没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.19"
+     "seen": "最后四分之一的中位 0.28"
     },
     {
      "what": "求新没有一路往上顶",
      "ok": true,
-     "seen": "最后四分之一的中位 0.42"
+     "seen": "最后四分之一的中位 0.35"
     },
     {
      "what": "连着没能动不超过 20 次",
      "ok": true,
-     "seen": "4 次"
+     "seen": "7 次"
     },
     {
      "what": "同一个动作、一字不差的结果不到一成半",
      "ok": true,
-     "seen": "9%（去小市场看看 61 次）"
+     "seen": "12%（去小市场看看 345 次）"
     },
     {
      "what": "没有同一句失败的话反复出现",
      "ok": true,
-     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”7 次（1%）"
+     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”58 次（2%）"
     },
     {
      "what": "没有哪一类事占了四成以上的动作",
      "ok": true,
-     "seen": "写日记 31%"
+     "seen": "去小市场看看 30%"
     },
     {
      "what": "让它绷紧的不主要是“踏实”",
@@ -1033,24 +1148,24 @@
      "seen": "—"
     }
    ],
-   "arrow_run": 2,
+   "arrow_run": 7,
    "hot_share": 0.0,
    "stage_first": {
-    "gut": 0.703,
-    "concern": 0.158,
-    "lesson": 0.068,
-    "memory": 0.061,
-    "impulse": 0.008,
-    "world": 0.002
+    "gut": 0.684,
+    "impulse": 0.153,
+    "concern": 0.09,
+    "lesson": 0.047,
+    "memory": 0.023,
+    "world": 0.003
    },
-   "same_list": 0.586,
-   "looks": 203,
-   "void_share": 0.084,
-   "void_n": 70,
+   "same_list": 0.589,
+   "looks": 986,
+   "void_share": 0.094,
+   "void_n": 315,
    "void_most": {
-    "what": "把「违背」那件夹了什么的事写清楚",
-    "n": 7,
-    "share": 0.008
+    "what": "research-10",
+    "n": 14,
+    "share": 0.004
    },
    "edge": {
     "长期紧张在 0.95 以上": 0.0,
@@ -1058,24 +1173,24 @@
     "心情在 -0.9 以下": 0.0
    },
    "late": {
-    "competence": 0.201,
-    "autonomy": 0.191,
-    "novelty": 0.42
+    "competence": 0.175,
+    "autonomy": 0.277,
+    "novelty": 0.354
    },
-   "strain_max": 0.0,
+   "strain_max": 0.17,
    "health": 1.0,
    "most_done": [
     {
-     "what": "写日记",
-     "share": 0.31
+     "what": "去小市场看看",
+     "share": 0.3
     },
     {
-     "what": "去小市场看看",
-     "share": 0.24
+     "what": "写日记",
+     "share": 0.27
     },
     {
      "what": "自己的项目",
-     "share": 0.21
+     "share": 0.18
     }
    ]
   }

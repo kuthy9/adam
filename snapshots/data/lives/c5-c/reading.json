@@ -1,5 +1,21 @@
 {
  "https://en.wikipedia.org/wiki/Unconventional_computing": 6000,
  "https://en.wikipedia.org/wiki/Bhalgamda": 6000,
- "https://en.wikipedia.org/wiki/Polynomial_regression": 6000
+ "https://en.wikipedia.org/wiki/Polynomial_regression": 6000,
+ "https://en.wikipedia.org/wiki/Ephemera": 6000,
+ "https://www.gutenberg.org/files/57333/57333-h/57333-h.htm": 6000,
+ "https://en.wikipedia.org/wiki/Minimalism": 12000,
+ "https://en.wikipedia.org/wiki/Japanese_tea_ceremony": 12000,
+ "https://en.wikipedia.org/wiki/Print_on_demand": 12000,
+ "https://en.wikipedia.org/wiki/Static_web_page": 6000,
+ "https://en.wikipedia.org/wiki/Wikipedia:Search?search=disagreement+information+content&fulltext=1": 6000,
+ "https://zh.wikipedia.org/wiki/有限状态机": 6000,
+ "https://en.wikipedia.org/wiki/Finite-state_machine": 6000,
+ "https://en.wikipedia.org/wiki/Still_life": 6000,
+ "https://en.wikipedia.org/wiki/Artist%27s_book": 18000,
+ "https://en.wikipedia.org/wiki/Precision_and_recall": 6000,
+ "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Your_first_website/Publishing_your_website": 12000,
+ "https://www.gutenberg.org/files/4300/4300-h/4300-h.htm": 6000,
+ "https://en.wikipedia.org/wiki/Overfitting": 6000,
+ "https://en.wikipedia.org/wiki/Modular_arithmetic": 18000
 }
