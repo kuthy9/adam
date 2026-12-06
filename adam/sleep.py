@@ -114,7 +114,9 @@ def plan_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> floa
     if NAP_FROM <= now.hour < NAP_UNTIL and pressure < 0.6:
         return max(lo, min(1.5, pressure * cfg.sleep_hours_to_clear * 0.4))
     if cfg.wake_when_rested:
-        return max(lo, min(hi, max(0.0, pressure - 0.1) * cfg.sleep_hours_to_clear))
+        # 睡到困意清干净。清到 0.1 就醒的话，凌晨昼夜再加 0.2，醒来一个钟头又够得着“睡得着”的线，每晚一两次半小时的觉
+        # （审查用真回路试算：夜里不到一小时的觉 7–11 次；清干净以后是 0 次，白天也不带着一截困意）。
+        return max(lo, min(hi, max(0.0, pressure) * cfg.sleep_hours_to_clear))
     wake = now + timedelta(hours=max(0.0, pressure - 0.1) * cfg.sleep_hours_to_clear)
     if not DAY_START <= wake.hour < DAY_END:
         dawn = wake.replace(hour=DAY_START, minute=0, second=0, microsecond=0)
@@ -217,6 +219,8 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
             # 只有交出去给别人的事才算得上违背；看、读、记、想不算（c5：8 次里 5 次指的是看市场、读网页、写日记）。
             # 心事里说清是哪件事：c5-d 不知道指的是哪一单，在日记里琢磨，那篇日记又被判成一次违背。
             if not (kind in DELIVERED or kind.split(":")[0] in DELIVERED):   # http_api:某个服务 也算
+                continue
+            if e.get("source", "act") != "act":   # 不是它自己做的事（作品被人买走）不算
                 continue
             deed = str(e.get("obs") or e["text"] or "").strip()[:50]
             said = f"我做了违背「{v.text}」的事：{kind_name(kind)}——{deed}"

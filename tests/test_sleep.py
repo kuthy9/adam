@@ -123,11 +123,13 @@ def test_it_cannot_fall_asleep_when_it_is_not_sleepy():
 def test_it_wakes_when_the_sleepiness_is_slept_off_not_at_dawn():
     """c5：晚上九十点躺下，不管多不困都睡到早上六点（整觉多数 7.7–9.4 小时）。困意清了就醒。"""
     cfg = BodyConfig()
-    assert S.plan_sleep(0.8, at(2, 22), TZ, cfg) == pytest.approx(7.7)       # (0.8 − 0.1) × 11
-    assert S.plan_sleep(0.6, at(2, 18), TZ, cfg) == pytest.approx(5.5)       # 傍晚六点躺下：半夜就醒
+    # 睡到困意清干净（不是清到 0.1）：审查用真回路试算，清到 0.1 的话凌晨昼夜再加 0.2，醒来一个钟头又睡得着，
+    # 每晚一两次半小时的觉；清干净以后要醒三四个钟头才又够线，夜里不到一小时的觉从 7–11 次降到 0。
+    assert S.plan_sleep(0.8, at(2, 22), TZ, cfg) == pytest.approx(8.8)       # 0.8 × 11
+    assert S.plan_sleep(0.6, at(2, 18), TZ, cfg) == pytest.approx(6.6)       # 傍晚六点躺下：半夜就醒
     assert S.plan_sleep(0.6, at(2, 18), TZ, BodyConfig(**OLD)) == pytest.approx(12.0)   # 原来：睡到早上六点
     assert S.plan_sleep(0.4, at(2, 14), TZ, cfg) == pytest.approx(1.5)       # 白天不太困：还是小睡
-    assert S.plan_sleep(0.05, at(2, 23), TZ, cfg) == pytest.approx(20 / 60)  # 清得差不多了：最短的一觉
+    assert S.plan_sleep(0.02, at(2, 23), TZ, cfg) == pytest.approx(20 / 60)  # 清得差不多了：最短的一觉
     assert S.plan_sleep(1.0, at(2, 22), TZ, BodyConfig(sleep_hours_to_clear=30.0)) == 12.0
 
 
@@ -240,6 +242,21 @@ def test_a_regret_names_the_deed_and_only_deeds_handed_over_count(tmp_path):
     assert regret[0].text == "我做了违背「不为了钱说假话」的事：小市场里的生意活——客户没付钱。客户说：连书名都没给。"
     assert rep.betrayed == [{"value": "不为了钱说假话", "event": job, "text": regret[0].text, "kind": "sandbox:business"}]
     assert "sandbox:leisure" not in S.DELIVERED and "request_account" in S.DELIVERED
+
+
+def test_what_counts_as_handed_over(tmp_path):
+    """调用接口（http_api:某个服务）算交出去的事；不是它自己做的（作品被人买走，source 是 world）不算。"""
+    reply = {**FULL, "carry": [], "betrayed": [{"value": 1, "event": 1}, {"value": 1, "event": 2}]}
+    parts = setup(tmp_path, [reply])
+    memory, self_ = parts[5], parts[6]
+    self_.propose_value("不为了钱说假话", day=1, costly=True)
+    memory.add_episode("有人买下了我的作品。", at(1, 10), 1, kind="sandbox:creative", intensity=0.5, source="world",
+                       obs="有人买下了我的作品，付了 $0.2。")
+    memory.add_episode("发出去了。 我去做了「调用接口」：对方回了 200。", at(1, 11), 2, kind="http_api:mail", intensity=0.5,
+                       obs="对方回了 200。")
+    run(parts, at(1, 23))
+    regret = [c for c in self_.concerns if c.source == "regret"]
+    assert [c.kind for c in regret] == ["http_api:mail"]
 
 
 def test_story_only_changes_here_and_keeps_versions(tmp_path):

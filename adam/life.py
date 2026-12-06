@@ -76,6 +76,9 @@ def set_current(cfg: Config, life_id: str) -> None:
 
 
 BODY_OWN = ("awake_hours_to_full", "sleep_hours_to_clear", "can_sleep_at", "wake_when_rested")
+# 0.3.6 以前出生的命的身体：那时没有这份记录，代码里的数就是这几个（醒 16 小时攒满、睡 8 小时清空，躺下就能睡，
+# 夜里一律睡到天亮）。c5 的日志对得上：精力 0.35 的个体是 14.8 / 8.6。
+BODY_BEFORE_0_3_6 = {"awake_hours_to_full": 16.0, "sleep_hours_to_clear": 8.0, "can_sleep_at": 0.0, "wake_when_rested": False}
 
 
 def own_config(cfg: Config, meta: dict) -> Config:
@@ -93,8 +96,8 @@ def own_config(cfg: Config, meta: dict) -> Config:
     body = cfg.body
     if isinstance(own.get("body"), dict):   # 身体是出生时定下的：钟点和睡眠的两条规则
         body = replace(body, **{k: v for k, v in own["body"].items() if k in BODY_OWN})
-    else:                                   # 0.3.6 以前出生的命：睡眠照旧规则（躺下就能睡、夜里睡到天亮），钟点照配置
-        body = replace(body, can_sleep_at=0.0, wake_when_rested=False)
+    else:   # 0.3.6 以前出生的命：留着它出生时的身体，不跟着配置变（审查：原来钟点照配置，c5 接着跑就成了 22 / 11 配旧规则）
+        body = replace(body, **BODY_BEFORE_0_3_6)
     return replace(cfg,
                    world=world, body=body,
                    clock=replace(cfg.clock, simulated=bool(own.get("simulated", cfg.clock.simulated))),
@@ -126,6 +129,7 @@ class Life:
         self.meta = meta
         if "own" in meta:
             meta["own"]["life_cap_usd"] = cfg.wallet.life_cap_usd
+            meta["own"].setdefault("body", {k: getattr(cfg.body, k) for k in BODY_OWN})   # 老命第一次接着跑：记下来
         self.life_id = meta["life_id"]
         self.data_dir = Path(cfg.paths.data_dir) / "lives" / self.life_id
         self.log_dir = Path(cfg.paths.logs_dir) / "lives" / self.life_id
@@ -363,7 +367,7 @@ class Life:
     def _system(self) -> str:
         """不变的那一段：处境、硬规则、身体，和一直在心里的东西。"""
         return prompts.inner_system(self.genome, self.toolbox.specs(), self.memory.story(), self.self_.values,
-                                    self.self_.hot(), self.self_.today, rent=self.wallet_cfg.rent_usd_per_day)
+                                    self.self_.hot(), self.self_.today, rent=self.wallet_cfg.rent_usd_per_day, own_body=self.cfg.body)
 
     def _burn(self, runway: float | None) -> float:
         """它现在每天大约花多少钱：一笔钱的利害按这个算。"""
@@ -501,7 +505,7 @@ class Life:
         specs = self.toolbox.specs()
         story, values, top = self.memory.story(), self.self_.values, self.self_.hot()
         system = prompts.inner_system(g, specs, story, values, top, self.self_.today,
-                                      rent=self.wallet_cfg.rent_usd_per_day)
+                                      rent=self.wallet_cfg.rent_usd_per_day, own_body=self.cfg.body)
         day = self.memory.day_of(now)
         mood = A.mood_text(a)
         prompt = prompts.moment(day, describe_time(now, self.tz), self.wallet.balance, mood,
@@ -527,7 +531,8 @@ class Life:
                                                      if cut and th.text else "")
         self.meta["last_missed"] = prompts.missed_text(th, room=room if cut else 0)
         self.meta["last_cut"] = cut
-        if not cut and not deep and res.output_tokens >= 50 and res.text:
+        # 被掐断的那一刻也量（那是量得最准的一次：用掉的正好是上限）；认真想的那一刻不量（思考的 token 也算在输出里）
+        if not deep and res.output_tokens >= 50 and res.text:
             seen = min(3.0, max(0.2, res.output_tokens / len(res.text)))
             self.meta["tokens_per_char"] = round(0.9 * per_char + 0.1 * seen, 4)
 
@@ -684,11 +689,13 @@ class Life:
         c, m = self.cfg.clock, self.cfg.mind
         pace = A.tempo(self.inner, self.genome)   # 绷紧时念头来得快，蔫的时候慢；它自己说要等多久的不算
         if th.act == "sleep" and not S.can_sleep(self.inner.vitals.sleep_pressure, self.clock.now(), self.tz, self.body):
-            # 不困睡不着（0.3.6）。身体只说事实，下一刻它在“我刚才做的那件事的结果”里看到；这不是一件事没做成：
-            # 不评价，不动预感、情感、需要，不成心事。想打发时间可以歇，歇是醒着的。
+            # 不困睡不着（0.3.6）。身体只说事实；这不是一件事没做成：不评价，不动预感、情感、需要，不成心事。
+            # 走“想动没动成”那一路让它下一刻知道——不算一件事的结果（钱紧的时候，“眼前摆着一件事的结果”会打开
+            # 最贵的那一档）；也留在“今天到现在”里，这一天它都知道。想打发时间可以歇，歇是醒着的。
             now = self.clock.now()
             hour = datetime.fromtimestamp(now, ZoneInfo(self.tz))
-            self.meta["last_result"] = prompts.SLEEPLESS
+            self.meta["last_missed"] = "\n".join(x for x in (prompts.SLEEPLESS, self.meta.get("last_missed") or "") if x)
+            self.self_.note_today(prompts.SLEEPLESS)
             self.log.event(t, "sleepless", {"sleepiness": round(S.sleepiness(self.inner.vitals.sleep_pressure,
                                                                              hour.hour + hour.minute / 60.0), 3)})
             self._idle(c.step_gap_seconds * pace)

@@ -512,9 +512,10 @@ def test_how_much_it_can_write_is_told_in_characters():
     """c5（0.3.5）：被掐断的念头 5–12%，掐断后下一刻又断的 21–41%——它不知道自己这一刻能写多长。
     按日志量出来每个字约 0.67 token；换一个大脑这个数不一样，所以每条命自己量（life），量不出来才用配置里的。"""
     from adam.mind import chars_for
-    assert chars_for(600, 0.67) == 890 and chars_for(400, 0.67) == 590 and chars_for(240, 0.67) == 350
-    assert chars_for(600, 1.5) == 400
-    assert chars_for(600, 0.0) == 890 and chars_for(3, 0.67) == 10          # 量不出来用 0.67；至少说 10 个字
+    # 说的数打九折：审查照 c5 的日志重算，不留余量的话，被掐断的念头里 47–62% 断在说的数以内
+    assert chars_for(600, 0.67) == 800 and chars_for(400, 0.67) == 530 and chars_for(240, 0.67) == 320
+    assert chars_for(600, 1.5) == 360
+    assert chars_for(600, 0.0) == 800 and chars_for(3, 0.67) == 10          # 量不出来用 0.67；至少说 10 个字
 
 
 def test_after_a_cut_off_thought_the_next_one_is_not_fleeting():
