@@ -842,7 +842,9 @@ def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
     assert life.inner.affect.absorbed < -0.1
     easy, _ = with_gig(tmp_path, "L48b", day)
     easy.run(max_steps=20)
-    assert all(d["engage"]["how"] == "" for d in decisions(easy) if d["act"] == "do")  # 不缺钱时做同样的活：不算磨
+    # 不缺钱时做同样的活：不算磨。（0.3.6 起带劲的线是 0.15：这份活本身没什么滋味，但回回挣到钱、心情到了 0.4 以上，
+    # 0.3 × 心情就够到线——心情好的时候做什么都有点劲。体检有“投入地做不超过动作的三成”看着。）
+    assert all(d["engage"]["how"] != "grind" for d in decisions(easy) if d["act"] == "do")
     assert easy.inner.affect.strain == 0 < life.inner.affect.strain
     assert easy.inner.needs["autonomy"] < life.inner.needs["autonomy"]
 
