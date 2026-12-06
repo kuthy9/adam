@@ -71,6 +71,8 @@ class MindConfig:
     normal_tokens: int = 600
     deep_tokens: int = 1500            # 认真想的时候
     thinking_extra_tokens: int = 4000  # 大脑支持深度思考时，认真想额外给的 token
+    tokens_per_char: float = 0.67      # 一个字大约多少 token：身体告诉它“这一刻写得出大约 N 个字”时用。c5（deepseek）量出来 0.67；
+                                       # 每条命会按自己的大脑接着量（life.json 的 tokens_per_char），这个数只是起点
     min_tokens: int = 240              # 再慌、再困，一个念头至少能写这么长（要够写完一个念头加一行“→”）
     idle_min_minutes: float = 5.0      # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
     idle_max_minutes: float = 30.0     # 没事、心里平静时最多隔多久

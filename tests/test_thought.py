@@ -506,3 +506,40 @@ def test_shapes_for_capabilities_with_optional_or_no_arguments():
     assert prompts.shapes(lamp, "dim") == prompts.shapes(lamp)          # 不是它声明过的 op：给全部
     proj = ToolSpec("project", "项目", {"op": "start / done", "name": "项目名"}, ops=("start", "done"))
     assert prompts.shapes(proj, "done") == ['→ 做：project {"op": "done", "name": "…"}']
+
+
+def test_how_much_it_can_write_is_told_in_characters():
+    """c5（0.3.5）：被掐断的念头 5–12%，掐断后下一刻又断的 21–41%——它不知道自己这一刻能写多长。
+    按日志量出来每个字约 0.67 token；换一个大脑这个数不一样，所以每条命自己量（life），量不出来才用配置里的。"""
+    from adam.mind import chars_for
+    assert chars_for(600, 0.67) == 890 and chars_for(400, 0.67) == 590 and chars_for(240, 0.67) == 350
+    assert chars_for(600, 1.5) == 400
+    assert chars_for(600, 0.0) == 890 and chars_for(3, 0.67) == 10          # 量不出来用 0.67；至少说 10 个字
+
+
+def test_after_a_cut_off_thought_the_next_one_is_not_fleeting():
+    """c5：被掐断的下一刻有 15–33% 给的正是一闪而过的长度。"""
+    quiet = dict(arousal=0.3, survival_gap=0.2, has_message=False, unfamiliar=False, quiet=True)
+    assert depth_of(**quiet) == "flash" and depth_of(**quiet, after_cut=True) == "normal"
+    assert depth_of(**quiet, after_cut=True, clarity=0.3) == "flash"         # 慌到头：照旧只剩一闪念
+    busy = {**quiet, "quiet": False}
+    assert depth_of(**busy) == depth_of(**busy, after_cut=True) == "normal"
+
+
+def test_a_cut_off_line_comes_back_with_how_much_room_there_is(tmp_path):
+    t = parse_thought('写计划。\n→ sandbox {"op": "do", "id": "job-4-0", "content": "三天复习计划（学生', specs(tmp_path),
+                      truncated=True)
+    assert t.missed == prompts.MISSED_CUT
+    said = prompts.missed_text(t, room=890)
+    assert "那一行没写完就断了，什么都没发生。一刻最多写得出大约 890 个字。我写的是：→ sandbox" in said
+    assert "890" not in prompts.missed_text(t) and "个字" not in prompts.missed_text(t)
+    bad = parse_thought("→ sandbox 看看", specs(tmp_path))                  # 别的没动成：和长度无关，不说
+    assert bad.missed and "个字" not in prompts.missed_text(bad, room=890)
+
+
+def test_a_moment_with_less_room_than_usual_says_so():
+    said = prompts.moment(1, "上午", 8.0, "平静", "", "刚才的念头", "", [], ["台上的一件事"], room=350)
+    assert "这一刻我写得出的话比平常少：大约 350 个字。" in said
+    assert said.index("比平常少") < said.index("此刻心里")
+    assert "比平常少" not in prompts.moment(1, "上午", 8.0, "平静", "", "刚才的念头", "", [], ["台上的一件事"])
+

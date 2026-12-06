@@ -31,7 +31,7 @@ from .intuition import Gut, felt_value, kind_name, kind_of
 from .llm import LLMRequest, LLMUnavailable, make_client, supports_thinking
 from .logs import EventLog
 from .memory import Memory, sanitize_external
-from .mind import Mind, Thought, depth_of, parse_thought, tokens_for
+from .mind import Mind, Thought, chars_for, depth_of, parse_thought, tokens_for
 from .notify import make_notifier
 from .reports import compute_autopsy, next_genome_draft, write_all
 from .selfhood import Concern, Self
@@ -484,9 +484,14 @@ class Life:
         # 利害是跟着事情走的：钱紧而且眼前摆着一件事的结果，才认真想。光是钱紧、没事发呆，不该每个念头都开最贵的一档。
         # 值不值得认真想是一回事，此刻清不清醒是另一回事：慌到头，值得认真想的事也只剩一闪念。
         depth = depth_of(arousal=a.arousal, survival_gap=needs["survival"] if last_result else 0.0,
-                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing, clarity=clear)
+                         has_message=bool(messages), unfamiliar=unfamiliar, quiet=not pressing, clarity=clear,
+                         after_cut=bool(self.meta.get("last_cut")))
         deep = depth == "deep"
         max_tokens = tokens_for(depth, self.cfg.mind, clear)
+        # 这一刻大约写得出多少个字：一个字多少 token 由这条命自己量（换一个大脑这个数不一样）
+        per_char = float(self.meta.get("tokens_per_char") or self.cfg.mind.tokens_per_char)
+        room = chars_for(max_tokens, per_char)
+        less = max_tokens < 0.9 * self.cfg.mind.normal_tokens   # 比平常少（一闪而过、困、慌）：事先让它知道
         urgent = needs["survival"] >= 0.6   # 钱已经逼得很紧（不一定是此刻最响的声音：它可能同时闷得慌）
         if deep and supports_thinking(self.brain_cfg):
             max_tokens += self.cfg.mind.thinking_extra_tokens
@@ -500,7 +505,8 @@ class Life:
         mood = A.mood_text(a)
         prompt = prompts.moment(day, describe_time(now, self.tz), self.wallet.balance, mood,
                                 self.meta.get("woke") or "", last_thought, last_result,
-                                list(self.meta.get("recalled") or []), [c.text for c in stage], missed=last_missed)
+                                list(self.meta.get("recalled") or []), [c.text for c in stage], missed=last_missed,
+                                room=room if less else 0)
         self_chars = (len(story) + sum(len(x.text) for x in values) + sum(len(c.text) for c in top)
                       + sum(len(x) for x in self.self_.today) + sum(len(s) for s in g.instincts))
         req = LLMRequest("thought", system, prompt, max_tokens,
@@ -515,8 +521,14 @@ class Life:
         self.meta["paused"] = None
         self.meta["tick"] = t + 1
         v.age += 1
-        self.meta["last_thought"] = th.text[:600] + ("……（没想完就断了）" if cut and th.text else "")
-        self.meta["last_missed"] = prompts.missed_text(th)
+        # 被掐断：下一刻让它知道这一刻最多写得出多少（c5：被掐断的念头 5–12%，掐断后下一刻又断的 21–41%）
+        self.meta["last_thought"] = th.text[:600] + (f"……（没想完就断了：一刻最多写得出大约 {room} 个字）"
+                                                     if cut and th.text else "")
+        self.meta["last_missed"] = prompts.missed_text(th, room=room if cut else 0)
+        self.meta["last_cut"] = cut
+        if not cut and not deep and res.output_tokens >= 50 and res.text:
+            seen = min(3.0, max(0.2, res.output_tokens / len(res.text)))
+            self.meta["tokens_per_char"] = round(0.9 * per_char + 0.1 * seen, 4)
 
         # 想动的时候，冲动经过身体作用于世界；后果被评价，再改写框架里的那几样
         result, info = None, {}

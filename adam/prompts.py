@@ -115,20 +115,24 @@ def _shown(line: str) -> str:
     return line if len(line) <= LINE_MAX else line[:LINE_MAX] + "……"
 
 
-def missed_text(th) -> str:
-    """上一刻想动没动成（或者多写的那一行没做）：下一刻让它知道的那句话。没有这回事就是空的。"""
+def missed_text(th, room: int = 0) -> str:
+    """上一刻想动没动成（或者多写的那一行没做）：下一刻让它知道的那句话。没有这回事就是空的。
+    room：那一行是写到长度上限被掐断的时候，那一刻最多写得出大约多少个字（0.3.6：它不知道自己能写多长，
+    c5-c 交一份复习计划，连着 8 次从头重写又被掐断）。"""
     if not th.missed:
         return ""
     if th.act is None:
-        said = f"我刚才想动，但没动成——{th.missed}，什么都没发生。我写的是：{_shown(th.line)}"
+        size = f"一刻最多写得出大约 {room} 个字。" if room and th.missed == MISSED_CUT else ""
+        said = f"我刚才想动，但没动成——{th.missed}，什么都没发生。{size}我写的是：{_shown(th.line)}"
         return said + (f"\n{th.hint}" if th.hint else "")   # 认得的写法放在最后：它照着最后看到的那一行写
     more = f"（它后面还有 {th.more} 行，也没有做）" if th.more else ""
     return f"我刚才一刻里写了不止一行“→”。{th.missed}：只做了第一行，后面这一行没有做：{_shown(th.line)}{more}"
 
 
 def moment(day: int, now_text: str, balance: float, mood: str, woke: str, last_thought: str, last_result: str,
-           recalled: list[str], stage: list[str], missed: str = "") -> str:
-    """此刻：时间、钱、心情，上一刻留下的，和这一刻上了台的东西。这里不摆能做的事。"""
+           recalled: list[str], stage: list[str], missed: str = "", room: int = 0) -> str:
+    """此刻：时间、钱、心情，上一刻留下的，和这一刻上了台的东西。这里不摆能做的事。
+    room：这一刻能写的比平常少（一闪而过、困、慌）的时候，大约写得出多少个字——身体的事实，不是状态。"""
     parts = [f"现在是我活着的第 {day} 天，{now_text}。账上有 ${balance:.2f}。心情：{mood}。"]
     if woke:
         parts.append(woke)
@@ -140,6 +144,8 @@ def moment(day: int, now_text: str, balance: float, mood: str, woke: str, last_t
         parts.append(f"我刚才做的那件事的结果：\n{last_result}")
     if recalled:
         parts.append("我刚才努力回想，想起：\n" + _bullets(recalled, ""))
+    if room:
+        parts.append(f"这一刻我写得出的话比平常少：大约 {room} 个字。")
     parts.append("此刻心里：\n" + _bullets(stage, "空空的，没有什么在抢着要我想。"))
     return "\n\n".join(parts)
 

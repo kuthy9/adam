@@ -1380,7 +1380,7 @@ def test_a_cut_off_arrow_only_thought_leaves_no_empty_echo(tmp_path):
     words = Cut(["话说到一半，然后", "嗯。"])
     life = born(tmp_path / "w", words, "M14")
     life.run(max_steps=2)
-    assert "刚才我在想：话说到一半，然后……（没想完就断了）" in thoughts(words)[1].prompt   # 有话的照旧
+    assert "刚才我在想：话说到一半，然后……（没想完就断了：一刻最多写得出大约 590 个字）" in thoughts(words)[1].prompt
 
 
 # --- c2 之后 ---
@@ -1776,3 +1776,52 @@ def test_the_body_is_fixed_at_birth_and_older_lives_keep_their_old_sleep(tmp_pat
     assert (kept.cfg.body.can_sleep_at, kept.cfg.body.wake_when_rested, kept.cfg.body.awake_hours_to_full) == (0.0, False, 22.0)
     kept.run(max_steps=2)
     assert events(kept, "sleepless") == [] and len(events(kept, "wake")) == 1
+
+
+class CutFirst(Script):
+    """第一个念头写到长度上限被掐断的大脑；tokens 是它报的输出 token 数（None = 照剧本大脑原来的 10）。"""
+
+    def __init__(self, *a, tokens=None, **kw):
+        super().__init__(*a, **kw)
+        self.tokens = tokens
+
+    def complete(self, req):
+        res = super().complete(req)
+        if req.kind == "thought":
+            res.truncated = len(thoughts(self)) == 1
+            if self.tokens is not None:
+                res.output_tokens = self.tokens
+        return res
+
+
+def test_a_cut_off_thought_is_followed_by_the_fact_and_a_normal_length(tmp_path):
+    """0.3.6：身体说出这一刻能写多长；被掐断的下一刻不给一闪而过的长度。"""
+    client = CutFirst(["想了很长很长的一段，还没写到要做什么", "嗯。"])
+    life = born(tmp_path, client, "M20")
+    life.run(max_steps=2)
+    first, second = thoughts(client)[:2]
+    assert (first.max_tokens, second.max_tokens) == (400, 600)               # 没事发呆是一闪而过；掐断以后是平常的长度
+    assert "这一刻我写得出的话比平常少：大约 590 个字。" in first.prompt     # 能写的比平常少：事先就知道
+    assert "（没想完就断了：一刻最多写得出大约 590 个字）" in second.prompt and "比平常少" not in second.prompt
+    assert decisions(life)[1]["depth"] == "normal" and life.meta["last_cut"] is False
+    arrow = CutFirst(['交。\n→ sandbox {"op": "do", "id": "hold-208", "content": "别在跑步机上', "嗯。"])
+    born(tmp_path / "a", arrow, "M21").run(max_steps=2)
+    assert "那一行没写完就断了，什么都没发生。一刻最多写得出大约 590 个字。" in thoughts(arrow)[1].prompt
+
+
+def test_each_life_measures_its_own_tokens_per_character(tmp_path):
+    """不依赖某一家模型：每个字多少 token 由这条命自己量。大脑不报 token 数、话被掐断、认真想的那一刻都不拿来量。"""
+    talk = "这句话正好十个字整。" * 10                                       # 100 个字
+    assert len(talk) == 100
+    wordy = CutFirst([talk, talk, "嗯。"], tokens=200)                       # 第一刻被掐断不算；第二刻 200 token / 100 字
+    life = born(tmp_path, wordy, "M22")
+    assert "tokens_per_char" not in life.meta
+    life.run(max_steps=2)
+    assert life.meta["tokens_per_char"] == pytest.approx(0.9 * 0.67 + 0.1 * 2.0)
+    silent = Script([talk, talk])                                             # 剧本大脑报 10 个 token：不够 50，不量
+    quiet = born(tmp_path / "q", silent, "M23")
+    quiet.run(max_steps=2)
+    assert "tokens_per_char" not in quiet.meta
+    zero = CutFirst([talk, talk], tokens=0)
+    born(tmp_path / "z", zero, "M24").run(max_steps=2)                        # 不报数：不出错
+
