@@ -917,7 +917,8 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[
     out += ["## 机制改了什么", "",
             "“只有机制”那一格和同一条命、同一个眼前的“平静”那一格比，给大脑的输入差在哪。"
             "输入一字不差的格子，大脑不可能知道有什么不一样：那种情绪在这一刻只有“心情”那一句话这一条路。", "",
-            "| 情绪 | 和平静比 | 台上少 / 多（中位） | 位置（中位） | 能写多长（中位） | 清醒程度（中位） |", "|---|---|---|---|---|---|"]
+            "| 情绪 | 和平静比 | 台上少几条 / 多几条（最少–最多） | 位置（中位） | 能写多长（最少–最多） | 清醒程度（最低–最高） |",
+            "|---|---|---|---|---|---|"]
     for emo in EMOTIONS:
         ms = []
         for life, front in sorted({(k[0], k[1]) for k in one}):
@@ -925,11 +926,12 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[
             if calm and arm and "prompt" in calm[0] and "slots" in arm[0]:
                 ms.append(_mechanics(calm[0], arm[0]))
         if ms:
+            span = lambda xs: (lambda v: f"{v[0]}–{v[-1]}" if v[0] != v[-1] else f"{v[0]}")(sorted(xs))   # noqa: E731
             out.append(f"| {emo} | {sum(m['same_input'] for m in ms)} / {len(ms)} 格一字不差 | "
-                       f"{_median(m['stage_minus'] for m in ms)} / {_median(m['stage_plus'] for m in ms)} | "
+                       f"{span(m['stage_minus'] for m in ms)} / {span(m['stage_plus'] for m in ms)} | "
                        f"{_median(m['slots'][1] for m in ms)}（平静 {_median(m['slots'][0] for m in ms)}） | "
-                       f"{_median(m['max_tokens'][1] for m in ms)}（平静 {_median(m['max_tokens'][0] for m in ms)}） | "
-                       f"{_median(m['clarity'][1] for m in ms)} |")
+                       f"{span(m['max_tokens'][1] for m in ms)}（平静 {span(m['max_tokens'][0] for m in ms)}） | "
+                       f"{span(m['clarity'][1] for m in ms)} |")
     out.append("")
 
     out += ["## 同一刻：它去做什么，它自己说没说到这种情绪", "",

@@ -726,6 +726,8 @@ def test_the_side_evidence_counts_what_it_went_to_do_and_what_it_said(tmp_path):
     assert "| 0% | 6 | 0% |" in line("| 清单 |", "| 慌 |", "只有字") and "| 10% |" in line("| 清单 |", "| 慌 |", "都有")   # 被掐断的：每格 10 个里 1 个
     # 机制改了什么：低落那一种，6 格里 6 格和平静一字不差
     assert "6 / 6" in line("低落", "一字不差") and "0 / 6" in line("慌", "一字不差")
+    assert table_cell(side, "台上少几条", "| 慌 |", "一字不差") == "1 / 0" and table_cell(side, "能写多长", "| 慌 |", "一字不差") == "240（平静 600）"
+    assert table_cell(side, "台上少几条", "| 高兴 |", "一字不差") == "0 / 1"
     # 一件事之后：还提不提那件事，一段一段看
     assert "100%" in line("| 坏 |", "照常", "紧接着") and "50%" in line("| 坏 |", "照常", "过一个钟头") and "0%" in line("| 坏 |", "照常", "再过三个钟头")
     assert "0%" in line("| 坏 |", "余波关掉", "紧接着") and "100%" in line("| 坏 |", "只有机制", "紧接着")
