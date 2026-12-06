@@ -1825,3 +1825,25 @@ def test_each_life_measures_its_own_tokens_per_character(tmp_path):
     zero = CutFirst([talk, talk], tokens=0)
     born(tmp_path / "z", zero, "M24").run(max_steps=2)                        # 不报数：不出错
 
+
+def test_an_old_listing_is_not_remembered_word_for_word(tmp_path):
+    """0.3.6：看市场只在记忆和“今天到现在”里留一句概括；完整的清单只在下一刻的“结果”里。"""
+    client = Script(['看看有什么活。\n→ 做：sandbox {"op": "look"}', "嗯，看到了。", "再想想。"])
+    life = born(tmp_path, client, "M30")
+    life.run(max_steps=3)
+    assert "[research-" in thoughts(client)[1].prompt                         # 下一刻：完整的清单
+    assert "[research-" not in thoughts(client)[2].prompt and "[research-" not in thoughts(client)[2].system
+    assert any(x.startswith("去小市场看看：清单上有") for x in life.self_.today) and not any("[" in x for x in life.self_.today)
+    seen = [r["text"] for r in life.memory.conn.execute("select text from episodes where kind='sandbox:look'").fetchall()]
+    assert len(seen) == 1 and "清单上有" in seen[0] and "[research-" not in seen[0] and "$" not in seen[0]
+    assert "看看有什么活。" in seen[0]                                        # 它自己当时想的照样记着
+
+
+def test_what_has_no_gist_is_remembered_as_before(tmp_path):
+    client = Script(["记一笔。\n→ 做：diary 今天写了点东西", "嗯。"])
+    life = born(tmp_path, client, "M31")
+    life.run(max_steps=2)
+    assert life.self_.today[-1] == "写日记：我写下了。"
+    row = life.memory.conn.execute("select text from episodes where kind='diary'").fetchone()
+    assert row["text"].endswith("我去做了「写日记」：我写下了。")
+

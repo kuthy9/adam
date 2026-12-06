@@ -662,11 +662,14 @@ class Life:
                                                        "source": c.source, "heat": round(c.heat, 3)})
         gist = f"{th.text[:100]} " if th is not None and th.text else ""
         what = f"我去做了「{kind_name(kind)}」：" if th is not None else ""
+        # 记下来的：结果自己带着一句概括的（看市场）记概括，别的照旧记结果的开头。完整的结果在下一刻的“结果”里。
+        # obs 那一栏不给它看，只用来比“这次的结果新不新”，所以照旧存结果本身——存概括的话每一眼都成了没见过的。
+        kept = (res.brief or obs)[:300]
         eid = self.memory.add_episode(
-            f"{gist}{what}{obs[:300]}", now, t, kind=kind, valence=clamp(ap.sign * (0.3 + ap.strength), -1.0, 1.0),
+            f"{gist}{what}{kept}", now, t, kind=kind, valence=clamp(ap.sign * (0.3 + ap.strength), -1.0, 1.0),
             intensity=clamp(0.2 + ap.strength + uneasy), novelty=novelty, source="act" if th is not None else "world",
             costly=costly, obs=obs[:300])
-        self.self_.note_today(f"{kind_name(kind)}：{obs[:60]}")
+        self.self_.note_today(f"{kind_name(kind)}：{kept[:60]}")
         self.meta["recent_kinds"] = (recent + [kind])[-RECENT_KINDS:]
         return {"kind": kind, "expect": round(expected, 3), "known": round(known, 2), "surprise": round(surprise, 3),
                 "novelty": round(novelty, 3), "costly": costly, "episode": eid, "tag": res.tag, "engage": engage,

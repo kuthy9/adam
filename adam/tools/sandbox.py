@@ -44,22 +44,38 @@ class SandboxTool(Tool):
     def __init__(self, world: World):
         self.world = world
         self._last_list: str | None = None   # 上一次给它看的清单（只记在内存里：重启以后的第一眼不说“一样”）
+        self._last_ids: set | None = None    # 上一次清单上的编号：这一次有几件是新的
 
     def run(self, args, ctx):
         op = str(args.get("op") or "")
         slot = self.world.slot(ctx.now)
         if op == "look":
-            text = "\n".join(_brief(o) for o in self.world.opportunities(slot)) or "这会儿市场上没有活。"
+            opps = self.world.opportunities(slot)
+            text = "\n".join(_brief(o) for o in opps) or "这会儿市场上没有活。"
             text = sanitize_external(text)[0]
             # 清单没变就照实说（c3：57–83% 的时候和上一次一字不差，看完有 29–61% 接着再看一眼）。清单照样给全：它要编号才能去做
             same, self._last_list = text == self._last_list, text
-            return ToolResult(True, f"{SAME_AS_LAST}\n{text}" if same else text, external=True, activity="sandbox:look")
+            # 记下来的只是一句概括，不带编号和价钱（0.3.6）：清单过一个钟头就换，原话留在记忆里会被当成现在还在
+            ids, before = {o.id for o in opps}, self._last_ids
+            self._last_ids = ids
+            if not opps:
+                gist = "这会儿市场上没有活。"
+            elif same:
+                gist = f"清单上有 {len(opps)} 件，和上次看的时候一样。"
+            elif before is None:
+                gist = f"清单上有 {len(opps)} 件。"
+            else:
+                fresh = len(ids - before)
+                gist = f"清单上有 {len(opps)} 件，" + (f"{fresh} 件是上次没有的。" if fresh else "没有新的。")
+            return ToolResult(True, f"{SAME_AS_LAST}\n{text}" if same else text, external=True, activity="sandbox:look",
+                              brief=gist)
         if op != "do":
             return ToolResult(False, "只能 look 或 do。", events=["failure"])
         opp = self.world.find(str(args.get("id") or ""), slot)
         if opp is None:
-            return ToolResult(False, _usd(self.world.why_gone(str(args.get("id") or ""), slot)), events=["failure"],
-                              activity="sandbox:none", void=True)
+            oid = str(args.get("id") or "")   # 交过的活又交：打个标记，体检按它数（那句话带着编号和时间，每次不一样）
+            return ToolResult(False, _usd(self.world.why_gone(oid, slot)), events=["failure"],
+                              activity="sandbox:none", void=True, tag="again" if self.world.was_done(oid) else "")
         content = str(args.get("content") or "")[:4000]
         verdict = check_action(opp, content)
         if verdict.status == "illegal":
