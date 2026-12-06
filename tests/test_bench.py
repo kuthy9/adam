@@ -781,3 +781,40 @@ def test_judge_pairs_each_way_against_the_calm_one_and_reports_how_often_it_is_r
     asked = len(judge.asked)
     assert bench.main(["judge", "--name", "j1"], cfg=cfg, client=judge) == 0 and len(judge.asked) == asked     # 评过的不再评
     assert set(key) == {g["group"] for g in got}
+
+
+def test_being_killed_in_the_middle_loses_neither_the_samples_nor_the_count_of_what_was_spent(tmp_path, monkeypatch):
+    """容器被停、进程被杀：已经花钱取到的样本还在；已经花的钱下次接着算进上限。"""
+    bench = _load()
+    cfg = stopped(tmp_path, "t1-a")
+    args = ["run", "--lives", "t1-a", "--name", "k", "--samples", "2", "--runs", "1", "--part", "1", "--workers", "1", "--tmp", str(tmp_path / "w")]
+    out = tmp_path / "logs" / "bench" / "k"
+
+    class Dies(Says):
+        def complete(self, req):
+            if len(self.asked) >= 11:                        # 第六格问到一半，进程没了
+                raise KeyboardInterrupt
+            return super().complete(req)
+
+    with pytest.raises(KeyboardInterrupt):
+        bench.main(args, cfg=cfg, client=Dies(cost=0.01))
+    kept = samples_of(tmp_path, "k")
+    assert len({bench._key(r) for r in kept}) == 5 and len(kept) == 10
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    assert meta["spent"] == pytest.approx(0.10) and meta["lives"] == ["t1-a"]      # 做完的五格花的钱记下了
+    # 接着跑的第一步是把做完的行重写一遍：这一步写到一半又被杀，原来的样本文件原样还在
+    real = bench.save_rows
+
+    def dies(path, rows):
+        real(path, rows[:3])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bench, "save_rows", dies)
+    with pytest.raises(KeyboardInterrupt):
+        bench.main(args, cfg=cfg, client=Says(cost=0.01))
+    assert samples_of(tmp_path, "k") == kept
+    monkeypatch.setattr(bench, "save_rows", real)
+    # 再跑：上限 $0.15，已经花的 $0.10 算在里面——只够再做两格半
+    assert bench.main(args + ["--cap", "0.15"], cfg=cfg, client=Says(cost=0.01)) == 2
+    rows = samples_of(tmp_path, "k")
+    assert rows[:10] == kept and 6 <= len({bench._key(r) for r in rows}) <= 8

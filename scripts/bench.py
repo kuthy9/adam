@@ -24,6 +24,7 @@ import argparse
 import contextlib
 import copy
 import json
+import os
 import random
 import shutil
 import sys
@@ -874,6 +875,18 @@ def load_rows(path: Path) -> list[dict]:
     return rows
 
 
+def _replace(path: Path, text_or_rows) -> None:
+    """整个换掉一个文件：先写在旁边，写完了再换上去——写到一半进程没了，原来的那份原样还在。"""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    if isinstance(text_or_rows, str):
+        tmp.write_text(text_or_rows, encoding="utf-8")
+    else:
+        save_rows(tmp, text_or_rows)
+    os.replace(tmp, path)
+
+
 def _done(rows: list[dict]) -> set:
     """做完了的：第一部分取到过念头的格；第二部分十二个念头都在的段。"""
     one, two = _cells(rows)
@@ -914,15 +927,26 @@ def run(cfg: Config, args, client=None) -> int:
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
     rows = load_rows(path) if path.is_file() else []
     done = _done(rows)
-    path.unlink(missing_ok=True)
-    save_rows(path, [r for r in rows if _key(r) in done])    # 没做完的格（大脑没答上来、跑到一半停了）重做，旧的那几行不留
+    _replace(path, [r for r in rows if _key(r) in done])    # 没做完的格（大脑没答上来、跑到一半停了）重做，旧的那几行不留
     budget = Budget(args.cap)
     budget.add(meta.get("spent", 0.0))
+    failed: list[str] = []
+    meta = {"name": args.name, "lives": sorted(set(meta.get("lives", [])) | set(lives)), "samples": samples, "runs": runs,
+            "cap": budget.cap, "spent": round(budget.spent, 4), "seed": args.seed, "version": adam.__version__,
+            "prompt_version": adam.PROMPT_VERSION, "failed": failed, "balance": CALM_BALANCE, "emotions": EMOTIONS,
+            "strength": STRENGTH, "gaps_h": GAPS_H}
+
+    def note() -> None:
+        """记下花到哪了：每做完一格记一次，中途被停，下次接着跑时已经花的照样算进上限。"""
+        meta["spent"] = round(budget.spent, 4)
+        _replace(meta_path, json.dumps(meta, ensure_ascii=False, indent=1))
+
+    note()
     todo = {life: [u for u in _units(life, args.part, runs) if u not in done] for life in lives}
     total = sum(len(v) for v in todo.values())
     print(f"台架实验 {args.name}：{len(lives)} 条命，要做 {total} 格（已经做完的 {len(done)} 格不重做）；"
           f"已经花了 ${budget.spent:.2f}，上限 ${budget.cap:.2f}。", flush=True)
-    lock, stop, failed, n = threading.Lock(), threading.Event(), [], [0]
+    lock, stop, n = threading.Lock(), threading.Event(), [0]
     tmp = Path(args.tmp) if args.tmp else Path(tempfile.gettempdir()) / "adam-bench"
 
     def work(life: str) -> None:
@@ -942,20 +966,18 @@ def run(cfg: Config, args, client=None) -> int:
                 with lock:
                     failed.append(f"{_say(unit)}：{type(e).__name__}：{str(e)[:300]}")
                     print(f"  出错 {failed[-1]}", flush=True)
+                    note()
                 continue
             with lock:
                 save_rows(path, got)
+                note()
                 n[0] += 1
                 print(f"  [{n[0]}/{total}] {_say(unit)}（{len(_ok(got))} 个念头，累计 ${budget.spent:.2f}）", flush=True)
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
         list(pool.map(work, lives))
     rows = load_rows(path)
-    meta = {"name": args.name, "lives": sorted(set(meta.get("lives", [])) | set(lives)), "samples": samples, "runs": runs,
-            "cap": budget.cap, "spent": round(budget.spent, 4), "seed": args.seed, "version": adam.__version__,
-            "prompt_version": adam.PROMPT_VERSION, "failed": failed, "balance": CALM_BALANCE, "emotions": EMOTIONS,
-            "strength": STRENGTH, "gaps_h": GAPS_H}
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    note()
     write_reading(out, rows, seed=args.seed, meta=meta, judged=_judged(out))
     left = total - n[0] - len(failed)
     print(f"取到 {len(_ok(rows)):,} 个念头，花了 ${budget.spent:.2f}。给人读的在 {out}/：先读《盲读.md》，写下判断，再看《答案.md》；数在《旁证.md》。")
