@@ -54,6 +54,8 @@ class SleepReport:
 
 DAY_START, DAY_END = 6, 22      # 天亮到天黑：这段时间里才会自己醒
 NAP_FROM, NAP_UNTIL = 7, 20     # 白天躺下、又不太困，只是小睡
+# 交出去给别人的事：只有它们算得上“违背了我在乎的东西”
+DELIVERED = ("sandbox:business", "sandbox:academic", "sandbox:creative", "sandbox:patient", "request_account", "http_api")
 
 
 def circadian(hour: float) -> float:
@@ -210,9 +212,16 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
             vi, ei = _idx(item.get("value"), len(values_before)), _idx(item.get("event"), len(events))
             if vi is None or ei is None:
                 continue
-            v = values_before[vi]
-            self_.open_concern(f"我做了违背「{v.text}」的事", events[ei]["kind"], 0.5 + 0.3 * v.weight, "regret", tick)
-            rep.betrayed.append({"value": v.text, "event": events[ei]["id"]})
+            v, e = values_before[vi], events[ei]
+            kind = str(e["kind"] or "")
+            # 只有交出去给别人的事才算得上违背；看、读、记、想不算（c5：8 次里 5 次指的是看市场、读网页、写日记）。
+            # 心事里说清是哪件事：c5-d 不知道指的是哪一单，在日记里琢磨，那篇日记又被判成一次违背。
+            if not (kind in DELIVERED or kind.split(":")[0] in DELIVERED):   # http_api:某个服务 也算
+                continue
+            deed = str(e.get("obs") or e["text"] or "").strip()[:50]
+            said = f"我做了违背「{v.text}」的事：{kind_name(kind)}——{deed}"
+            self_.open_concern(said, kind, 0.5 + 0.3 * v.weight, "regret", tick)
+            rep.betrayed.append({"value": v.text, "event": e["id"], "text": said, "kind": kind})
         for text in _items(data, "carry", 3):
             if isinstance(text, str) and text.strip():
                 self_.open_concern(text.strip()[:200], "", 0.6, "carried", tick)

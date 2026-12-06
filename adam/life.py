@@ -768,8 +768,9 @@ class Life:
         for text in rep.carried:
             self.log.event(t, "concern_open", {"text": text, "about": "", "source": "carried"})
         for item in rep.betrayed:
-            self.log.event(t, "concern_open", {"text": f"我做了违背「{item['value']}」的事", "about": "",
-                                               "source": "regret", "episode": item["event"]})
+            self.log.event(t, "concern_open", {"text": item.get("text") or f"我做了违背「{item['value']}」的事",
+                                               "about": item.get("kind", ""), "source": "regret",
+                                               "episode": item["event"]})
         for text in rep.values_faded:
             self.log.event(t, "value", {"text": text, "how": "faded", "costly": False})
         if rep.chapter:

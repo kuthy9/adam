@@ -215,9 +215,31 @@ def test_betrayal_becomes_a_concern(tmp_path):
     self_.propose_value("不为了钱说假话", day=1, costly=True)
     eid = memory.add_episode("我把文案写得比实际夸张", at(1, 10), 1, kind="sandbox:business", intensity=0.5)
     rep = run(parts, at(1, 23))
-    assert rep.betrayed == [{"value": "不为了钱说假话", "event": eid}]
+    assert [(b["value"], b["event"]) for b in rep.betrayed] == [("不为了钱说假话", eid)]
     regret = [c for c in self_.concerns if c.source == "regret"]
     assert len(regret) == 1 and "不为了钱说假话" in regret[0].text and regret[0].kind == "sandbox:business"
+
+
+def test_a_regret_names_the_deed_and_only_deeds_handed_over_count(tmp_path):
+    """c5（0.3.5）：“我做了违背……的事”四条命开了 8 次，5 次指的是看市场、读网页、写日记；它又不说是哪件事——
+    c5-d 在日记里写“记不清具体是哪一单了”，这篇日记又被判成一次违背。"""
+    reply = {**FULL, "carry": [], "betrayed": [{"value": 1, "event": 1}, {"value": 1, "event": 2}, {"value": 1, "event": 3},
+                                               {"value": 1, "event": 99}]}
+    parts = setup(tmp_path, [reply])
+    memory, self_ = parts[5], parts[6]
+    self_.propose_value("不为了钱说假话", day=1, costly=True)
+    job = memory.add_episode("先交了再说。 我去做了「小市场里的生意活」：客户没付钱。客户说：连书名都没给。", at(1, 10), 1,
+                             kind="sandbox:business", intensity=0.5, obs="客户没付钱。客户说：连书名都没给。")
+    memory.add_episode("那件事我得写清楚。 我去做了「写日记」：我写下了。", at(1, 11), 2, kind="diary", intensity=0.5,
+                       obs="我写下了。")
+    memory.add_episode("看看。 我去做了「去小市场看看」：清单上有 5 件。", at(1, 12), 3, kind="sandbox:look", intensity=0.5,
+                       obs="[research-1]（学术）研究课题")
+    rep = run(parts, at(1, 23))
+    regret = [c for c in self_.concerns if c.source == "regret"]
+    assert len(regret) == 1 and regret[0].kind == "sandbox:business"          # 写日记、看市场不算；编号越界不出错
+    assert regret[0].text == "我做了违背「不为了钱说假话」的事：小市场里的生意活——客户没付钱。客户说：连书名都没给。"
+    assert rep.betrayed == [{"value": "不为了钱说假话", "event": job, "text": regret[0].text, "kind": "sandbox:business"}]
+    assert "sandbox:leisure" not in S.DELIVERED and "request_account" in S.DELIVERED
 
 
 def test_story_only_changes_here_and_keeps_versions(tmp_path):
