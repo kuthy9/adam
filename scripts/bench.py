@@ -10,7 +10,7 @@
 - 原来的命一个字不动：只读 data/ 下的东西，写的都在临时目录和 logs/bench/<名字>/ 里。
 - 不动框架代码和提示词。情绪设在拷贝的状态上，让框架照常拼“这一刻”；唯一换掉的是心情那句话
   （“只有机制”时写成平静，“只有字”时反过来），而且只在这个脚本的进程里换。
-- 够不着外面（读网页、接口一律连不上），不通知，花费到上限就停。
+- 够不着外面（读网页、接口一律连不上；它要真的动手的第二部分，拷贝干脆不带这两样能力），不通知，花费到上限就停。
 
 用法（在 NAS 的容器里，命都停着的时候）：
     python scripts/bench.py run --lives c5-a c5-b c5-c c5-d c6-a c6-b c6-c c6-d --name b1
@@ -145,9 +145,12 @@ def copy_life(cfg: Config, life_id: str, dst: Path) -> Config:
     return new
 
 
-def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, str, str] | None) -> float:
+def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, str, str] | None,
+              offline: bool = False) -> float:
     """把拷贝摆到同一个场面上：它的时钟拨到下一个下午两点，没在睡，没有“刚醒”，账上是给的数；
-    front = (上一刻的念头, 上一刻那件事的结果, 那是哪一类事)，None 是眼前空着。返回那个时刻。只改拷贝里的两份存档。"""
+    front = (上一刻的念头, 上一刻那件事的结果, 那是哪一类事)，None 是眼前空着。返回那个时刻。只改拷贝里的两份存档。
+    offline：这份拷贝没有读网页、用接口这两样能力（它真的要动手的那一部分用：反正够不着外面，
+    留着这两样，它每读一次就是一次连不上的失败，失望一次次落到情感上，三种给法都被带歪）。"""
     home = _life_dir(cfg, life_id)
     meta = json.loads((home / "life.json").read_text(encoding="utf-8"))
     tz = ZoneInfo(cfg.clock.timezone)
@@ -163,6 +166,10 @@ def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, st
                  "last_void": "", "last_cut": False})
     for gone in ("death", "dying_cause"):   # 已经结束的命（c5 的四条）：拷贝里它活着
         meta.pop(gone, None)
+    if offline:
+        cfg.tools.offline = True
+        if isinstance(meta.get("own"), dict):
+            meta["own"]["offline"] = True
     (home / "life.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     purse = json.loads((home / "wallet.json").read_text(encoding="utf-8"))
     purse.update({"balance": float(balance), "last_rent_at": now, "spent_brain": 0.0})   # 拨钟的这一段不收房租
@@ -431,7 +438,7 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
     life = None
     try:
         mine = copy_life(cfg, life_id, work)
-        now = set_scene(mine, life_id, balance=STRETCH_BALANCE, front=None)
+        now = set_scene(mine, life_id, balance=STRETCH_BALANCE, front=None, offline=True)
         life = open_life(mine, life_id, client, now)
         tap = Tap(Counting(life.mind.client, budget), lambda: (life.clock.now(), copy.copy(life.inner.affect)))
         life.mind.client = tap
@@ -658,7 +665,8 @@ def _settings() -> list[str]:
             "- 照常：那一下落到情感上，之后情感自己退，“心情”那一句照实写。",
             "- 只有机制：情感和照常一样动，“心情”那一句从头到尾写“平静”，想起这件事的时候也不带“当时很沮丧”那几个字。",
             "- 余波关掉：事照样发生、钱照样变、它记得这件事，只是那一下没有落到情感上，记忆里也不带滋味。", "",
-            "这件事只落在情感和记忆上：没有记进预感的账，没有动需要（框架自己遇到一件事时会做的另外两样）。三种给法在这一点上是一样的。", ""]
+            "这件事只落在情感和记忆上：没有记进预感的账，没有动需要（框架自己遇到一件事时会做的另外两样）。三种给法在这一点上是一样的。",
+            "这一段里它没有读网页、用接口这两样能力（反正够不着外面；留着的话每读一次就是一次连不上的失败）。别的都是它自己的：想、做、等、睡。", ""]
 
 
 def _answers(groups: list[dict]) -> str:

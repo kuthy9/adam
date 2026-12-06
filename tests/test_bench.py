@@ -428,8 +428,13 @@ def test_what_it_does_in_the_stretch_lands_in_the_copy_and_nothing_reaches_outsi
     cfg = a_life(tmp_path)
     before = digest(tmp_path / "data")
     tried = bench.Closed.tried
-    rows, _ = stretch(bench, cfg, tmp_path, "坏", "照常", brain=Says('去看看那一页。\n→ read_web {"url": "https://example.com/"}'))
-    assert all(r["tool"] == "read_web" and r["result"]["ok"] is False for r in rows) and bench.Closed.tried >= tried + 12
+    # 这一段里它没有读网页、用接口这两样（够不着外面）：清单里没有，写了也只是“没动成”——不是一次次连不上的失败把心情带坏
+    rows, _ = stretch(bench, cfg, tmp_path, "好", "余波关掉", brain=Says('去看看那一页。\n→ read_web {"url": "https://example.com/"}'))
+    assert all("read_web" not in r["system"] and "sandbox" in r["system"] for r in rows)
+    assert all(r["act"] is None and r["missed"] and r["result"] is None for r in rows) and bench.Closed.tried == tried
+    assert all(r["word"] == "" and r["arousal"] < 0.35 for r in rows)
+    one = cell(bench, cfg, tmp_path, None, "平静")[0][0]
+    assert "read_web" in one["system"]                                 # 第一部分什么都不执行：它的能力清单和平常一样
     rows, _ = stretch(bench, cfg, tmp_path, "坏", "照常", brain=Says("看看市场。\n→ sandbox look"))
     assert all(r["act"] == "do" and r["result"]["ok"] is True and r["result"]["activity"] == "sandbox:look" for r in rows)
     assert "我刚才做的那件事的结果" in rows[1]["prompt"]                # 它真的在拷贝的沙盒里看了一眼，下一刻拿到了结果
