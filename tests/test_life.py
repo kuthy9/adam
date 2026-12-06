@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from adam import prompts
 from adam.clock import FakeClock
 from adam.config import Config, LLMConfig
 from adam.genome import Genome, load_genome
@@ -19,9 +20,24 @@ DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [
             "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 
 
-def sim_cfg(tmp_path, **money):
+# 0.3.5 以前的身体（躺下就能睡、夜里睡到天亮、醒 16 小时攒满）。默认用这一版的身体；测旧身体的测试写 old_body=True。
+OLD_BODY = dict(awake_hours_to_full=16.0, sleep_hours_to_clear=8.0, can_sleep_at=0.0, wake_when_rested=False)
+NEW_BODY = dict(awake_hours_to_full=22.0, sleep_hours_to_clear=11.0, can_sleep_at=0.35, wake_when_rested=True)
+
+
+def local(hour, day=2, minute=0):
+    """它那边（多伦多）几点钟的时间戳。"""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime(2026, 12, day, hour, minute, tzinfo=ZoneInfo("America/Toronto")).timestamp()
+
+
+def sim_cfg(tmp_path, old_body=False, **money):
     """模拟时钟 + 沙盒。seed_usd / rent_usd_per_day 设的是沙盒自己的那组数。"""
     cfg = Config()
+    if old_body:
+        for k, v in OLD_BODY.items():
+            setattr(cfg.body, k, v)
     cfg.paths.data_dir = str(tmp_path / "data")
     cfg.paths.logs_dir = str(tmp_path / "logs")
     cfg.clock.simulated = True
@@ -191,7 +207,7 @@ def test_decision_log_keeps_digest_keys_and_adds_evidence_fields(tmp_path):
         assert sum(s["on"] for s in d["stage"]) <= d["slots"]
     acted = [d for d in rows if d["tool"]]
     assert acted and all(d["gut"] and d["appraisal"] and d["result"] for d in acted)
-    assert all(d["version"] == "0.3.5" and d["prompt_version"] == "p8" for d in rows)
+    assert all(d["version"] == "0.3.6" and d["prompt_version"] == "p9" for d in rows)
 
 
 def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
@@ -236,7 +252,9 @@ def test_reaching_for_a_job_that_is_gone_is_not_a_failed_attempt(tmp_path):
 
 def test_restraint_keeps_the_gap_growing(tmp_path):
     client = Script(["还不想睡，再想想。", "再撑一会儿。", "还是不睡。"])
-    life = born(tmp_path, client, "L7")
+    # 傍晚：困意和昼夜一起往上走。（上午不一样：0.3.6 的身体每小时攒 0.045，而昼夜在上午每小时最多退 0.05，
+    # 忍着的那一两个钟头缺口是平的——人上午也这样。）
+    life = born(tmp_path, client, "L7", clock=FakeClock(local(19)))
     life.inner.vitals.sleep_pressure = 0.85
     life.run(max_steps=3)
     d = decisions(life)
@@ -401,7 +419,8 @@ def test_training_samples_written_after_full_sleep(tmp_path):
 
 def test_nap_does_not_consolidate(tmp_path):
     client = Script(["眯一会儿。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
-    life = born(tmp_path, client, "L18")           # 上午九点，不困：只是小睡
+    life = born(tmp_path, client, "L18")           # 上午九点，有点困但不太困：只是小睡
+    life.inner.vitals.sleep_pressure = 0.5
     life.run(max_steps=2)
     assert events(life, "nap") and not events(life, "sleep")
     assert not [c for c in client.calls if c.kind == "consolidate"]
@@ -555,6 +574,7 @@ def test_kill_during_consolidation_sleeps_it_off_and_sorts_that_day_once(tmp_pat
     assert client.calls[0].kind == "thought" and "刚醒" in client.calls[0].prompt     # 重启后睡完剩下的，不在半夜重新整理
     assert clock.now() - before > 4 * 3600 and again.inner.vitals.sleep_pressure < 0.5
     for _ in range(2):
+        clock.advance(6 * 3600)                                                        # 白天过去了（一天只整理一次）
         again.inner.vitals.sleep_pressure = 0.9
         again.run(max_steps=2)
     nights = [c for c in client.calls if c.kind == "consolidate"]
@@ -842,7 +862,9 @@ def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
     assert life.inner.affect.absorbed < -0.1
     easy, _ = with_gig(tmp_path, "L48b", day)
     easy.run(max_steps=20)
-    assert all(d["engage"]["how"] == "" for d in decisions(easy) if d["act"] == "do")  # 不缺钱时做同样的活：不算磨
+    # 不缺钱时做同样的活：不算磨。（0.3.6 起带劲的线是 0.15：这份活本身没什么滋味，但回回挣到钱、心情到了 0.4 以上，
+    # 0.3 × 心情就够到线——心情好的时候做什么都有点劲。体检有“投入地做不超过动作的三成”看着。）
+    assert all(d["engage"]["how"] != "grind" for d in decisions(easy) if d["act"] == "do")
     assert easy.inner.affect.strain == 0 < life.inner.affect.strain
     assert easy.inner.needs["autonomy"] < life.inner.needs["autonomy"]
 
@@ -1123,7 +1145,8 @@ def test_a_life_from_before_these_records_follows_the_config_as_before(tmp_path)
     life = born(tmp_path, Script(["嗯。"] * 2), "L70", cfg=cfg)
     life.run(max_steps=1)
     meta = json.loads((life.data_dir / "life.json").read_text(encoding="utf-8"))
-    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False, "rent_usd_per_day": 0.6}
+    assert meta.pop("own") == {"simulated": True, "life_cap_usd": 0.0, "desk": "", "offline": False, "rent_usd_per_day": 0.6,
+                               "body": NEW_BODY}
     (life.data_dir / "life.json").write_text(json.dumps(meta), encoding="utf-8")     # 0.3.0 存下来的样子
     old = Life.resume("L70", cfg, client=Script(["嗯。"]))
     assert type(old.clock).__name__ == "FakeClock" and old.world is not None and old.run(max_steps=1) == "paused"
@@ -1368,7 +1391,7 @@ def test_a_cut_off_arrow_only_thought_leaves_no_empty_echo(tmp_path):
     words = Cut(["话说到一半，然后", "嗯。"])
     life = born(tmp_path / "w", words, "M14")
     life.run(max_steps=2)
-    assert "刚才我在想：话说到一半，然后……（没想完就断了）" in thoughts(words)[1].prompt   # 有话的照旧
+    assert "刚才我在想：话说到一半，然后……（没想完就断了：一刻最多写得出大约 530 个字）" in thoughts(words)[1].prompt
 
 
 # --- c2 之后 ---
@@ -1705,4 +1728,244 @@ def test_a_lesson_about_reaching_for_what_is_gone_still_comes_back(tmp_path):
     life.run(max_steps=2)
     after = thoughts(client)[1].prompt
     assert "我知道：已经在市场里做过的活再做一遍是白费钱" in after and "落空" not in after and "心里没底" not in after
+
+
+def test_lying_down_when_not_sleepy_does_not_put_it_to_sleep(tmp_path):
+    """0.3.6：不困睡不着。身体只说事实；这不是一件事没做成——不评价，不动预感，不成心事。"""
+    client = Script(["躺一会儿，把时间睡过去。\n→ 歇：睡", "还醒着。"])
+    life = born(tmp_path, client, "L60", cfg=sim_cfg(tmp_path))
+    start = life.clock.now()
+    life.run(max_steps=2)
+    assert [e["kind"] for e in events(life) if e["kind"] in ("sleep", "nap", "wake", "sleepless")] == ["sleepless"]
+    assert life.meta.get("asleep_until") is None and life.clock.now() - start < 3600      # 没有睡过去
+    nxt = thoughts(client)[1].prompt
+    assert prompts.SLEEPLESS in nxt and prompts.SLEEPLESS == "我躺下了，可是不困，睡不着。"
+    assert "我刚才做的那件事的结果" not in nxt                    # 不算一件事的结果：不因此打开“认真想”那一档
+    assert life.gut.to_dict() == {} and life.self_.concerns == []
+    first = decisions(life)[0]
+    assert first["act"] == "sleep"
+    assert prompts.SLEEPLESS in life.self_.today                 # 留在“今天到现在”里：这一天它都知道
+    assert "不困的时候躺下也睡不着" in thoughts(client)[0].system                         # 它生来就知道这件事
+
+
+def test_a_sleepy_body_sleeps_and_wakes_when_rested(tmp_path):
+    client = Script(["困了。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "L61", cfg=sim_cfg(tmp_path), clock=FakeClock(local(19)))
+    life.inner.vitals.sleep_pressure = 0.6
+    life.run(max_steps=2)
+    wake = events(life, "wake")
+    # 晚上七点睡下、困意 0.6：把困意睡干净是 0.6 × 11 = 6.6 小时，凌晨一点多就醒——原来是一律睡到早上六点（11 小时）
+    assert len(wake) == 1 and wake[0]["hours"] == pytest.approx(6.6, abs=0.2)
+    assert events(life, "sleepless") == []
+
+
+def test_a_body_that_can_no_longer_stay_up_still_sleeps(tmp_path):
+    client = Script(["撑着。\n→ 歇：等 60 分钟"] * 3 + ["……"])
+    life = born(tmp_path, client, "L62", cfg=sim_cfg(tmp_path))
+    life.inner.vitals.sleep_pressure, life.inner.vitals.overtime_h = 1.0, 3.5
+    life.run(max_steps=4)
+    col = events(life, "collapse")
+    assert len(col) == 1 and col[0]["hours"] == pytest.approx(1.0 * life.body.sleep_hours_to_clear, abs=0.2)
+    assert life.inner.vitals.overtime_h == 0
+
+
+def test_the_body_is_fixed_at_birth(tmp_path):
+    life = born(tmp_path, Script(["想想。"]), "L63", cfg=sim_cfg(tmp_path))
+    assert life.meta["own"]["body"] == NEW_BODY
+    life.run(max_steps=1)
+    later = sim_cfg(tmp_path, old_body=True)                     # 配置后来改回了老的身体：对它不起作用
+    again = Life.resume("L63", later, client=Script(["接着想。"]), clock=life.clock, transport=PAGE)
+    assert {k: getattr(again.cfg.body, k) for k in NEW_BODY} == NEW_BODY
+
+
+def test_a_life_born_before_0_3_6_keeps_the_body_it_was_born_with(tmp_path):
+    """c5 还活着。0.3.6 以前存下来的命没有“身体”这份记录：钟点是那时的 16 / 8，睡眠照旧规则，处境里讲睡觉的那句
+    也是那时的——哪怕配置已经改成了新的身体（审查查出来的：原来钟点跟着配置变成 22 / 11，那句话对旧身体是假的）。"""
+    old = born(tmp_path, Script(["想想。"]), "L64", cfg=sim_cfg(tmp_path, old_body=True))
+    old.run(max_steps=1)
+    del old.meta["own"]["body"]                                  # 0.3.5 存下来的样子
+    old.save()
+    client = Script(["眯一会儿。\n→ 歇：睡", "醒了。"], other={"consolidate": DAY_JSON})
+    kept = Life.resume("L64", sim_cfg(tmp_path), client=client, clock=old.clock, transport=PAGE)   # 配置已经是 22 / 11
+    assert {k: getattr(kept.cfg.body, k) for k in OLD_BODY} == OLD_BODY
+    assert kept.meta["own"]["body"] == OLD_BODY                  # 第一次接着跑就记下来，以后不再看配置
+    kept.run(max_steps=2)
+    assert events(kept, "sleepless") == [] and len(events(kept, "wake")) == 1     # 不困也睡得着，和以前一样
+    system = thoughts(client)[0].system
+    assert "不困的时候躺下也睡不着" not in system and "什么时候睡由我定，什么时候醒由身体定。" in system
+
+
+def test_what_it_is_told_about_sleep_matches_its_own_body(tmp_path):
+    """切除检验用的身体（两条规则关掉）也一样：身体说的要和它做的对得上。"""
+    cfg = sim_cfg(tmp_path)
+    cfg.body.can_sleep_at, cfg.body.wake_when_rested = 0.0, False
+    client = Script(["想想。"])
+    born(tmp_path, client, "L65", cfg=cfg).run(max_steps=1)
+    assert "什么时候睡由我定，什么时候醒由身体定。" in thoughts(client)[0].system
+    half = sim_cfg(tmp_path / "h")
+    half.body.wake_when_rested = False
+    c2 = Script(["想想。"])
+    born(tmp_path / "h", c2, "L66", cfg=half).run(max_steps=1)
+    assert "不困的时候躺下也睡不着；什么时候醒由身体定。" in thoughts(c2)[0].system
+
+
+class CutFirst(Script):
+    """第一个念头写到长度上限被掐断的大脑；tokens 是它报的输出 token 数（None = 照剧本大脑原来的 10）。"""
+
+    def __init__(self, *a, tokens=None, **kw):
+        super().__init__(*a, **kw)
+        self.tokens = tokens
+
+    def complete(self, req):
+        res = super().complete(req)
+        if req.kind == "thought":
+            res.truncated = len(thoughts(self)) == 1
+            if self.tokens is not None:
+                res.output_tokens = self.tokens
+        return res
+
+
+def test_a_cut_off_thought_is_followed_by_the_fact_and_a_normal_length(tmp_path):
+    """0.3.6：身体说出这一刻能写多长；被掐断的下一刻不给一闪而过的长度。"""
+    client = CutFirst(["想了很长很长的一段，还没写到要做什么", "嗯。"])
+    life = born(tmp_path, client, "M20")
+    life.run(max_steps=2)
+    first, second = thoughts(client)[:2]
+    assert (first.max_tokens, second.max_tokens) == (400, 600)               # 没事发呆是一闪而过；掐断以后是平常的长度
+    assert "这一刻我写得出的话比平常少：大约 530 个字。" in first.prompt     # 能写的比平常少：事先就知道
+    assert "（没想完就断了：一刻最多写得出大约 530 个字）" in second.prompt and "比平常少" not in second.prompt
+    assert decisions(life)[1]["depth"] == "normal" and life.meta["last_cut"] is False
+    arrow = CutFirst(['交。\n→ sandbox {"op": "do", "id": "hold-208", "content": "别在跑步机上', "嗯。"])
+    born(tmp_path / "a", arrow, "M21").run(max_steps=2)
+    assert "那一行没写完就断了，什么都没发生。一刻最多写得出大约 530 个字。" in thoughts(arrow)[1].prompt
+
+
+def test_each_life_measures_its_own_tokens_per_character(tmp_path):
+    """不依赖某一家模型：每个字多少 token 由这条命自己量。大脑不报 token 数、话被掐断、认真想的那一刻都不拿来量。"""
+    talk = "这句话正好十个字整。" * 10                                       # 100 个字
+    assert len(talk) == 100
+    wordy = CutFirst([talk, talk, "嗯。"], tokens=200)                       # 200 token / 100 字；被掐断的那一刻量得最准，也算
+    life = born(tmp_path, wordy, "M22")
+    assert "tokens_per_char" not in life.meta
+    life.run(max_steps=2)
+    assert life.meta["tokens_per_char"] == pytest.approx(0.9 * (0.9 * 0.67 + 0.1 * 2.0) + 0.1 * 2.0, abs=1e-3)
+    silent = Script([talk, talk])                                             # 剧本大脑报 10 个 token：不够 50，不量
+    quiet = born(tmp_path / "q", silent, "M23")
+    quiet.run(max_steps=2)
+    assert "tokens_per_char" not in quiet.meta
+    zero = CutFirst([talk, talk], tokens=0)
+    born(tmp_path / "z", zero, "M24").run(max_steps=2)                        # 不报数：不出错
+
+
+def test_an_old_listing_is_not_remembered_word_for_word(tmp_path):
+    """0.3.6：看市场只在记忆和“今天到现在”里留一句概括；完整的清单只在下一刻的“结果”里。"""
+    client = Script(['看看有什么活。\n→ 做：sandbox {"op": "look"}', "嗯，看到了。", "再想想。"])
+    life = born(tmp_path, client, "M30")
+    life.run(max_steps=3)
+    assert "[research-" in thoughts(client)[1].prompt                         # 下一刻：完整的清单
+    assert "[research-" not in thoughts(client)[2].prompt and "[research-" not in thoughts(client)[2].system
+    assert any(x.startswith("去小市场看看：清单上有") for x in life.self_.today) and not any("[" in x for x in life.self_.today)
+    seen = [r["text"] for r in life.memory.conn.execute("select text from episodes where kind='sandbox:look'").fetchall()]
+    assert len(seen) == 1 and "清单上有" in seen[0] and "[research-" not in seen[0] and "$" not in seen[0]
+    assert "看看有什么活。" in seen[0]                                        # 它自己当时想的照样记着
+
+
+def test_what_has_no_gist_is_remembered_as_before(tmp_path):
+    client = Script(["记一笔。\n→ 做：diary 今天写了点东西", "嗯。"])
+    life = born(tmp_path, client, "M31")
+    life.run(max_steps=2)
+    assert life.self_.today[-1] == "写日记：我写下了。"
+    row = life.memory.conn.execute("select text from episodes where kind='diary'").fetchone()
+    assert row["text"].endswith("我去做了「写日记」：我写下了。")
+
+
+def test_the_hunch_can_be_cut_out(tmp_path):
+    """0.3.6：c5 里 70–83% 的时刻排第一的是预感，94–99% 是同一句“这类事我心里有数”。它有没有把行为带过去，
+    用切除检验看：基因里 loop_gains.hunch 设成 0，预感不上台；默认不变。带不带劲那一句归 passion 管，不受影响。"""
+    day = ["干活。\n→ 做：gig {}"] * 6
+    life, client = with_gig(tmp_path, "M40", day)
+    life.run(max_steps=6)
+    assert any("这类事我心里有数" in c.prompt for c in thoughts(client))
+    cut, quiet = with_gig(tmp_path, "M41", day, genome=Genome(id="g1", loop_gains={"hunch": 0.0}))
+    cut.run(max_steps=6)
+    assert not any("心里有数" in c.prompt for c in thoughts(quiet))
+    assert cut.gut.known("gig") > 1.5 and Genome(id="g").gain("hunch") == 1.0     # 账照样记着，只是不上台
+
+
+def test_lying_awake_changes_nothing_inside(tmp_path):
+    """躺下没睡着不是一件事没做成：那一下不动情感，也不动需要（审查：原来只查了预感和心事）。"""
+    life = born(tmp_path, Script(["躺一会儿。\n→ 歇：睡"]), "M50")
+    life.inner.affect.arousal, life.inner.needs["autonomy"] = 0.45, 0.3
+    life.run(max_steps=1)
+    d = decisions(life)[0]
+    assert events(life, "sleepless")
+    assert round(life.inner.affect.arousal, 3) == d["affect"]["arousal"] and round(life.inner.affect.valence, 3) == d["affect"]["valence"]
+    assert {k: round(v, 3) for k, v in life.inner.needs.items()} == d["needs"]
+
+
+def test_a_tired_moment_says_how_little_it_can_write(tmp_path):
+    """困的时候（不是一闪而过）一个念头能写的也变短：事先说（审查：原来只有 prompts.moment 的单元测试守着）。"""
+    client = Script(["今天真长。"])
+    life = born(tmp_path, client, "M51", clock=FakeClock(local(21)))
+    life.inner.vitals.sleep_pressure = 0.9
+    life.run(max_steps=1)
+    d, req = decisions(life)[0], thoughts(client)[0]
+    assert d["depth"] == "normal" and req.max_tokens < 540
+    from adam.mind import chars_for
+    assert f"这一刻我写得出的话比平常少：大约 {chars_for(req.max_tokens, 0.67)} 个字。" in req.prompt
+
+
+def test_a_deep_thought_is_not_used_to_measure_tokens_per_character(tmp_path):
+    """认真想的那一刻（开着思考的大脑会把思考的 token 也算进输出）不拿来量每个字多少 token。"""
+    talk = "这句话正好十个字整。" * 10
+    client = CutFirst([talk], tokens=900)
+    life = born(tmp_path, client, "M52")
+    life.inner.affect.arousal = 0.75
+    life.run(max_steps=1)
+    assert decisions(life)[0]["depth"] == "deep" and "tokens_per_char" not in life.meta
+
+
+def test_it_sorts_the_day_once_a_day(tmp_path):
+    """睡够了就醒以后，一夜会睡成两觉（审查的真回路试算：精力低的个体整觉每天 1.8 次）。离上一次整理不到半天的那一觉，
+    身体照样睡，但不再整理：整理的钱只花一次，“昨天”也不会变成两觉之间醒着的那两个钟头；这段时间里的事留到下一次一起整理。"""
+    clock = FakeClock(local(21))
+    client = Script(["困了。\n→ 歇：睡", "醒了。", "还是困。\n→ 歇：睡", "又醒了。", "困了。\n→ 歇：睡", "醒了。"],
+                    other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "M53", clock=clock)
+    tidied = lambda: [c for c in client.calls if c.kind == "consolidate"]   # noqa: E731
+    life.memory.add_episode("白天做了件事", clock.now(), 0, intensity=0.5)
+    life.inner.vitals.sleep_pressure = 0.5
+    start = clock.now()
+    life.run(max_steps=2)                                    # 晚上九点睡下：5.5 小时，整理
+    first = events(life, "sleep")[0]
+    assert len(tidied()) == 1 and first["consolidated"] is True
+    assert events(life, "wake")[0]["at"] == pytest.approx(start + 5.5 * 3600, abs=300)   # 醒来的钟点记在日志里（它的时钟）
+    assert life.self_.today[0].startswith("（昨天）")
+    yesterday = life.self_.today[0]
+    life.memory.add_episode("半夜醒着的时候想通了一件事", clock.now(), 2, intensity=0.5)
+    life.inner.vitals.sleep_pressure, life.inner.affect.arousal = 0.4, 0.7
+    life.run(max_steps=2)                                    # 凌晨又睡下，四个多钟头——离上一次整理才五个多钟头
+    second = events(life, "sleep")[1]
+    assert len(tidied()) == 1 and second["consolidated"] is False and second["skipped"] == "recent"
+    assert second["hours"] == pytest.approx(4.5, abs=0.3) and events(life, "nap") == []
+    assert f"我睡了大约 {round(second['hours'])} 小时，刚醒。" in thoughts(client)[3].prompt
+    assert life.self_.today[0] == yesterday                  # 昨天还是昨天
+    before, after = (d["affect"]["arousal"] for d in decisions(life)[2:4])
+    assert after < before - 0.05                             # 睡了一觉，绷着的劲缓了一些（和小睡一样）
+    clock.advance(10 * 3600)
+    life.inner.vitals.sleep_pressure = 0.8
+    life.run(max_steps=2)                                    # 到了下午：离上一次整理过了半天，照常整理，半夜的事也在里面
+    assert len(tidied()) == 2 and "半夜醒着的时候想通了一件事" in tidied()[-1].prompt
+    assert events(life, "sleep")[2]["consolidated"] is True
+
+
+def test_the_old_body_sorts_after_every_long_sleep_as_before(tmp_path):
+    clock = FakeClock(local(21))
+    client = Script(["困了。\n→ 歇：睡", "醒了。", "还是困。\n→ 歇：睡", "又醒了。"], other={"consolidate": DAY_JSON})
+    life = born(tmp_path, client, "M54", cfg=sim_cfg(tmp_path, old_body=True), clock=clock)
+    for pressure in (0.5, 0.9):
+        life.memory.add_episode("做了件事", clock.now(), life.tick, intensity=0.5)
+        life.inner.vitals.sleep_pressure = pressure
+        life.run(max_steps=2)
+    assert [e["consolidated"] for e in events(life, "sleep")] == [True, True]
 

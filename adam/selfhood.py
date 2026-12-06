@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import asdict, dataclass
 
 from .config import SelfConfig
@@ -20,6 +22,7 @@ from .state import clamp
 
 SAME_VALUE = 0.8     # 两句话像到这个程度，算同一条在乎的东西
 TODAY_KEEP = 12
+_TIMES = re.compile(r"^(.*)（(\d+) 次）$", re.S)   # “今天到现在”里连着一样的话：只留一条，标次数
 MAX_HOURS = 24.0
 
 
@@ -225,7 +228,16 @@ class Self:
 
     # --- 今天 ---
     def note_today(self, line: str) -> None:
-        self.today.append((line or "").strip()[:200])
+        """今天到现在又多了一件事。和上一条一样的不另起一条，标上次数（c5：一天看市场三四十次，12 条里好几条是同一句）。"""
+        line = (line or "").strip()[:200]
+        if self.today and line:
+            last = self.today[-1]
+            m = _TIMES.match(last)
+            base, k = (m.group(1), int(m.group(2))) if m else (last, 1)
+            if base == line:
+                self.today[-1] = f"{line}（{k + 1} 次）"
+                return
+        self.today.append(line)
         if len(self.today) > TODAY_KEEP:
             head = self.today[:1] if self.today[0].startswith("（昨天）") else []
             self.today = head + self.today[-(TODAY_KEEP - len(head)):]

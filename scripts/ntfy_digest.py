@@ -163,8 +163,8 @@ def _project(d: dict) -> tuple[str, str] | None:
     return (PROJECT_OPS[op], str(name)) if op in PROJECT_OPS else None
 
 
-def _notable(d: dict) -> str | None:
-    """值得单独看的选择：项目进退、申请账号、重要时刻、睡觉和长时间等待。"""
+def _notable(d: dict, awake: frozenset = frozenset()) -> str | None:
+    """值得单独看的选择：项目进退、申请账号、重要时刻、睡觉和长时间等待。awake：躺下没睡着的那些念头的编号。"""
     when, intent = _when(d.get("time")), _short(d.get("intent"))
     failed = "（没成）" if _dict(d.get("result")).get("ok") is False else ""
     rest = _dict(d.get("rest"))
@@ -175,8 +175,8 @@ def _notable(d: dict) -> str | None:
         return f"· {when} 申请账号{failed}：{intent}"
     if _dict(d.get("params")).get("thinking"):
         return f"· {when}（重要时刻）{intent}"
-    if rest.get("kind") == "sleep":
-        return f"· {when} 去睡：{intent}"
+    if rest.get("kind") == "sleep":   # 0.3.6：不困睡不着（事件 sleepless）——那一刻它躺下了，没睡着
+        return f"· {when} {'躺下没睡着' if d.get('tick') in awake else '去睡'}：{intent}"
     if rest.get("kind") == "wait" and _num(rest.get("minutes")) >= 60:
         return f"· {when} 等 {_num(rest.get('minutes')) / 60:.1f} 小时：{intent}"
     return None
@@ -233,7 +233,8 @@ def compose(life: str, rows: dict) -> tuple[str, str, str] | None:
     lines: list[str] = []
     if problems:
         lines += ["问题："] + problems
-    notable = [n for n in (_notable(d) for d in decisions) if n]
+    awake = frozenset(e.get("tick") for e in events if e.get("kind") == "sleepless")
+    notable = [n for n in (_notable(d, awake) for d in decisions) if n]
     if notable:
         lines.append("重要选择：")
         if len(notable) > 8:

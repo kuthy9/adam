@@ -192,3 +192,18 @@ def test_roundtrip():
     c = again.open_concern("新的", "x", 0.5, "interrupted", 5)
     assert c.id not in [x.id for x in s.concerns]
     assert Self({"values": "garbage", "concerns": [{"bad": 1}]}).values == []
+
+
+def test_the_same_line_twice_in_a_row_is_kept_once_with_a_count():
+    """c5：一天看市场三四十次，“今天到现在”的 12 条里好几条是同一句。连着一样的只留一条，标上次数。"""
+    s = Self()
+    s.note_today("去小市场看看：清单上有 5 件，和上次看的时候一样。")
+    s.note_today("去小市场看看：清单上有 5 件，和上次看的时候一样。")
+    assert s.today == ["去小市场看看：清单上有 5 件，和上次看的时候一样。（2 次）"]
+    s.note_today("去小市场看看：清单上有 5 件，和上次看的时候一样。")
+    assert s.today == ["去小市场看看：清单上有 5 件，和上次看的时候一样。（3 次）"]
+    s.note_today("写日记：我写下了。")
+    s.note_today("去小市场看看：清单上有 5 件，和上次看的时候一样。")       # 中间隔了别的事：另起一条
+    assert len(s.today) == 3 and s.today[-1].endswith("一样。")
+    assert Self(s.to_dict()).today == s.today
+

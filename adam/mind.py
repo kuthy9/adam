@@ -196,7 +196,7 @@ FOGGY = 0.35       # 不清醒到这个程度，只剩一闪念
 
 
 def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamiliar: bool, quiet: bool,
-             clarity: float = 1.0) -> str:
+             clarity: float = 1.0, after_cut: bool = False) -> str:
     """想多深：一闪、平常、认真。两样决定：这件事值不值得认真想（有消息、刚绷紧、钱紧、陌生），
     和它此刻清不清醒。适度紧张、眼前有事时想得最周全；慌到头，值得认真想的事也只剩一闪念。"""
     if clarity < FOGGY:
@@ -204,7 +204,8 @@ def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamili
     if has_message or arousal >= 0.7 or survival_gap >= 0.7 or unfamiliar:
         return "deep" if clarity >= CLEAR else "normal"
     if quiet and arousal < 0.4:
-        return "flash"
+        # 上一刻的话写到一半被掐断：这一刻不给一闪而过的长度（c5：掐断后的下一刻 15–33% 给的正是一闪而过，又断一次）
+        return "normal" if after_cut else "flash"
     return "normal"
 
 
@@ -212,6 +213,13 @@ def tokens_for(depth: str, cfg: MindConfig, clarity: float) -> int:
     """这一刻能写多长：越不清醒（慌、困、长期紧张、身体差）想得越短。"""
     base = {"flash": cfg.flash_tokens, "deep": cfg.deep_tokens}.get(depth, cfg.normal_tokens)
     return max(cfg.min_tokens, round(base * clamp(clarity)))
+
+
+def chars_for(tokens: int, per_char: float) -> int:
+    """这么多 token 大约写得出多少个字（打九折，往下取到整十，至少 10）。per_char：一个字大约多少 token，量不出来就用 0.67。
+    打九折：说的数是按中位数估的，不留余量的话照着写满有一半会被掐断（审查照 c5 的日志重算：47–62%）。"""
+    per_char = per_char if per_char and per_char > 0 else 0.67
+    return max(10, int(tokens / per_char * 0.9) // 10 * 10)
 
 
 class Mind:

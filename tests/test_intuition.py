@@ -129,3 +129,20 @@ def test_mood_tints_the_feeling_but_not_the_ledger():
     assert even.feeling("x", G, tilt=-0.15) == "这类事最近不太顺"            # 怕的时候往坏处想
     assert even.feeling("x", G, tilt=0.15) is None
     assert even.expect("x", G) == before                                   # 账本没动
+
+
+def test_what_it_does_for_its_own_sake_reads_as_absorbing_at_0_15():
+    """c5（0.3.5）：每个个体最带劲的一两类事（自己的项目、日记、作品）分数最高只到 0.12–0.21，线在 0.20，
+    “投入地做”四条命 5 / 0 / 0 / 0 次。0.15：到线的动作 11 / 9 / 11 / 1%，几乎都是自己的项目。"""
+    from adam import affect as A
+    from adam.state import Inner
+
+    def liked(v):
+        gut = Gut()
+        for i in range(6):
+            gut.observe("project", True, 0.0, v, G, i)
+        return gut
+    assert liked(0.16).liking("project") == pytest.approx(0.16) and liked(0.16).taste("project") == "这类事我做着带劲"
+    assert liked(0.14).taste("project") is None
+    assert A.engage(Inner.fresh(G), G, 0.16, pushed=False) == "absorbed"
+    assert A.engage(Inner.fresh(G), G, 0.14, pushed=False) == ""

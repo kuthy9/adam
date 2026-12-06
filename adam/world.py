@@ -264,6 +264,10 @@ class World:
         self.done_info[opp_id] = {"title": title, "tick": int(tick), "energy": float(energy)}
         self.done_info = {k: v for k, v in self.done_info.items() if k in self.done_jobs}
 
+    def was_done(self, opp_id: str) -> bool:
+        """这件活是不是交过了。"""
+        return (opp_id or "") in self.done_jobs
+
     def why_gone(self, opp_id: str, tick: int) -> str:
         """一个编号现在做不了：是哪一种。只说事实，不改世界。
         c3 里“这件事已经不在了”出现 683 次：一半是题了结了还去答，三分之一强是交过的活又交一遍，它分不出是哪一种。"""

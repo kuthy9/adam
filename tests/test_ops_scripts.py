@@ -138,6 +138,22 @@ def test_digest_summarizes_choices_and_problems(tmp_path):
     assert body.index("问题") < body.index("在做")     # 问题放最前面，太长时先截掉次要的
 
 
+def test_digest_does_not_call_lying_awake_going_to_sleep(tmp_path):
+    """0.3.6：不困睡不着。躺下没睡着的那一刻（事件 sleepless）不报成“去睡”——照看它的人会以为它一天睡了十次。"""
+    dg = _load("ntfy_digest")
+    logs = _repo(tmp_path)
+    _write_jsonl(logs / "decisions.jsonl", [
+        _decision(0, "躺一会儿", rest={"kind": "sleep", "minutes": 0}),
+        _decision(1, "困了，这回真睡", rest={"kind": "sleep", "minutes": 0}),
+    ])
+    _write_jsonl(logs / "events.jsonl", [
+        {"tick": 0, "time": "2026-12-01T22:10:00+00:00", "kind": "sleepless", "sleepiness": 0.12},
+        {"tick": 1, "time": "2026-12-01T22:11:00+00:00", "kind": "sleep", "hours": 7.5},
+    ])
+    _, body, _ = dg.build_digest(tmp_path)
+    assert "躺下没睡着：躺一会儿" in body and "去睡：困了，这回真睡" in body and "去睡：躺一会儿" not in body
+
+
 def test_digest_reports_thoughts_cut_off_by_the_length_limit(tmp_path):
     dg = _load("ntfy_digest")
     logs = _repo(tmp_path)

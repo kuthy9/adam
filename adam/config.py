@@ -32,8 +32,12 @@ class LLMConfig:
 
 @dataclass
 class BodyConfig:
-    awake_hours_to_full: float = 16.0     # 醒满这么多小时，困意攒满
-    sleep_hours_to_clear: float = 8.0     # 睡满这么多小时，困意清空
+    # 0.3.6 起 22 / 11（原来 16 / 8）：原来照常过一天，晚上十点困意已经满了，中午前后就“想歇”、下午三点多脑子开始打折。
+    # 清空和攒满还是 1 : 2，每天睡多久没变（居中的个体 8 小时；精力 0.35 的 8.8，0.65 的 7.2）。
+    awake_hours_to_full: float = 22.0     # 醒满这么多小时，困意攒满
+    sleep_hours_to_clear: float = 11.0    # 睡满这么多小时，困意清空
+    can_sleep_at: float = 0.35            # 困意（醒了多久 + 昼夜）到这里才睡得着；0 = 躺下就能睡（0.3.5 以前）
+    wake_when_rested: bool = True         # 困意清了就醒；False = 夜里一律睡到天亮（0.3.5 以前）
     collapse_after_hours: float = 4.0     # 困意满了还硬撑这么久，身体自己昏睡过去
     min_sleep_minutes: float = 20.0
     max_sleep_hours: float = 12.0
@@ -67,6 +71,8 @@ class MindConfig:
     normal_tokens: int = 600
     deep_tokens: int = 1500            # 认真想的时候
     thinking_extra_tokens: int = 4000  # 大脑支持深度思考时，认真想额外给的 token
+    tokens_per_char: float = 0.67      # 一个字大约多少 token：身体告诉它“这一刻写得出大约 N 个字”时用。c5（deepseek）量出来 0.67；
+                                       # 每条命会按自己的大脑接着量（life.json 的 tokens_per_char），这个数只是起点
     min_tokens: int = 240              # 再慌、再困，一个念头至少能写这么长（要够写完一个念头加一行“→”）
     idle_min_minutes: float = 5.0      # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
     idle_max_minutes: float = 30.0     # 没事、心里平静时最多隔多久

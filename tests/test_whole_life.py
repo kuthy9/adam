@@ -56,7 +56,8 @@ def test_example_config_loads_with_brains():
     assert cfg.brain == "" and cfg.brains == {} and cfg.llm.thinking_style == "auto"
     assert (cfg.mind.slots, cfg.mind.idle_min_minutes, cfg.mind.idle_max_minutes) == (7, 5.0, 30.0)
     assert (cfg.world.sandbox_seed_usd, cfg.world.sandbox_rent_usd_per_day) == (8.0, 0.60)
-    assert (cfg.body.awake_hours_to_full, cfg.body.collapse_after_hours) == (16.0, 4.0)
+    assert (cfg.body.awake_hours_to_full, cfg.body.sleep_hours_to_clear, cfg.body.collapse_after_hours) == (22.0, 11.0, 4.0)
+    assert (cfg.body.can_sleep_at, cfg.body.wake_when_rested, cfg.mind.tokens_per_char) == (0.35, True, 0.67)   # 0.3.6
     assert cfg.memory.fade_after_days == 3.0 and cfg.self_.max_values == 5
     text = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
     for key in ("brains:", "mind:", "memory:", "self:", "sandbox_seed_usd", "thinking_style"):
