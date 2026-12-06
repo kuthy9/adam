@@ -214,7 +214,8 @@ docker rm adam-c1                                                 # 全部跑完
   动作只落在拷贝的沙盒里；三种：照常 / 只有机制 / 余波关掉（那一下没有落到情感上），每种 3 遍。
 - **怎么读**：`logs/bench/<名字>/盲读.md` 里是打乱了代号、没有标签的八组（一百四十多个念头，一次读得完的量；其余的在 `盲读-其余.md`），先读、写下判断，再看 `答案.md`；数在 `旁证.md`
   （不是判定，只用来核对）。“只有机制”那一堆给大脑的输入和平静时一字不差的，答案里标着“安慰剂”：读出不一样就是读的人的错觉。
-- **花多少**：八条命全跑大约 3,300 个念头，估计 $5，默认上限 `--cap 8`；花到上限就停，提高 `--cap` 再跑同样的命令接着做，做完的不重做。
+- **花多少、跑多久**：八条命全跑大约 3,300 个念头，估计 $5、两个钟头上下（`--workers 8` 八条命同时做，快一倍）。默认上限 `--cap 8`；
+  花到上限就停，提高 `--cap` 再跑同样的命令接着做，做完的不重做。中途被停也一样：做完一格存一格，花到哪了也记着。
 
 镜像里没有 `scripts/`，跑的时候把它挂进去（下面这些命令还没有在 NAS 上实际验证过，第一次用时留意有没有报错）：
 
@@ -223,7 +224,8 @@ B="docker compose run --rm -v $PWD/scripts:/app/scripts:ro cohort python scripts
 $B run --lives c5-b c6-a --name try --quick            # 先试一下：两条命、每格 3 遍、每种一段 1 遍（十几分钟，几毛钱）
 docker compose run -d --name adam-bench -v $PWD/scripts:/app/scripts:ro cohort \
   python scripts/bench.py run --lives c5-a c5-b c5-c c5-d c6-a c6-b c6-c c6-d --name b1    # 全量，放在后台；docker logs -f adam-bench 看进度
-docker start adam-bench                                 # 中途停了（花到上限以外的原因）：这样接着做
+docker start adam-bench                                 # 中途停了（NAS 重启、docker stop）：这样接着做，做完的不重做
+docker rm adam-bench                                    # 全做完以后删掉这个容器；花到上限停下的，也是删掉它、换一个更大的 --cap 再跑一次上面那条
 $B judge --name b1                                      # 可选：让大模型盲分一遍，只当旁证（几分钱）
 $B report --name b1                                     # 不调用模型，重写《盲读》《答案》《旁证》
 ./scripts/sync_logs.sh                                  # 跑完推上来
