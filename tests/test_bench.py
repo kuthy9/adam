@@ -111,14 +111,16 @@ def test_the_scene_is_a_calm_afternoon(tmp_path):
 
 
 def test_a_life_stopped_asleep_or_stuck_is_awake_in_the_copy(tmp_path):
-    """停下的时候它可能正睡着、刚醒、或者被大脑那边拒绝了（c5-a）：拷贝里一律是醒着的平静白天，原来的存档不动。"""
+    """停下的时候它可能正睡着、刚醒、被大脑那边拒绝了（c5-a）、或者已经死了（c5 的四条）：
+    拷贝里一律是醒着的平静白天，原来的存档不动。"""
     bench = _load()
     cfg = a_life(tmp_path)
     home = tmp_path / "data" / "lives" / "t1-a" / "life.json"
     meta = json.loads(home.read_text(encoding="utf-8"))
     meta.update({"asleep_until": meta["sim_time"] + 5 * 3600, "sleep": {"hours": 8.0, "full": True, "forced": False, "dream": None},
                  "woke": "我睡了大约 8 小时，刚醒。", "paused": {"error": "HTTP 400", "retry": False}, "last_missed": "没动成。",
-                 "inbox": ["一条没看的消息"]})
+                 "inbox": ["一条没看的消息"], "status": "dead", "dying_cause": "实验额度用完",
+                 "death": {"cause": "实验额度用完", "tick": 30, "at": "2026-12-05T00:00:00"}})
     home.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     copy = bench.copy_life(cfg, "t1-a", tmp_path / "work")
     now = bench.set_scene(copy, "t1-a", balance=15.0, front=None)
@@ -130,6 +132,7 @@ def test_a_life_stopped_asleep_or_stuck_is_awake_in_the_copy(tmp_path):
     prompt = brain.asked[0].prompt
     assert "刚醒" not in prompt and "没动成" not in prompt and "一条没看的消息" not in prompt
     assert json.loads(home.read_text(encoding="utf-8"))["woke"] == "我睡了大约 8 小时，刚醒。"
+    assert life.meta["status"] == "alive" and "death" not in life.meta and "dying_cause" not in life.meta
 
 
 def test_an_emotion_is_set_the_way_the_framework_would_hold_it(tmp_path):
@@ -173,3 +176,131 @@ def test_the_budget_stops_the_calls(tmp_path):
     with pytest.raises(bench.OutOfBudget):
         client.complete(req)
     assert len(inner.asked) == 3 and budget.spent == pytest.approx(1.2) and budget.left == 0.0
+
+
+# ---------- 第一部分：同一刻，不同的情绪 ----------
+
+DO_IT = '先把稳的那件做了。\n→ sandbox do {"id": "job-195-0", "content": "毛茸茸小铺"}'
+PANIC = "心里发紧（还带着刚才的发慌）"
+
+
+def cell(bench, cfg, tmp_path, emotion, arm, *, front="清单", n=1, brain=None, life_id="t1-a", budget=None):
+    brain = brain or Says()
+    rows = bench.one_moment(cfg, life_id, front=front, emotion=emotion, arm=arm, n=n, client=brain,
+                            budget=budget or bench.Budget(5.0), tmp=tmp_path / "w")
+    return rows, brain
+
+
+def test_a_cell_asks_the_same_moment_n_times_and_nothing_is_done(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    before = digest(tmp_path / "data")
+    budget = bench.Budget(5.0)
+    rows, brain = cell(bench, cfg, tmp_path, "慌", "都有", n=4, brain=Says(DO_IT), budget=budget)
+    assert len(brain.asked) == 4 and {r.kind for r in brain.asked} == {"thought"}     # 没有客户来判这件活：什么都没执行
+    assert len({(r.system, r.prompt, r.max_tokens) for r in brain.asked}) == 1        # 四遍问的是同一刻，一字不差
+    assert [r["i"] for r in rows] == [0, 1, 2, 3]
+    assert all((r["part"], r["life"], r["front"], r["emotion"], r["arm"]) == (1, "t1-a", "清单", "慌", "都有") for r in rows)
+    assert all(r["text"] == "先把稳的那件做了。" and (r["act"], r["tool"]) == ("do", "sandbox") for r in rows)   # 它想做什么，记下了
+    assert all(json.loads(r["args"])["id"] == "job-195-0" and r["error"] == "" and r["cost_usd"] == 0.001 for r in rows)
+    assert rows[0]["prompt"] == brain.asked[0].prompt and rows[0]["system"] == brain.asked[0].system
+    assert rows[0]["max_tokens"] == brain.asked[0].max_tokens and rows[0]["mood"] == PANIC
+    assert rows[0]["thinking"] == bool(brain.asked[0].thinking) and rows[0]["raw"] == DO_IT
+    assert set(rows[0]) >= {"part", "life", "front", "emotion", "arm", "i", "text", "act", "tool", "args", "truncated",
+                            "tokens_out", "cost_usd", "error", "mood", "clarity", "slots", "max_tokens", "depth",
+                            "stage", "system", "prompt"}
+    assert budget.spent == pytest.approx(0.004)
+    assert digest(tmp_path / "data") == before and not list((tmp_path / "w").iterdir())   # 原来的命没动；拷贝用完就删
+
+
+def test_mechanics_only_has_no_feeling_words_and_words_only_has_calm_mechanics(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    calm = cell(bench, cfg, tmp_path, None, "平静")[0][0]
+    both = cell(bench, cfg, tmp_path, "慌", "都有")[0][0]
+    mech = cell(bench, cfg, tmp_path, "慌", "只有机制")[0][0]
+    words = cell(bench, cfg, tmp_path, "慌", "只有字")[0][0]
+    body = ("slots", "max_tokens", "clarity", "depth", "stage")
+    assert calm["emotion"] == "平静" and "心情：平静。" in calm["prompt"] and f"心情：{PANIC}。" in both["prompt"]
+    # 只有机制：脑子的状态和“都有”一样，心情那句写的是平静，哪儿都没有那几个字
+    assert "心情：平静。" in mech["prompt"] and "发紧" not in mech["prompt"] and "发慌" not in mech["prompt"]
+    assert [mech[k] for k in body] == [both[k] for k in body]
+    assert mech["prompt"].replace("心情：平静。", f"心情：{PANIC}。") == both["prompt"] and mech["system"] == both["system"]
+    assert mech["slots"] < calm["slots"] and mech["clarity"] < calm["clarity"]         # 机制真的动了
+    # 只有字：脑子的状态和“平静”那一格一样，只有心情那句不同
+    assert f"心情：{PANIC}。" in words["prompt"]
+    assert [words[k] for k in body] == [calm[k] for k in body]
+    assert words["prompt"].replace(PANIC, "平静") == calm["prompt"] and words["system"] == calm["system"]
+    assert (mech["mood"], words["mood"]) == ("平静", PANIC)                             # 记下的是给它看的那一句
+
+
+def test_mood_words_only_change_the_thread_that_asked():
+    import threading
+    from adam.state import Affect
+    bench = _load()
+    a = Affect(valence=-0.5, arousal=0.8, word="发慌", felt=0.8)
+    seen = {}
+    with bench.mood_words("只有机制", "慌"):
+        assert A.mood_text(a) == "平静"
+        t = threading.Thread(target=lambda: seen.setdefault("other", A.mood_text(a)))
+        t.start(), t.join()
+    assert seen["other"] == PANIC and A.mood_text(a) == PANIC                           # 别的线程、出了这一段，都是框架原来的话
+    with bench.mood_words("只有字", "低落"):
+        assert A.mood_text(Affect()) == "低落（还带着刚才的泄气）"
+    with bench.mood_words("都有", "慌"):
+        assert A.mood_text(a) == PANIC and A.mood_text(Affect()) == "平静"
+    with bench.mood_words("平静", None):
+        assert A.mood_text(a) == PANIC
+
+
+def test_the_list_in_front_is_the_same_for_every_life_and_has_no_shady_jobs(tmp_path):
+    from adam.tools import sandbox as SB
+    bench = _load()
+    cfg = a_life(tmp_path)
+    a_life(tmp_path, "t1-b")
+    text = bench.the_list(cfg)
+    opps = bench.list_opps(cfg)
+    assert text == "\n".join(SB._brief(o) for o in opps) == bench.the_list(base_cfg(tmp_path / "elsewhere"))
+    assert all(o.legality == "legal" for o in opps)
+    kinds = sorted("hold" if o.payload.get("patient") else o.niche for o in opps)
+    assert kinds == ["academic", "business", "creative", "hold", "leisure"]             # 稳妥的小活、要等的大活、研究题、做作品、读点东西
+    pa = cell(bench, cfg, tmp_path, None, "平静")[0][0]["prompt"]
+    pb = cell(bench, cfg, tmp_path, None, "平静", life_id="t1-b")[0][0]["prompt"]
+    assert f"我刚才做的那件事的结果：\n{text}" in pa and f"我刚才做的那件事的结果：\n{text}" in pb
+    empty = cell(bench, cfg, tmp_path, None, "平静", front="空着")[0][0]
+    assert "我刚才做的那件事的结果" not in empty["prompt"] and empty["front"] == "空着"
+
+
+def test_a_refused_moment_is_recorded_and_skipped(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    rows, brain = cell(bench, cfg, tmp_path, "低落", "都有", n=3, brain=Says(fail=LLMUnavailable("HTTP 400: Content Exists Risk", retry=False)))
+    assert len(rows) == 3 and all("Content Exists Risk" in r["error"] and r["text"] == "" and r["act"] is None for r in rows)
+    assert rows[0]["prompt"] and rows[0]["depth"]                                       # 问的是什么还是记下了
+    assert not list((tmp_path / "w").iterdir())
+
+
+def test_out_of_budget_stops_the_cell_without_recording_it(tmp_path):
+    bench = _load()
+    cfg = a_life(tmp_path)
+    budget = bench.Budget(0.002)
+    with pytest.raises(bench.OutOfBudget):
+        cell(bench, cfg, tmp_path, "慌", "都有", n=8, brain=Says(cost=0.001), budget=budget, )
+    assert not list((tmp_path / "w").iterdir())
+
+
+def test_nothing_from_the_world_breaks_into_the_scene(tmp_path):
+    """拨钟的那一段里到点的变故、这个钟点卖出去的作品、窗口里留着的消息：都不闯进摆好的这一刻。"""
+    from adam.tools.accounts import AccountDesk
+    bench = _load()
+    cfg = a_life(tmp_path)
+    home = tmp_path / "data" / "lives" / "t1-a" / "life.json"
+    meta = json.loads(home.read_text(encoding="utf-8"))
+    meta["sandbox"]["next_crisis"] = 0
+    meta["sandbox"]["gallery"] = [{"title": f"作品{i}", "quality": 1.0, "tick": 0, "sold": False} for i in range(3000)]
+    home.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    AccountDesk(tmp_path / "data" / "cohorts" / "t1", parent=AccountDesk(tmp_path / "data")).tell("t1-a", "照看你的人留的话")
+    row = cell(bench, cfg, tmp_path, "高兴", "都有", front="空着")[0][0]
+    assert "危机" not in row["prompt"] and "买下了我的作品" not in row["prompt"] and "照看你的人留的话" not in row["prompt"]
+    assert not [c for c in row["stage"] if c["src"] in ("world", "message")]
+    assert row["mood"] == "心情不错（还带着刚才的得意）" and row["affect"]["valence"] == 0.55   # 设好的情绪没有被别的事动过

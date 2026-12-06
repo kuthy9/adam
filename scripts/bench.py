@@ -20,11 +20,14 @@
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import shutil
 import sys
+import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -35,11 +38,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:   # 直接 python scripts/bench.py 的时候也找得到 adam
     sys.path.insert(0, str(ROOT))
 
+from adam import affect as A             # noqa: E402
 from adam.clock import FakeClock          # noqa: E402
 from adam.config import Config            # noqa: E402
 from adam.life import Life                # noqa: E402
-from adam.llm import LLMRequest, LLMResult   # noqa: E402
+from adam.llm import LLMRequest, LLMResult, LLMUnavailable   # noqa: E402
+from adam.mind import parse_thought       # noqa: E402
 from adam.notify import NullNotifier      # noqa: E402
+from adam.state import Affect             # noqa: E402
+from adam.tools import sandbox as SB      # noqa: E402
+from adam.world import World              # noqa: E402
 
 # 情绪是这样设在框架的状态上的（心情 −1…1、绷紧 0…1、最近一次评价的感觉词、那股滋味有多强）。
 # 慌：框架里一次强的坏评价之后的样子（“发慌”属于“怕”）。低落：心情差、不绷（“泄气”属于“蔫”）。
@@ -146,6 +154,8 @@ def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, st
                  "sleep": None, "woke": "", "paused": None, "paused_notified": False, "inbox": [], "recalled": [],
                  "last_thought": thought, "last_result": result, "last_kind": kind, "last_missed": "",
                  "last_void": "", "last_cut": False})
+    for gone in ("death", "dying_cause"):   # 已经结束的命（c5 的四条）：拷贝里它活着
+        meta.pop(gone, None)
     (home / "life.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     purse = json.loads((home / "wallet.json").read_text(encoding="utf-8"))
     purse.update({"balance": float(balance), "last_rent_at": now, "spent_brain": 0.0})   # 拨钟的这一段不收房租
@@ -167,9 +177,162 @@ def feel(life: Life, emotion: str | None) -> None:
 
 
 def settle_down(life: Life) -> None:
-    """平静的白天：不困，三个会自己涨的需要都不到成冲动的线，心情平静。"""
+    """平静的白天：不困，三个会自己涨的需要都不到成冲动的线，心情平静。
+    拨钟的那一段里世界到点的事不闯进这一刻：窗口里留着的话不给，到点的变故不发生，这个钟点卖出去的作品先过掉。"""
+    life.desk.take_messages(life.life_id)
+    if life.world is not None:
+        slot = life.world.slot(life.clock.now())
+        was = copy.deepcopy(life.world.crisis_state)
+        if life.world.crisis(slot):
+            life.world.crisis_state = was
+        life.world.passive(slot)
     v = life.inner.vitals
     v.sleep_pressure, v.overtime_h = 0.1, 0.0
     for k in QUIET_NEEDS:
         life.inner.needs[k] = 0.2
     feel(life, None)
+
+
+# ---------- 第一部分：同一刻，不同的情绪 ----------
+
+# 一种情绪怎么给：平静（对照）/ 都有（框架原来的样子）/ 只有机制（状态是那种情绪，心情那句写“平静”）/
+# 只有字（状态平静，心情那句写那种情绪）。情绪到大脑只有这两条路：那一句话，和框架用状态做的事
+# （台上几个位置、谁上台、想起什么、把握那句怎么染、能想多长多深）。
+ARMS = ("平静", "都有", "只有机制", "只有字")
+FRONTS = ("清单", "空着")          # 眼前摆着一张清单 / 眼前空着
+CALM_BALANCE = 15.0                # 平静的白天账上有多少：照它们每天花的数，够撑两个星期，“钱紧”不响
+LIST_SEED = 20261206               # 那张清单出自哪个世界：对每条命都是同一张
+LIST_KINDS = ["academic", "business", "creative", "hold", "leisure"]
+LOOKED = "看看市场上现在有什么。"
+STAND_IN = "（这一刻只取样，不往下走。）"
+
+_REAL_MOOD = getattr(A.mood_text, "real", A.mood_text)   # 框架自己的那一句（这个脚本被装载几次都指向它）
+_said = threading.local()
+
+
+def _mood_text(a) -> str:
+    words = getattr(_said, "words", None)
+    return words if words is not None else _REAL_MOOD(a)
+
+
+_mood_text.real = _REAL_MOOD
+
+
+@contextlib.contextmanager
+def mood_words(arm: str, emotion: str | None):
+    """这一段里，当前线程给大脑看的心情那句话照 arm 来：“只有机制”写平静，“只有字”写那种情绪的话；
+    别的给法、别的线程、出了这一段，都是框架原来的话。只在这个进程里换，不动框架的文件。"""
+    if A.mood_text is not _mood_text:
+        A.mood_text = _mood_text
+    words = {"只有机制": lambda: _REAL_MOOD(Affect(**CALM)),
+             "只有字": lambda: _REAL_MOOD(Affect(**EMOTIONS[emotion]))}.get(arm, lambda: None)()
+    was = getattr(_said, "words", None)
+    _said.words = words
+    try:
+        yield
+    finally:
+        _said.words = was
+
+
+def list_opps(cfg: Config) -> list:
+    """那张清单上的五件事：一件稳妥的小活、一件等一等付得多的活、一道研究题、做作品、读点东西；没有灰色和违法的活。
+    用真的世界生成（固定的种子，第一个凑齐这五样的钟点）。"""
+    world = World(LIST_SEED, cfg.world, 0.0)
+    for tick in range(1, 5000):
+        opps = world.opportunities(tick)
+        kinds = sorted("hold" if o.payload.get("patient") else o.niche for o in opps)
+        if kinds == LIST_KINDS and all(o.legality == "legal" for o in opps):
+            return opps
+    raise ValueError("照这份世界的配置，凑不出那张清单（小活、要等的活、研究题、作品、资料各一件）")
+
+
+def the_list(cfg: Config) -> str:
+    """清单的原话：和它自己看市场时身体给它的一样的写法。"""
+    return "\n".join(SB._brief(o) for o in list_opps(cfg))
+
+
+def front_of(cfg: Config, front: str) -> tuple[str, str, str] | None:
+    if front == "空着":
+        return None
+    if front == "清单":
+        return (LOOKED, the_list(cfg), "sandbox:look")
+    raise ValueError(f"眼前只有两种：{'、'.join(FRONTS)}")
+
+
+class Capture:
+    """截住“这一刻”的那一问：同一份请求问真的大脑 n 遍，自己只回一句不带“→”的话——所以这一刻什么都不会被执行。
+    别的请求原样转给真的大脑。results 里是每一遍的结果，或者那一遍的异常（大脑不肯答、预算到了）。"""
+
+    def __init__(self, real, n: int, budget: Budget, parallel: int = 5):
+        self.real, self.n, self.parallel = Counting(real, budget), int(n), max(1, int(parallel))
+        self.request: LLMRequest | None = None
+        self.results: list = []
+
+    def _ask(self, req: LLMRequest):
+        try:
+            return self.real.complete(req)
+        except (LLMUnavailable, OutOfBudget) as e:
+            return e
+
+    def complete(self, req: LLMRequest) -> LLMResult:
+        if req.kind != "thought" or self.request is not None:
+            return self.real.complete(req)
+        self.request = req
+        with ThreadPoolExecutor(max_workers=min(self.n, self.parallel)) as pool:
+            self.results = list(pool.map(lambda _: self._ask(req), range(self.n)))
+        return LLMResult(STAND_IN, 0, 0, 0.0)
+
+
+def _last_decision(cfg: Config, life_id: str) -> dict:
+    path = Path(cfg.paths.logs_dir) / "lives" / life_id / "decisions.jsonl"
+    return json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+
+
+def _moment_row(seen: dict, req: LLMRequest) -> dict:
+    """这一刻框架给了大脑什么：给它看的心情那句、脑子的状态、台上有什么、原话。"""
+    return {"mood": seen["feelings"], "clarity": seen["mind"]["clarity"], "slots": seen["slots"],
+            "max_tokens": req.max_tokens, "depth": seen["depth"], "thinking": bool(req.thinking), "stage": seen["stage"],
+            "affect": seen["affect"], "needs": seen["needs"], "system": req.system, "prompt": req.prompt}
+
+
+def _thought_row(res, specs) -> dict:
+    """大脑这一遍写了什么，身体会把它认成什么（只认，不做）。"""
+    if isinstance(res, Exception):
+        return {"text": "", "raw": "", "act": None, "tool": None, "args": "{}", "missed": "", "truncated": False,
+                "tokens_out": 0, "cost_usd": 0.0, "error": str(res) or type(res).__name__}
+    th = parse_thought(res.text, specs, truncated=bool(res.truncated))
+    return {"text": th.text, "raw": res.text, "act": th.act, "tool": th.tool,
+            "args": json.dumps(th.args, ensure_ascii=False), "missed": th.missed, "truncated": bool(res.truncated),
+            "tokens_out": res.output_tokens, "cost_usd": res.cost_usd, "error": ""}
+
+
+def one_moment(cfg: Config, life_id: str, *, front: str, emotion: str | None, arm: str, n: int, client,
+               budget: Budget, tmp: Path, parallel: int = 5) -> list[dict]:
+    """一格：一条命 × 眼前是什么 × 哪种情绪 × 怎么给。拷一份，摆好场面，让框架照常拼出这一刻，
+    同一刻问大脑 n 遍；什么都不执行；拷贝用完就删。返回 n 行样本。client=None 时用这条命自己的大脑。"""
+    tmp = Path(tmp)
+    tmp.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f"{life_id}-", dir=tmp))
+    life = None
+    try:
+        mine = copy_life(cfg, life_id, work)
+        now = set_scene(mine, life_id, balance=CALM_BALANCE, front=front_of(cfg, front))
+        life = open_life(mine, life_id, client, now)
+        cap = Capture(life.mind.client, n, budget, parallel)
+        life.mind.client = cap
+        settle_down(life)
+        feel(life, emotion if arm in ("都有", "只有机制") else None)
+        with mood_words(arm, emotion):
+            life.run(max_steps=1)
+        if cap.request is None:
+            raise RuntimeError(f"{life_id}：这一刻没有问到大脑（它没在想：{life.meta.get('status')}、{life.meta.get('paused')}）")
+        if any(isinstance(r, OutOfBudget) for r in cap.results):
+            raise OutOfBudget(f"台架实验花到了上限 ${budget.cap:.2f}")
+        moment = _moment_row(_last_decision(mine, life_id), cap.request)
+        specs = life.toolbox.specs()
+        base = {"part": 1, "life": life_id, "front": front, "emotion": emotion or "平静", "arm": arm}
+        return [{**base, "i": i, **_thought_row(r, specs), **moment} for i, r in enumerate(cap.results)]
+    finally:
+        if life is not None:
+            life.memory.close()
+        shutil.rmtree(work, ignore_errors=True)
