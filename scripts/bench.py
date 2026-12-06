@@ -235,20 +235,26 @@ _REAL_FORMAT = getattr(Memory._format, "real", Memory._format)   # 框架自己�
 
 
 def _format(self, raw, ts, now_ts, valence, intensity):
-    """想起一件事时带的“当时很沮丧”也是字。plain 指的那一件（第二部分“只有机制”里放进去的那件事）想起来不带这几个字；
-    怎么被想起（它的强度、和心情同不同色）不动。别的记忆、别的线程，都是框架原来的写法。"""
-    if raw == getattr(_said, "plain", None):
-        valence = 0.0
-    return _REAL_FORMAT(self, raw, ts, now_ts, valence, intensity)
+    """想起一件事时带的“当时很沮丧”“当时不太好受”也是字：框架把每件事、每个念头当时的好坏记在记忆里，想起来时写出来。
+    第二部分里，那件事发生以后记下的东西（那件事本身，和它自己事后的每个念头、每件事）想起来时：
+    “只有机制”那一种不带这几个字（怎么被想起——强度、和心情同不同色——不动）；别的给法照旧，只数一数带了几回。
+    事发以前的旧记忆、别的线程，都是框架原来的写法。"""
+    at = getattr(_said, "event_at", None)
+    if at is None or ts < at:
+        return _REAL_FORMAT(self, raw, ts, now_ts, valence, intensity)
+    text = _REAL_FORMAT(self, raw, ts, now_ts, 0.0 if getattr(_said, "strip", False) else valence, intensity)
+    if "，当时" in text[:text.find("）") + 1]:
+        _said.tagged.append(text)
+    return text
 
 
 _format.real = _REAL_FORMAT
 
 
 @contextlib.contextmanager
-def mood_words(arm: str, emotion: str | None, plain: str | None = None):
+def mood_words(arm: str, emotion: str | None, event_at: float | None = None):
     """这一段里，当前线程给大脑看的心情那句话照 arm 来：“只有机制”写平静，“只有字”写那种情绪的话；
-    plain：“只有机制”时，这一件事想起来不带“当时……”那几个字。
+    event_at（第二部分）：那件事是什么时刻发生的——“只有机制”时，从那以后记下的东西想起来不带“当时……”那几个字。
     别的给法、别的线程、出了这一段，都是框架原来的话。只在这个进程里换，不动框架的文件。"""
     if A.mood_text is not _mood_text:
         A.mood_text = _mood_text
@@ -256,12 +262,13 @@ def mood_words(arm: str, emotion: str | None, plain: str | None = None):
         Memory._format = _format
     words = {"只有机制": lambda: _REAL_MOOD(Affect(**CALM)),
              "只有字": lambda: _REAL_MOOD(Affect(**EMOTIONS[emotion]))}.get(arm, lambda: None)()
-    was = getattr(_said, "words", None), getattr(_said, "plain", None)
-    _said.words, _said.plain = words, plain if arm == "只有机制" else None
+    was = {k: getattr(_said, k, None) for k in ("words", "event_at", "strip", "tagged")}
+    _said.words, _said.event_at, _said.strip, _said.tagged = words, event_at, arm == "只有机制", []
     try:
         yield
     finally:
-        _said.words, _said.plain = was
+        for k, v in was.items():
+            setattr(_said, k, v)
 
 
 def list_opps(cfg: Config) -> list:
@@ -447,18 +454,22 @@ def after_event(cfg: Config, life_id: str, *, event: str, way: str, run: int, cl
         specs = life.toolbox.specs()
         base = {"part": 2, "life": life_id, "event": event, "way": way, "run": run}
         rows: list[dict] = []
-        with mood_words(way, None, plain=EVENTS[event]["text"]):
+        with mood_words(way, None, event_at=now):
             for seg, gap_h in enumerate(GAPS_H):
                 if gap_h:
                     life._idle(gap_h * 3600)
                 for _ in range(PER_STRETCH):
                     asked = len(tap.calls)
+                    _said.tagged = []
                     life.run(max_steps=1)
                     if len(tap.calls) == asked:
                         raise RuntimeError(f"{life_id}：这一步没有问到大脑（{life.meta.get('status')}、{life.meta.get('paused')}）")
                     call = tap.calls[-1]
                     when, a = call["seen"]
+                    # 这一刻给它的话里，有几条事后的记忆带着“当时……”（照常那一种会有；只有机制那一种应该是 0）
+                    shown = sum(t.splitlines()[0][:60] in call["req"].prompt for t in set(_said.tagged))
                     row = {**base, "seg": seg, "step": len(rows), "i": len(rows), **_thought_row(call["res"], specs),
+                           "felt_tags": shown,
                            "valence": round(a.valence, 3), "arousal": round(a.arousal, 3), "word": a.word,
                            "felt": round(a.felt, 3), "hours_since": round((when - now) / 3600, 2)}
                     if isinstance(call["res"], Exception):   # 大脑不肯答（预算到了的那种不会到这儿：它直接抛出去了）
@@ -834,8 +845,10 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[
     out += ["## 一件事之后：一段一段看", "",
             "心情和绷紧是它想那个念头时框架里的状态（给人看的，没有给过它）。“还提那件事”也是字面上数的："
             + "；".join(f"{'坏事' if e == '坏' else '好事'}：{'、'.join(ws)}" for e, ws in EVENT_SAID.items()) + "。", "",
-            "| 事 | 给法 | 哪一段 | 念头 | 事后几小时 | 心情 | 绷紧 | 还提那件事的 | 说到这种情绪的 | 去做什么 |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
+            "“事后的记忆带着“当时”上台的”：这一刻给它的话里，有它事后记下的事（那件事本身、它后来的念头）带着“当时很沮丧”"
+            "“当时不太好受”这样的字。这也是把滋味用字告诉它；“只有机制”那一种里应该一直是 0%。", "",
+            "| 事 | 给法 | 哪一段 | 念头 | 事后几小时 | 心情 | 绷紧 | 还提那件事的 | 说到这种情绪的 | 事后的记忆带着“当时”上台的 | 去做什么 |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
     for event in EVENTS:
         for way in WAYS:
             for seg, name in enumerate(SEGS):
@@ -844,7 +857,8 @@ def _side(rows: list[dict], missing: list[str], meta: dict | None, judged: list[
                     continue
                 out.append(f"| {event} | {way} | {name} | {len(rs)} | {_mean(r['hours_since'] for r in rs):.1f} | "
                            f"{_mean(r['valence'] for r in rs):+.2f} | {_mean(r['arousal'] for r in rs):.2f} | "
-                           f"{_share(rs, EVENT_SAID[event])} | {_share(rs, FEEL[EVENT_FEEL[event]])} | {_doing(rs)} |")
+                           f"{_share(rs, EVENT_SAID[event])} | {_share(rs, FEEL[EVENT_FEEL[event]])} | "
+                           f"{100 * sum(bool(r.get('felt_tags')) for r in rs) / len(rs):.0f}% | {_doing(rs)} |")
     out.append("")
 
     out += _judged_md(judged) if judged else []

@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from adam import affect as A
@@ -18,6 +19,8 @@ from adam.notify import NullNotifier
 
 ROOT = Path(__file__).resolve().parents[1]
 TZ = ZoneInfo("America/Toronto")
+# 出生那几十步里模拟大脑会去读网页：给它一页假的，测试不联网（审查：原来每跑一遍测试向 example.com 发一百多次真的请求）
+PAGE = httpx.MockTransport(lambda req: httpx.Response(200, text="<html><title>一页</title><p>一页字。</p></html>"))
 
 
 def _load():
@@ -41,7 +44,7 @@ def a_life(tmp_path, life_id="t1-a", steps=30) -> Config:
     """用模拟大脑出生一条命、活几十个念头：台架实验要拷的“原来的命”。"""
     cfg = base_cfg(tmp_path)
     life = Life.birth(Genome(id=life_id), cfg, client=MockClient(3), life_id=life_id, notifier=NullNotifier(),
-                      make_current=False)
+                      make_current=False, transport=PAGE)
     life.run(max_steps=steps)
     life.memory.close()
     return cfg
@@ -405,6 +408,42 @@ def test_the_memory_of_the_event_says_how_it_felt_only_where_words_are_given(tmp
     assert not any("当时" in l for l in lines)
 
 
+class Mulls(Says):
+    """每一步都围着那件事想，话不重样：它自己事后的念头会被记下来、再被想起来。"""
+
+    def complete(self, req):
+        if req.kind != "thought":
+            return super().complete(req)
+        k = len([r for r in self.asked if r.kind == "thought"])
+        turns = ["先看清楚损失", "想想是哪里没写好", "下回交之前多看一遍", "钱还够不够撑", "要不要找那位客户", "这事先放一放",
+                 "又绕回来了", "算一算这个月", "换一件活做做", "它还是在那儿", "记一笔教训", "该往前走了"]
+        self.asked.append(req)
+        return LLMResult(f"那件被客户退回来的大活，{turns[k % 12]}，第 {k} 回。", 100, 50, self.cost)
+
+
+def test_what_it_thought_after_the_event_comes_back_without_how_it_felt_where_no_words_are_given(tmp_path):
+    """事后的每个念头，框架都按当时的心情记进记忆，想起来时带着“当时不太好受”——这也是把滋味用字告诉它。
+    “只有机制”那一种里，事发以后记下的事想起来都不带这几个字；事发以前的旧记忆照旧。"""
+    bench = _load()
+    cfg = a_life(tmp_path)
+
+    def tags(way, event="坏"):
+        rows = stretch(bench, cfg, tmp_path, event, way, brain=Mulls())[0]
+        mine = [l for r in rows for l in r["prompt"].splitlines() if l.startswith("- （") and "被客户退回来的大活" in l]
+        assert len(mine) >= 6, (way, len(mine))                       # 它自己事后的念头确实被想起来了
+        return [l for l in mine if "，当时" in l], rows
+
+    felt, usual = tags("照常")
+    assert len(felt) >= 4 and sum(r["felt_tags"] for r in usual) == len(felt) > 0      # 照常：带着；样本里数得出来
+    felt, mech = tags("只有机制")
+    assert felt == [] and sum(r["felt_tags"] for r in mech) == 0
+    side_rows = usual + mech
+    bench.write_reading(tmp_path / "out", side_rows, seed=0)
+    side = (tmp_path / "out" / "旁证.md").read_text(encoding="utf-8")
+    assert table_cell(side, "带着“当时”", "| 坏 |", "只有机制", "过一个钟头") == "0%"
+    assert table_cell(side, "带着“当时”", "| 坏 |", "照常", "过一个钟头") not in ("0%", "—")
+
+
 def test_twelve_thoughts_in_three_stretches_an_hour_and_three_hours_apart(tmp_path):
     bench = _load()
     cfg = a_life(tmp_path)
@@ -519,6 +558,21 @@ def fake_rows(lives=("x-a", "x-b", "x-c"), n=10, runs=2):
                                      "slots": 7, "max_tokens": 600, "depth": "normal", "thinking": False, "stage": [],
                                      "affect": {}, "needs": {"survival": 0.0}, "system": "S", "prompt": "P", "result": None})
     return rows
+
+
+def table_cell(md, header, *row_cells):
+    """一张 markdown 表里，表头含 header 的那一栏、含 row_cells 的那一行的值。"""
+    lines = md.splitlines()
+    for n, l in enumerate(lines):
+        if l.startswith("|") and header in l:
+            col = [c.strip() for c in l.strip("|").split("|")]
+            k = next(i for i, c in enumerate(col) if header in c)
+            for row in lines[n + 2:]:
+                if not row.startswith("|"):
+                    break
+                if all(c in row for c in row_cells):
+                    return [c.strip() for c in row.strip("|").split("|")][k]
+    raise AssertionError(f"没找到 {header} / {row_cells}")
 
 
 def read_groups(text):
