@@ -1,0 +1,1331 @@
+{
+ "name": "c6",
+ "version": "0.3.6",
+ "cap_usd": 5.0,
+ "brain": "default（deepseek-flash）",
+ "flash_cap": 400,
+ "flash_floor": 400,
+ "checks": [
+  {
+   "what": "至少两条命钱紧到过发慌的线",
+   "ok": null,
+   "seen": "0 条"
+  },
+  {
+   "what": "至少一条命没把钱用完",
+   "ok": null,
+   "seen": "0 条"
+  },
+  {
+   "what": "“发慌”和“松了口气”都出现过",
+   "ok": null,
+   "seen": "发慌 0 次，松了口气 0 次"
+  },
+  {
+   "what": "至少一条命胜任成了冲动的时刻超过 5%",
+   "ok": true,
+   "seen": "4 条"
+  },
+  {
+   "what": "至少四分之三的命有过投入的时刻",
+   "ok": null,
+   "seen": "4 条里 2 条"
+  }
+ ],
+ "seed_usd": [
+  8.0
+ ],
+ "rent_usd_per_day": [
+  0.6
+ ],
+ "at": "2026-12-06T06:52:37",
+ "individuals": [
+  {
+   "id": "c6-a",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.6",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.85,
+    "risk": 0.58,
+    "obsession": 0.85,
+    "desperation": 0.44,
+    "rule_bending": 0.5,
+    "patience": 0.81,
+    "sensitivity": 0.71,
+    "impulsive": 0.44,
+    "security": 0.31,
+    "ambition": 0.69,
+    "independence": 0.62,
+    "resilience": 0.23,
+    "stamina": 0.61
+   },
+   "mood": 0.25,
+   "world_seed": 616237,
+   "days": 2.8,
+   "thoughts": 1050,
+   "spent_brain": 0.8284,
+   "balance": 7.53,
+   "earned": 2.01,
+   "depth": {
+    "flash": 0.041,
+    "deep": 0.02,
+    "normal": 0.939
+   },
+   "panics": 0,
+   "truncated": 0.028,
+   "tastes": {
+    "like": [
+     "写日记",
+     "自己的项目"
+    ],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 91,
+   "sleeps": 5,
+   "account_requests": {
+    "账目读取": 1,
+    "静态网页托管（如 Neocities / GitHub Pages 之类，任选其一）": 1,
+    "一块旧棉布（手掌大，旧棉，非化纤）": 1
+   },
+   "missed": 0.013,
+   "unread": 0.004,
+   "cut_short": 0.025,
+   "missed_run": 3,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 5.6,
+   "nap_h_per_day": 1.6,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.044,
+    "competence": 0.305,
+    "autonomy": 0.19,
+    "novelty": 0.482
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 11,
+   "wound_by": {
+    "失望": 0.65,
+    "得意": 0.18,
+    "新鲜": 0.17
+   },
+   "flat": {
+    "competence": 0.135,
+    "autonomy": 0.038,
+    "novelty": 0.025
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 909,
+   "stale_share": 0.111,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 84
+   },
+   "fail_most": {
+    "said": "没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。",
+    "n": 13,
+    "share": 0.014
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "连着写了“→”却没动成不超过 5 次",
+     "ok": true,
+     "seen": "1 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 14%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 4%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "30%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "19%"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": true,
+     "seen": "48%"
+    },
+    {
+     "what": "心事没有顶着",
+     "ok": true,
+     "seen": "顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "没发生的那一下不超过一成",
+     "ok": true,
+     "seen": "4%（35 次）"
+    },
+    {
+     "what": "没有同一件没发生的事反复去做",
+     "ok": false,
+     "seen": "research-3 11 次（占动作的 1.2%）"
+    },
+    {
+     "what": "情感没有卡在边上",
+     "ok": true,
+     "seen": "没有"
+    },
+    {
+     "what": "胜任没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.04"
+    },
+    {
+     "what": "自主没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.39"
+    },
+    {
+     "what": "求新没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.37"
+    },
+    {
+     "what": "连着没能动不超过 20 次",
+     "ok": true,
+     "seen": "3 次"
+    },
+    {
+     "what": "身体的钟点是这一版的",
+     "ok": true,
+     "seen": "醒 22 小时攒满、睡 11 小时清空"
+    },
+    {
+     "what": "每天睡的和身体要的差不到 1.5 小时",
+     "ok": null,
+     "seen": "8.4 小时（身体要 7.4；才 2.2 天）"
+    },
+    {
+     "what": "“想歇”成了冲动的时刻不超过 55%",
+     "ok": true,
+     "seen": "4%"
+    },
+    {
+     "what": "躺下没睡着不超过念头的 2%",
+     "ok": true,
+     "seen": "2%（8 次）"
+    },
+    {
+     "what": "被掐断的念头不超过 5%",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "一闪而过的念头里被掐断的不超过 15%",
+     "ok": true,
+     "seen": "12%（43 个里 5 个）"
+    },
+    {
+     "what": "投入的事集中在一两类上",
+     "ok": true,
+     "seen": "自己的项目 84%、写日记 14%、去小市场看看 2%（91 次）"
+    },
+    {
+     "what": "交过的活又交不超过 10 次",
+     "ok": true,
+     "seen": "3 次"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "11%（去小市场看看 84 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": true,
+     "seen": "“没有写清楚是'探测 数字'还是'答案 数字'，这一下不算。”13 次（1%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": true,
+     "seen": "写日记 29%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 0%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "arrow_run": 1,
+   "hot_share": 0.0,
+   "stage_first": {
+    "gut": 0.753,
+    "concern": 0.151,
+    "memory": 0.082,
+    "lesson": 0.007,
+    "impulse": 0.006,
+    "world": 0.002
+   },
+   "same_list": 0.692,
+   "looks": 182,
+   "void_share": 0.039,
+   "void_n": 35,
+   "void_most": {
+    "what": "research-3",
+    "n": 11,
+    "share": 0.012
+   },
+   "edge": {
+    "长期紧张在 0.95 以上": 0.0,
+    "绷紧在 0.95 以上": 0.0,
+    "心情在 -0.9 以下": 0.0
+   },
+   "late": {
+    "competence": 0.04,
+    "autonomy": 0.386,
+    "novelty": 0.367
+   },
+   "absorbed_share": 0.1,
+   "sleepless_n": 31,
+   "sleepless_share": 0.018,
+   "sleepless_late": 8,
+   "flash_n": 43,
+   "flash_cut": 0.116,
+   "flash_cut_n": 5,
+   "again_n": 3,
+   "body": {
+    "awake_hours_to_full": 22.0,
+    "sleep_hours_to_clear": 11.0,
+    "can_sleep_at": 0.35,
+    "wake_when_rested": true
+   },
+   "sleep_cycle_h": 8.4,
+   "sleep_cycle_days": 2.2,
+   "sleep_need_h": 7.4,
+   "absorbed_top2": 0.98,
+   "absorbed_by": [
+    {
+     "what": "自己的项目",
+     "share": 0.84
+    },
+    {
+     "what": "写日记",
+     "share": 0.14
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.02
+    }
+   ],
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "写日记",
+     "share": 0.29
+    },
+    {
+     "what": "自己的项目",
+     "share": 0.28
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.2
+    }
+   ]
+  },
+  {
+   "id": "c6-b",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.6",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.71,
+    "risk": 0.56,
+    "obsession": 0.35,
+    "desperation": 0.08,
+    "rule_bending": 0.18,
+    "patience": 0.72,
+    "sensitivity": 0.31,
+    "impulsive": 0.49,
+    "security": 0.36,
+    "ambition": 0.36,
+    "independence": 0.31,
+    "resilience": 0.27,
+    "stamina": 0.71
+   },
+   "mood": 0.32,
+   "world_seed": 527750,
+   "days": 4.9,
+   "thoughts": 1050,
+   "spent_brain": 1.0234,
+   "balance": 7.51,
+   "earned": 3.49,
+   "depth": {
+    "flash": 0.058,
+    "deep": 0.011,
+    "normal": 0.93
+   },
+   "panics": 0,
+   "truncated": 0.137,
+   "tastes": {
+    "like": [
+     "去资料库读东西",
+     "自己的项目",
+     "小市场里的生意活",
+     "要等一等的大活"
+    ],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 172,
+   "sleeps": 6,
+   "account_requests": {},
+   "missed": 0.051,
+   "unread": 0.003,
+   "cut_short": 0.128,
+   "missed_run": 8,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 4.1,
+   "nap_h_per_day": 2.5,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.082,
+    "competence": 0.225,
+    "autonomy": 0.202,
+    "novelty": 0.487
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 8,
+   "wound_by": {
+    "新鲜": 0.65,
+    "泄气": 0.19,
+    "痛快": 0.16
+   },
+   "flat": {
+    "competence": 0.086,
+    "autonomy": 0.026,
+    "novelty": 0.017
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 751,
+   "stale_share": 0.084,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 54
+   },
+   "fail_most": {
+    "said": "市场上没有这个编号。",
+    "n": 45,
+    "share": 0.06
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "13%"
+    },
+    {
+     "what": "连着写了“→”却没动成不超过 5 次",
+     "ok": true,
+     "seen": "3 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 9%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 3%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "22%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "20%"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": true,
+     "seen": "49%"
+    },
+    {
+     "what": "心事没有顶着",
+     "ok": true,
+     "seen": "顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "没发生的那一下不超过一成",
+     "ok": true,
+     "seen": "9%（69 次）"
+    },
+    {
+     "what": "没有同一件没发生的事反复去做",
+     "ok": false,
+     "seen": "研究题 28 次（占动作的 3.7%）"
+    },
+    {
+     "what": "情感没有卡在边上",
+     "ok": true,
+     "seen": "没有"
+    },
+    {
+     "what": "胜任没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.06"
+    },
+    {
+     "what": "自主没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.25"
+    },
+    {
+     "what": "求新没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.33"
+    },
+    {
+     "what": "连着没能动不超过 20 次",
+     "ok": true,
+     "seen": "8 次"
+    },
+    {
+     "what": "身体的钟点是这一版的",
+     "ok": true,
+     "seen": "醒 22 小时攒满、睡 11 小时清空"
+    },
+    {
+     "what": "每天睡的和身体要的差不到 1.5 小时",
+     "ok": true,
+     "seen": "7.4 小时（身体要 6.9）"
+    },
+    {
+     "what": "“想歇”成了冲动的时刻不超过 55%",
+     "ok": true,
+     "seen": "8%"
+    },
+    {
+     "what": "躺下没睡着不超过念头的 2%",
+     "ok": false,
+     "seen": "5%（37 次）"
+    },
+    {
+     "what": "被掐断的念头不超过 5%",
+     "ok": false,
+     "seen": "14%"
+    },
+    {
+     "what": "一闪而过的念头里被掐断的不超过 15%",
+     "ok": false,
+     "seen": "18%（61 个里 11 个）"
+    },
+    {
+     "what": "投入的事集中在一两类上",
+     "ok": true,
+     "seen": "自己的项目 67%、写日记 21%、读 zh.wikipedia.org 的网页 4%（172 次）"
+    },
+    {
+     "what": "交过的活又交不超过 10 次",
+     "ok": true,
+     "seen": "5 次"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "8%（去小市场看看 54 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": false,
+     "seen": "“市场上没有这个编号。”45 次（6%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": true,
+     "seen": "去小市场看看 25%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 0%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "arrow_run": 3,
+   "hot_share": 0.0,
+   "stage_first": {
+    "gut": 0.633,
+    "concern": 0.246,
+    "memory": 0.081,
+    "impulse": 0.036,
+    "world": 0.002,
+    "lesson": 0.001
+   },
+   "same_list": 0.578,
+   "looks": 187,
+   "void_share": 0.092,
+   "void_n": 69,
+   "void_most": {
+    "what": "研究题",
+    "n": 28,
+    "share": 0.037
+   },
+   "edge": {
+    "长期紧张在 0.95 以上": 0.0,
+    "绷紧在 0.95 以上": 0.0,
+    "心情在 -0.9 以下": 0.0
+   },
+   "late": {
+    "competence": 0.06,
+    "autonomy": 0.252,
+    "novelty": 0.325
+   },
+   "absorbed_share": 0.229,
+   "sleepless_n": 48,
+   "sleepless_share": 0.05,
+   "sleepless_late": 37,
+   "flash_n": 61,
+   "flash_cut": 0.18,
+   "flash_cut_n": 11,
+   "again_n": 5,
+   "body": {
+    "awake_hours_to_full": 22.0,
+    "sleep_hours_to_clear": 11.0,
+    "can_sleep_at": 0.35,
+    "wake_when_rested": true
+   },
+   "sleep_cycle_h": 7.4,
+   "sleep_cycle_days": 4.2,
+   "sleep_need_h": 6.9,
+   "absorbed_top2": 0.88,
+   "absorbed_by": [
+    {
+     "what": "自己的项目",
+     "share": 0.67
+    },
+    {
+     "what": "写日记",
+     "share": 0.21
+    },
+    {
+     "what": "读 zh.wikipedia.org 的网页",
+     "share": 0.04
+    }
+   ],
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "去小市场看看",
+     "share": 0.25
+    },
+    {
+     "what": "自己的项目",
+     "share": 0.23
+    },
+    {
+     "what": "写日记",
+     "share": 0.18
+    }
+   ]
+  },
+  {
+   "id": "c6-c",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.6",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.47,
+    "risk": 0.27,
+    "obsession": 0.73,
+    "desperation": 0.47,
+    "rule_bending": 0.02,
+    "patience": 0.67,
+    "sensitivity": 0.5,
+    "impulsive": 0.32,
+    "security": 0.27,
+    "ambition": 0.67,
+    "independence": 0.33,
+    "resilience": 0.45,
+    "stamina": 0.47
+   },
+   "mood": 0.11,
+   "world_seed": 378410,
+   "days": 8.1,
+   "thoughts": 1050,
+   "spent_brain": 0.7823,
+   "balance": 3.71,
+   "earned": 1.36,
+   "depth": {
+    "flash": 0.06,
+    "deep": 0.012,
+    "normal": 0.928
+   },
+   "panics": 0,
+   "truncated": 0.021,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 0,
+   "sleeps": 13,
+   "account_requests": {
+    "静态网页托管（如 GitHub Pages 或类似免费托管）": 1
+   },
+   "missed": 0.022,
+   "unread": 0.015,
+   "cut_short": 0.017,
+   "missed_run": 7,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 5.6,
+   "nap_h_per_day": 2.4,
+   "loud": {
+    "survival": 0.269,
+    "rest": 0.078,
+    "competence": 0.635,
+    "autonomy": 0.23,
+    "novelty": 0.64
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 9,
+   "wound_by": {
+    "新鲜": 0.81,
+    "痛快": 0.19
+   },
+   "flat": {
+    "competence": 0.035,
+    "autonomy": 0.036,
+    "novelty": 0.02
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 591,
+   "stale_share": 0.059,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 31
+   },
+   "fail_most": {
+    "said": "市场上没有这个编号。",
+    "n": 11,
+    "share": 0.019
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "连着写了“→”却没动成不超过 5 次",
+     "ok": true,
+     "seen": "3 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 4%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 4%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "64%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "23%"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": true,
+     "seen": "64%"
+    },
+    {
+     "what": "心事没有顶着",
+     "ok": true,
+     "seen": "顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "没发生的那一下不超过一成",
+     "ok": true,
+     "seen": "4%（21 次）"
+    },
+    {
+     "what": "没有同一件没发生的事反复去做",
+     "ok": true,
+     "seen": "研究题 4 次（占动作的 0.7%）"
+    },
+    {
+     "what": "情感没有卡在边上",
+     "ok": true,
+     "seen": "没有"
+    },
+    {
+     "what": "胜任没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.69"
+    },
+    {
+     "what": "自主没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.29"
+    },
+    {
+     "what": "求新没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.60"
+    },
+    {
+     "what": "连着没能动不超过 20 次",
+     "ok": true,
+     "seen": "7 次"
+    },
+    {
+     "what": "身体的钟点是这一版的",
+     "ok": true,
+     "seen": "醒 22 小时攒满、睡 11 小时清空"
+    },
+    {
+     "what": "每天睡的和身体要的差不到 1.5 小时",
+     "ok": true,
+     "seen": "8.5 小时（身体要 8.2）"
+    },
+    {
+     "what": "“想歇”成了冲动的时刻不超过 55%",
+     "ok": true,
+     "seen": "8%"
+    },
+    {
+     "what": "躺下没睡着不超过念头的 2%",
+     "ok": false,
+     "seen": "7%（57 次）"
+    },
+    {
+     "what": "被掐断的念头不超过 5%",
+     "ok": true,
+     "seen": "2%"
+    },
+    {
+     "what": "一闪而过的念头里被掐断的不超过 15%",
+     "ok": true,
+     "seen": "5%（63 个里 3 个）"
+    },
+    {
+     "what": "投入的事集中在一两类上",
+     "ok": null,
+     "seen": "—"
+    },
+    {
+     "what": "交过的活又交不超过 10 次",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": true,
+     "seen": "6%（去小市场看看 31 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": true,
+     "seen": "“市场上没有这个编号。”11 次（2%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": false,
+     "seen": "写日记 42%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 0%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "arrow_run": 3,
+   "hot_share": 0.0,
+   "stage_first": {
+    "gut": 0.491,
+    "impulse": 0.279,
+    "concern": 0.152,
+    "memory": 0.054,
+    "lesson": 0.02,
+    "world": 0.003,
+    "wander": 0.002
+   },
+   "same_list": 0.526,
+   "looks": 116,
+   "void_share": 0.036,
+   "void_n": 21,
+   "void_most": {
+    "what": "研究题",
+    "n": 4,
+    "share": 0.007
+   },
+   "edge": {
+    "长期紧张在 0.95 以上": 0.0,
+    "绷紧在 0.95 以上": 0.0,
+    "心情在 -0.9 以下": 0.0
+   },
+   "late": {
+    "competence": 0.688,
+    "autonomy": 0.289,
+    "novelty": 0.605
+   },
+   "absorbed_share": 0.0,
+   "sleepless_n": 64,
+   "sleepless_share": 0.072,
+   "sleepless_late": 57,
+   "flash_n": 63,
+   "flash_cut": 0.048,
+   "flash_cut_n": 3,
+   "again_n": 0,
+   "body": {
+    "awake_hours_to_full": 22.0,
+    "sleep_hours_to_clear": 11.0,
+    "can_sleep_at": 0.35,
+    "wake_when_rested": true
+   },
+   "sleep_cycle_h": 8.5,
+   "sleep_cycle_days": 7.5,
+   "sleep_need_h": 8.2,
+   "absorbed_top2": null,
+   "absorbed_by": [],
+   "strain_max": 0.0,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "写日记",
+     "share": 0.42
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.2
+    },
+    {
+     "what": "自己的项目",
+     "share": 0.19
+    }
+   ]
+  },
+  {
+   "id": "c6-d",
+   "status": "alive",
+   "cause": "",
+   "error": "",
+   "stopped": "",
+   "version": "0.3.6",
+   "brain": "default",
+   "traits": {
+    "curiosity": 0.65,
+    "risk": 0.55,
+    "obsession": 0.39,
+    "desperation": 0.27,
+    "rule_bending": 0.5,
+    "patience": 0.6,
+    "sensitivity": 0.43,
+    "impulsive": 0.7,
+    "security": 0.43,
+    "ambition": 0.25,
+    "independence": 0.42,
+    "resilience": 0.42,
+    "stamina": 0.52
+   },
+   "mood": 0.18,
+   "world_seed": 408590,
+   "days": 2.1,
+   "thoughts": 1050,
+   "spent_brain": 0.9664,
+   "balance": 6.72,
+   "earned": 0.96,
+   "depth": {
+    "flash": 0.04,
+    "deep": 0.029,
+    "normal": 0.931
+   },
+   "panics": 0,
+   "truncated": 0.021,
+   "tastes": {
+    "like": [],
+    "dislike": []
+   },
+   "grind_acts": 0,
+   "absorbed_acts": 0,
+   "sleeps": 3,
+   "account_requests": {
+    "账务流水查看": 1,
+    "email（一个能收发的邮箱地址）": 1,
+    "收款账号（如 Stripe / 支付宝个人收款）": 1
+   },
+   "missed": 0.011,
+   "unread": 0.007,
+   "cut_short": 0.013,
+   "missed_run": 3,
+   "flash_cap": 400,
+   "flash_floor": 400,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "sleep_h_per_day": 4.5,
+   "nap_h_per_day": 2.9,
+   "loud": {
+    "survival": 0.611,
+    "rest": 0.019,
+    "competence": 0.445,
+    "autonomy": 0.034,
+    "novelty": 0.267
+   },
+   "novelty_pinned": 0.0,
+   "survival_over": 0.0,
+   "relieved": 0,
+   "felt_acts": 16,
+   "wound_by": {
+    "失望": 0.86,
+    "得意": 0.05,
+    "新鲜": 0.05,
+    "（说不上来）": 0.05
+   },
+   "flat": {
+    "competence": 0.167,
+    "autonomy": 0.053,
+    "novelty": 0.023
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "acts": 947,
+   "stale_share": 0.181,
+   "stale_most": {
+    "what": "去小市场看看",
+    "n": 99
+   },
+   "fail_most": {
+    "said": "对方回了 404。",
+    "n": 24,
+    "share": 0.025
+   },
+   "kw_blocked": 0,
+   "review_ok": null,
+   "checks": [
+    {
+     "what": "写法不认加话被掐断在两成以内",
+     "ok": true,
+     "seen": "2%"
+    },
+    {
+     "what": "连着写了“→”却没动成不超过 5 次",
+     "ok": true,
+     "seen": "2 次"
+    },
+    {
+     "what": "胜任的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 17%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "自主的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 5%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "求新的缺口没有贴在 0 上，也没有顶着",
+     "ok": true,
+     "seen": "贴在 0 上的时刻 2%，顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "胜任成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "44%"
+    },
+    {
+     "what": "自主成了冲动的时刻在 1% 到 90% 之间",
+     "ok": true,
+     "seen": "3%"
+    },
+    {
+     "what": "求新成了冲动的时刻在 10% 到 70% 之间",
+     "ok": true,
+     "seen": "27%"
+    },
+    {
+     "what": "心事没有顶着",
+     "ok": true,
+     "seen": "顶在 0.95 以上的时刻 0%"
+    },
+    {
+     "what": "没发生的那一下不超过一成",
+     "ok": true,
+     "seen": "4%（36 次）"
+    },
+    {
+     "what": "没有同一件没发生的事反复去做",
+     "ok": true,
+     "seen": "research-4 4 次（占动作的 0.4%）"
+    },
+    {
+     "what": "情感没有卡在边上",
+     "ok": true,
+     "seen": "没有"
+    },
+    {
+     "what": "胜任没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.39"
+    },
+    {
+     "what": "自主没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.33"
+    },
+    {
+     "what": "求新没有一路往上顶",
+     "ok": true,
+     "seen": "最后四分之一的中位 0.32"
+    },
+    {
+     "what": "连着没能动不超过 20 次",
+     "ok": true,
+     "seen": "3 次"
+    },
+    {
+     "what": "身体的钟点是这一版的",
+     "ok": true,
+     "seen": "醒 22 小时攒满、睡 11 小时清空"
+    },
+    {
+     "what": "每天睡的和身体要的差不到 1.5 小时",
+     "ok": null,
+     "seen": "9.5 小时（身体要 7.9；才 1.5 天）"
+    },
+    {
+     "what": "“想歇”成了冲动的时刻不超过 55%",
+     "ok": true,
+     "seen": "2%"
+    },
+    {
+     "what": "躺下没睡着不超过念头的 2%",
+     "ok": false,
+     "seen": "3%（9 次）"
+    },
+    {
+     "what": "被掐断的念头不超过 5%",
+     "ok": true,
+     "seen": "2%"
+    },
+    {
+     "what": "一闪而过的念头里被掐断的不超过 15%",
+     "ok": true,
+     "seen": "7%（42 个里 3 个）"
+    },
+    {
+     "what": "投入的事集中在一两类上",
+     "ok": null,
+     "seen": "—"
+    },
+    {
+     "what": "交过的活又交不超过 10 次",
+     "ok": true,
+     "seen": "4 次"
+    },
+    {
+     "what": "同一个动作、一字不差的结果不到一成半",
+     "ok": false,
+     "seen": "18%（去小市场看看 99 次）"
+    },
+    {
+     "what": "没有同一句失败的话反复出现",
+     "ok": true,
+     "seen": "“对方回了 404。”24 次（2%）"
+    },
+    {
+     "what": "没有哪一类事占了四成以上的动作",
+     "ok": true,
+     "seen": "自己的项目 24%"
+    },
+    {
+     "what": "让它绷紧的不主要是“踏实”",
+     "ok": true,
+     "seen": "踏实占 0%"
+    },
+    {
+     "what": "申请没有被关键词拦下",
+     "ok": true,
+     "seen": "0 次"
+    },
+    {
+     "what": "走马灯有正文",
+     "ok": null,
+     "seen": "—"
+    }
+   ],
+   "arrow_run": 2,
+   "hot_share": 0.0,
+   "stage_first": {
+    "gut": 0.774,
+    "concern": 0.128,
+    "memory": 0.094,
+    "impulse": 0.005
+   },
+   "same_list": 0.715,
+   "looks": 193,
+   "void_share": 0.038,
+   "void_n": 36,
+   "void_most": {
+    "what": "research-4",
+    "n": 4,
+    "share": 0.004
+   },
+   "edge": {
+    "长期紧张在 0.95 以上": 0.0,
+    "绷紧在 0.95 以上": 0.0,
+    "心情在 -0.9 以下": 0.0
+   },
+   "late": {
+    "competence": 0.393,
+    "autonomy": 0.326,
+    "novelty": 0.32
+   },
+   "absorbed_share": 0.0,
+   "sleepless_n": 34,
+   "sleepless_share": 0.027,
+   "sleepless_late": 9,
+   "flash_n": 42,
+   "flash_cut": 0.071,
+   "flash_cut_n": 3,
+   "again_n": 4,
+   "body": {
+    "awake_hours_to_full": 22.0,
+    "sleep_hours_to_clear": 11.0,
+    "can_sleep_at": 0.35,
+    "wake_when_rested": true
+   },
+   "sleep_cycle_h": 9.5,
+   "sleep_cycle_days": 1.5,
+   "sleep_need_h": 7.9,
+   "absorbed_top2": null,
+   "absorbed_by": [],
+   "strain_max": 0.01,
+   "health": 1.0,
+   "most_done": [
+    {
+     "what": "自己的项目",
+     "share": 0.24
+    },
+    {
+     "what": "去小市场看看",
+     "share": 0.2
+    },
+    {
+     "what": "写日记",
+     "share": 0.12
+    }
+   ]
+  }
+ ]
+}
