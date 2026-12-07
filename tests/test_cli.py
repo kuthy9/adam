@@ -121,6 +121,13 @@ def test_earn_and_spend_record_real_money(tmp_path):
     assert any("Stripe 付款" in m for m in msgs) and any("域名" in m for m in msgs)
 
 
+def test_end_finishes_the_current_life_once(tmp_path, capsys):
+    cfg_path = born(tmp_path)
+    assert main(["--config", cfg_path, "end", "--reason", "沙盒有 bug"]) == 0
+    assert "已经结束" in capsys.readouterr().out
+    assert main(["--config", cfg_path, "end", "--reason", "再来一次"]) == 1
+
+
 def test_requests_grant_deny_revoke(tmp_path, capsys):
     cfg_path = born(tmp_path)
     desk = AccountDesk(Path(load_config(cfg_path).paths.data_dir))
@@ -134,15 +141,6 @@ def test_requests_grant_deny_revoke(tmp_path, capsys):
     assert desk.pending() == []
     assert main(["--config", cfg_path, "revoke", "stripe"]) == 0
     assert desk.is_revoked("stripe")
-
-
-def test_example_config_loads():
-    from adam.genome import HARD_RULES, load_genome
-    cfg = load_config(ROOT / "config.example.yaml")
-    assert cfg.llm.provider == "mock" and cfg.wallet.seed_usd == 100.0 and cfg.wallet.monthly_cap_usd == 30.0
-    assert cfg.world.mode == "real" and cfg.clock.simulated is False and cfg.tools.services == {}
-    g = load_genome(ROOT / "genomes" / "gen1.yaml")
-    assert g.id == "gen1-a" and all(r in g.red_lines for r in HARD_RULES)
 
 
 def test_cli_brain_explains_an_incomplete_entry(tmp_path, capsys):
@@ -177,14 +175,3 @@ def test_the_package_and_the_framework_agree_on_the_version():
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert meta["project"]["version"] == pkg.__version__ == "0.3.6"
-
-
-def test_the_example_config_fits_a_cohort_run():
-    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
-    assert "life_cap_usd" in example and "min_real_gap_seconds" in example and "offline" in example
-    assert load_config(str(ROOT / "config.example.yaml")).wallet.life_cap_usd == 0.0     # 例子里默认不设
-
-
-def test_the_example_config_carries_the_longer_flash_thought():
-    mind = load_config(str(ROOT / "config.example.yaml")).mind
-    assert (mind.flash_tokens, mind.min_tokens, mind.normal_tokens) == (400, 240, 600)

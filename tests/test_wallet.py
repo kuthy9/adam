@@ -123,7 +123,7 @@ def test_life_cap_counts_only_what_the_brain_cost(tmp_path):
 
 
 def test_old_wallet_files_load_without_the_new_count(tmp_path):
-    w = Wallet(tmp_path / "wallet.json", WalletConfig(life_cap_usd=1.0), FakeClock(0))
+    Wallet(tmp_path / "wallet.json", WalletConfig(life_cap_usd=1.0), FakeClock(0))
     d = json.loads((tmp_path / "wallet.json").read_text(encoding="utf-8"))
     d.pop("spent_brain")
     (tmp_path / "wallet.json").write_text(json.dumps(d), encoding="utf-8")

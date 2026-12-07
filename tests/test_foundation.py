@@ -19,6 +19,10 @@ def test_new_config_defaults():
     assert c.llm.thinking_style == "auto" and c.brain == "" and c.brains == {}
 
 
+def test_the_example_config_is_the_defaults_written_out():
+    assert load_config(Path(__file__).parent.parent / "config.example.yaml") == Config()
+
+
 def test_yaml_self_key_maps_to_self_(tmp_path):
     p = tmp_path / "c.yaml"
     p.write_text("self:\n  max_values: 3\nmind:\n  slots: 5\n", encoding="utf-8")

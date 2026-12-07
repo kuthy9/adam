@@ -675,6 +675,19 @@ def test_dying_is_saved_before_the_last_words(tmp_path):
     assert again.run(max_steps=5) == "dead" and "被 Kris 结束" in again.meta["death"]["cause"]
 
 
+def test_ending_a_life_leaves_its_reports(tmp_path):
+    client = Script(["嗯。"])
+    life = born(tmp_path, client, "R5")
+    life.run(max_steps=2)
+    life.end("沙盒有 bug")
+    out = tmp_path / "logs" / "lives" / "R5"
+    assert life.status == "dead" and "被 Kris 结束" in life.meta["death"]["cause"]
+    assert (out / "走马灯.md").exists() and "沙盒有 bug" in (out / "尸检.md").read_text(encoding="utf-8")
+    review = next(c for c in client.calls if c.kind == "life_review")
+    assert "生命将要结束" in review.prompt and "钱即将用完" not in review.prompt and "你" not in review.prompt
+    assert life.log.read("monitor.jsonl")[-1]["kind"] == "intervention"
+
+
 REAL = {"provider": "openai", "model": "m", "base_url": "https://real.example/v1", "api_key_env": "KEY_REAL"}
 
 

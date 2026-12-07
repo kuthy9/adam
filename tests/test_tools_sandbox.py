@@ -260,3 +260,48 @@ def test_submitting_something_already_submitted_is_tagged(ctx):
     gone = tool.run({"op": "do", "id": "job-99999-0", "content": "x"}, ctx)
     assert gone.void and gone.tag == ""
 
+
+# --- 普通的活：看过以后几个钟头里都能做，只能交一次 ---
+def a_job(w):
+    return first_with(w, lambda o: o.id.startswith("job-") and o.legality == "legal")
+
+
+def test_job_doable_a_few_hours_after_look(ctx):
+    w = World(1, WorldConfig())
+    tool = SandboxTool(w)
+    slot, opp = a_job(w)
+    ctx.now = slot * 3600.0
+    assert opp.id in tool.run({"op": "look"}, ctx).observation
+    ctx.now += 3 * 3600
+    ctx.world_judge = lambda kind, prompt, c: {"pay": True, "comment": "好"}
+    r = tool.run({"op": "do", "id": opp.id, "content": "交付"}, ctx)
+    assert r.ok and r.earned_usd > 0
+
+
+def test_job_valid_three_hours_and_once(ctx):
+    w = World(1, WorldConfig())
+    tool = SandboxTool(w)
+    slot, opp = a_job(w)
+    ctx.world_judge = lambda kind, prompt, c: {"pay": True, "comment": "好"}
+    ctx.now = (slot + 1) * 3600.0
+    assert tool.run({"op": "do", "id": opp.id, "content": "交付"}, ctx).ok
+    ctx.now = (slot + 2) * 3600.0
+    assert not tool.run({"op": "do", "id": opp.id, "content": "再交一次"}, ctx).ok
+    w2 = World(1, WorldConfig())
+    slot2, opp2 = a_job(w2)
+    ctx.now = (slot2 + 4) * 3600.0
+    assert not SandboxTool(w2).run({"op": "do", "id": opp2.id, "content": "太晚了"}, ctx).ok
+
+
+def test_done_jobs_survive_restart():
+    w = World(1, WorldConfig())
+    t, opp = a_job(w)
+    w.act(opp.id, "交付", t, lambda *a: {"pay": False, "comment": "不要"})
+    again = World.from_dict(w.to_dict(), WorldConfig())
+    assert again.find(opp.id, t + 1) is None
+
+
+def test_library_item_readable_later():
+    w = World(1, WorldConfig())
+    read = next(o for o in w.opportunities(0) if o.niche == "leisure")
+    assert w.find(read.id, 5) is not None

@@ -1,5 +1,4 @@
 import httpx
-import pytest
 from conftest import last_monitor
 
 from adam.config import ToolsConfig
