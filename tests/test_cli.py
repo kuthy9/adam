@@ -185,17 +185,6 @@ def test_the_example_config_fits_a_cohort_run():
     assert load_config(str(ROOT / "config.example.yaml")).wallet.life_cap_usd == 0.0     # 例子里默认不设
 
 
-def test_compose_runs_cohorts_in_a_service_that_never_restarts():
-    import yaml
-    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
-    life, batch = compose["adam"], compose["cohort"]
-    assert life["restart"] == "unless-stopped"                 # 按真实时间活着的那条命：容器挂了要自己起来
-    assert batch["restart"] == "no" and "container_name" not in batch and batch["profiles"] == ["cohort"]
-    assert batch["volumes"] == life["volumes"] and batch["image"] == life["image"]    # 同一个镜像、同一份数据
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    assert "docker compose run -d --name adam-c1 cohort adam cohort run c1" in readme
-
-
 def test_the_example_config_carries_the_longer_flash_thought():
     mind = load_config(str(ROOT / "config.example.yaml")).mind
     assert (mind.flash_tokens, mind.min_tokens, mind.normal_tokens) == (400, 240, 600)

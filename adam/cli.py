@@ -12,7 +12,7 @@
   adam grant stripe [--note "..."]          开通（先把密钥放进 .env、服务写进 config.yaml）
   adam deny r0002 --reason "..."            拒绝一份申请
   adam revoke stripe                        收回一把钥匙
-  adam end --reason "..."                   结束当前这条命（先停掉正在运行的容器）
+  adam end --reason "..."                   结束当前这条命（先停掉正在运行的 adam run）
   adam brain [名字]                         看现在用哪个大脑；给名字就在下一个念头之前换过去（它不会被告知）
 
 一批个体（沙盒里加速跑，每条命花的真钱有上限）：
@@ -227,7 +227,7 @@ def cmd_grant(args, cfg) -> int:
     AccountDesk(Path(cfg.paths.data_dir)).grant(args.service, args.note or "")
     known = args.service in cfg.tools.services
     _say(f"已开通 {args.service}。" + ("" if known else
-         "提醒：config.yaml 的 tools.services 里还没有它，密钥也要放进 .env，然后重启容器。"))
+         "提醒：config.yaml 的 tools.services 里还没有它，密钥也要放进 .env，然后重启 adam run。"))
     return 0
 
 
@@ -275,12 +275,12 @@ def cmd_brain(args, cfg) -> int:
         print(f"{life.life_id} 现在用的大脑：{life.meta.get('brain')}\n配置里登记过的：{'、'.join(names)}")
         return 0
     if args.name not in names:
-        print(f"配置里没有叫 {args.name} 的大脑。登记过的：{'、'.join(names)}。先写进 config.yaml 的 brains:，重启容器后再换。")
+        print(f"配置里没有叫 {args.name} 的大脑。登记过的：{'、'.join(names)}。先写进 config.yaml 的 brains:，重启 adam run 后再换。")
         return 1
     try:
         life.set_brain(args.name)
     except KeyError as exc:
-        print(f"换不了：{exc.args[0]}。改好 config.yaml 的 brains: 那一项，重启容器后再换。")
+        print(f"换不了：{exc.args[0]}。改好 config.yaml 的 brains: 那一项，重启 adam run 后再换。")
         return 1
     life.log.monitor(life.tick, "intervention", {"how": "brain", "to": args.name})
     _say(f"已记下：{life.life_id} 下一个念头之前换成「{args.name}」。它不会被告知；换脑会记进 events.jsonl。")
@@ -375,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--reason", required=True)
     rv = sub.add_parser("revoke", help="收回一把钥匙")
     rv.add_argument("service")
-    en = sub.add_parser("end", help="结束当前这条命（先停掉正在运行的容器）")
+    en = sub.add_parser("end", help="结束当前这条命（先停掉正在运行的 adam run）")
     en.add_argument("--reason", required=True)
     en.add_argument("--life")
     br = sub.add_parser("brain", help="看现在用哪个大脑，或者换一个")

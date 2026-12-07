@@ -4,7 +4,7 @@ Everything the experiments produced is in this repository. This page says what e
 think in Chinese, so thoughts, prompts and file names inside `logs/` are Chinese. `logs/README.md` is the original
 Chinese description of the same files.
 
-Nothing here was edited after the fact. Logs were pushed from the machine that ran the lives by `scripts/sync_logs.sh`.
+Nothing here was edited after the fact: logs and state snapshots are as they were copied from the machine that ran the lives.
 
 ## Overview
 
