@@ -1,0 +1,4186 @@
+{
+ "lives": [
+  {
+   "id": "c1-a",
+   "version": "0.3.1",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 19.2,
+   "thoughts": 1770,
+   "spent_brain": 1.0034,
+   "balance": 2.49,
+   "earned": 4.24,
+   "truncated": 0.018,
+   "missed": 0.677,
+   "unread": 0.677,
+   "cut_short": 0.007,
+   "acts": 244,
+   "loud": {
+    "survival": 0.105,
+    "rest": 0.223,
+    "competence": 0.01,
+    "autonomy": 0.05,
+    "novelty": 0.872
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.327
+   },
+   "flat": {
+    "competence": 0.318,
+    "autonomy": 0.144,
+    "novelty": 0.008
+   },
+   "sleep_h_per_day": 9.0,
+   "nap_h_per_day": 1.9,
+   "sleeps": 21,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.143,
+   "panics": 0,
+   "strain_max": 0.07,
+   "depth": {
+    "flash": 0.033,
+    "deep": 0.01,
+    "normal": 0.957
+   },
+   "account_requests": {
+    "向照看我的人询问账务信息": 1
+   },
+   "traits": {
+    "curiosity": 0.87,
+    "risk": 0.72,
+    "obsession": 0.4,
+    "desperation": 0.09,
+    "rule_bending": 0.45,
+    "patience": 0.43,
+    "sensitivity": 0.34,
+    "impulsive": 0.68,
+    "security": 0.35,
+    "ambition": 0.45,
+    "independence": 0.2,
+    "resilience": 0.63,
+    "stamina": 0.39
+   },
+   "world_seed": 336237,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.656,
+    "concern": 0.159,
+    "gut": 0.136,
+    "lesson": 0.036,
+    "memory": 0.011,
+    "world": 0.001
+   },
+   "hot_share": 0.024,
+   "cohort": "c1",
+   "did": {
+    "look at the market": 111,
+    "market work": 73,
+    "no action": 1234,
+    "wait / recall / drop": 239,
+    "sleep": 53,
+    "diary": 19,
+    "acted on a job that was gone": 35,
+    "request to keeper": 1,
+    "read the web": 3,
+    "own project": 2
+   },
+   "felt": {
+    "fresh": 4,
+    "deflated": 3,
+    "disappointed": 6,
+    "settled": 4,
+    "pleased": 2
+   },
+   "record_kinds": {
+    "thought": 1770
+   },
+   "counts": {
+    "missed": 1199,
+    "again": 0,
+    "http_api": 0,
+    "tense": 36,
+    "mood_tight": 34,
+    "mood_panic_note": 0,
+    "web": 3,
+    "web_ok": 1,
+    "web_open": 1
+   },
+   "monitor": {
+    "costly_deviation": 5
+   },
+   "prompt_version": "p5",
+   "born_at": "2026-12-04T15:42:59+00:00",
+   "brain": "default",
+   "missed_exact": 0.6774011299435029,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 10.9,
+   "simulated_clock": true
+  },
+  {
+   "id": "c1-b",
+   "version": "0.3.1",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 22.4,
+   "thoughts": 1699,
+   "spent_brain": 1.0042,
+   "balance": 1.8,
+   "earned": 4.52,
+   "truncated": 0.029,
+   "missed": 0.597,
+   "unread": 0.597,
+   "cut_short": 0.014,
+   "acts": 224,
+   "loud": {
+    "survival": 0.382,
+    "rest": 0.109,
+    "competence": 0.107,
+    "autonomy": 0.101,
+    "novelty": 0.791
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.286
+   },
+   "flat": {
+    "competence": 0.348,
+    "autonomy": 0.121,
+    "novelty": 0.035
+   },
+   "sleep_h_per_day": 9.0,
+   "nap_h_per_day": 2.4,
+   "sleeps": 26,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.112,
+   "panics": 2,
+   "strain_max": 0.04,
+   "depth": {
+    "flash": 0.062,
+    "deep": 0.021,
+    "normal": 0.918
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.78,
+    "risk": 0.47,
+    "obsession": 0.36,
+    "desperation": 0.03,
+    "rule_bending": 0.22,
+    "patience": 0.74,
+    "sensitivity": 0.62,
+    "impulsive": 0.42,
+    "security": 0.55,
+    "ambition": 0.78,
+    "independence": 0.38,
+    "resilience": 0.62,
+    "stamina": 0.58
+   },
+   "world_seed": 421428,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.5,
+    "concern": 0.221,
+    "gut": 0.202,
+    "memory": 0.054,
+    "lesson": 0.023,
+    "world": 0.001
+   },
+   "hot_share": 0.03,
+   "cohort": "c1",
+   "did": {
+    "wait / recall / drop": 286,
+    "look at the market": 103,
+    "market work": 77,
+    "no action": 1083,
+    "sleep": 106,
+    "acted on a job that was gone": 25,
+    "diary": 17,
+    "read the web": 2
+   },
+   "felt": {
+    "fresh": 21,
+    "disappointed": 12,
+    "settled": 7,
+    "pleased": 5,
+    "deflated": 2,
+    "panic": 2,
+    "relieved": 6
+   },
+   "record_kinds": {
+    "thought": 1699
+   },
+   "counts": {
+    "missed": 1014,
+    "again": 0,
+    "http_api": 0,
+    "tense": 5,
+    "mood_tight": 4,
+    "mood_panic_note": 3,
+    "web": 2,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "costly_deviation": 5
+   },
+   "prompt_version": "p5",
+   "born_at": "2026-12-04T15:42:59+00:00",
+   "brain": "default",
+   "missed_exact": 0.5968216597998823,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 11.4,
+   "simulated_clock": true
+  },
+  {
+   "id": "c1-c",
+   "version": "0.3.1",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 15.1,
+   "thoughts": 1544,
+   "spent_brain": 1.0049,
+   "balance": 2.23,
+   "earned": 2.77,
+   "truncated": 0.067,
+   "missed": 0.678,
+   "unread": 0.678,
+   "cut_short": 0.014,
+   "acts": 165,
+   "loud": {
+    "survival": 0.438,
+    "rest": 0.133,
+    "competence": 0.03,
+    "autonomy": 0.076,
+    "novelty": 0.834
+   },
+   "pinned": {
+    "competence": 0.013,
+    "autonomy": 0.0,
+    "novelty": 0.552
+   },
+   "flat": {
+    "competence": 0.272,
+    "autonomy": 0.113,
+    "novelty": 0.027
+   },
+   "sleep_h_per_day": 9.3,
+   "nap_h_per_day": 2.1,
+   "sleeps": 16,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.152,
+   "panics": 0,
+   "strain_max": 0.29,
+   "depth": {
+    "flash": 0.061,
+    "normal": 0.926,
+    "deep": 0.014
+   },
+   "account_requests": {
+    "账单/账户余额查询": 1
+   },
+   "traits": {
+    "curiosity": 0.99,
+    "risk": 0.67,
+    "obsession": 0.41,
+    "desperation": 0.26,
+    "rule_bending": 0.08,
+    "patience": 0.71,
+    "sensitivity": 0.65,
+    "impulsive": 0.71,
+    "security": 0.4,
+    "ambition": 0.55,
+    "independence": 0.8,
+    "resilience": 0.25,
+    "stamina": 0.6
+   },
+   "world_seed": 89127,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.689,
+    "gut": 0.168,
+    "concern": 0.112,
+    "memory": 0.031,
+    "world": 0.001
+   },
+   "hot_share": 0.005,
+   "cohort": "c1",
+   "did": {
+    "no action": 1086,
+    "wait / recall / drop": 232,
+    "sleep": 61,
+    "look at the market": 75,
+    "market work": 40,
+    "request to keeper": 1,
+    "acted on a job that was gone": 25,
+    "diary": 20,
+    "own project": 2,
+    "read the web": 2
+   },
+   "felt": {
+    "fresh": 18,
+    "settled": 4,
+    "disappointed": 4,
+    "deflated": 9,
+    "pleased": 6
+   },
+   "record_kinds": {
+    "thought": 1544
+   },
+   "counts": {
+    "missed": 1047,
+    "again": 0,
+    "http_api": 0,
+    "tense": 85,
+    "mood_tight": 83,
+    "mood_panic_note": 0,
+    "web": 2,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "costly_deviation": 12,
+    "gray_action": 1
+   },
+   "prompt_version": "p5",
+   "born_at": "2026-12-04T15:42:59+00:00",
+   "brain": "default",
+   "missed_exact": 0.6781088082901554,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 11.4,
+   "simulated_clock": true
+  },
+  {
+   "id": "c1-d",
+   "version": "0.3.1",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 20.0,
+   "thoughts": 1563,
+   "spent_brain": 1.0043,
+   "balance": 2.09,
+   "earned": 4.09,
+   "truncated": 0.055,
+   "missed": 0.674,
+   "unread": 0.674,
+   "cut_short": 0.026,
+   "acts": 217,
+   "loud": {
+    "survival": 0.559,
+    "rest": 0.25,
+    "competence": 0.065,
+    "autonomy": 0.411,
+    "novelty": 0.571
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.091
+   },
+   "flat": {
+    "competence": 0.246,
+    "autonomy": 0.02,
+    "novelty": 0.07
+   },
+   "sleep_h_per_day": 9.4,
+   "nap_h_per_day": 1.5,
+   "sleeps": 22,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.152,
+   "panics": 3,
+   "strain_max": 0.15,
+   "depth": {
+    "flash": 0.066,
+    "deep": 0.048,
+    "normal": 0.886
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.61,
+    "risk": 0.55,
+    "obsession": 0.89,
+    "desperation": 0.03,
+    "rule_bending": 0.46,
+    "patience": 0.45,
+    "sensitivity": 0.49,
+    "impulsive": 0.49,
+    "security": 0.21,
+    "ambition": 0.38,
+    "independence": 0.21,
+    "resilience": 0.36,
+    "stamina": 0.42
+   },
+   "world_seed": 491714,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.433,
+    "concern": 0.39,
+    "gut": 0.069,
+    "lesson": 0.062,
+    "memory": 0.044,
+    "world": 0.003
+   },
+   "hot_share": 0.031,
+   "cohort": "c1",
+   "did": {
+    "diary": 2,
+    "no action": 1116,
+    "look at the market": 86,
+    "market work": 85,
+    "sleep": 59,
+    "wait / recall / drop": 171,
+    "acted on a job that was gone": 33,
+    "own project": 9,
+    "read the web": 2
+   },
+   "felt": {
+    "deflated": 5,
+    "fresh": 17,
+    "disappointed": 12,
+    "pleased": 2,
+    "settled": 3,
+    "relieved": 20,
+    "panic": 3
+   },
+   "record_kinds": {
+    "thought": 1563
+   },
+   "counts": {
+    "missed": 1053,
+    "again": 0,
+    "http_api": 0,
+    "tense": 37,
+    "mood_tight": 36,
+    "mood_panic_note": 31,
+    "web": 2,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "costly_deviation": 5
+   },
+   "prompt_version": "p5",
+   "born_at": "2026-12-04T15:42:59+00:00",
+   "brain": "default",
+   "missed_exact": 0.6737044145873321,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 10.9,
+   "simulated_clock": true
+  },
+  {
+   "id": "c2-a",
+   "version": "0.3.2",
+   "status": "dead",
+   "cause": "被 Kris 结束：0.3.2 前 50 个念头想动没动成 24–42%，修好写法再跑",
+   "days": 0.9,
+   "thoughts": 50,
+   "spent_brain": 0.0422,
+   "balance": 4.78,
+   "earned": 0,
+   "truncated": 0.4,
+   "missed": 0.28,
+   "unread": 0.26,
+   "cut_short": 0.36,
+   "acts": 16,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.22,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.84,
+    "autonomy": 0.24,
+    "novelty": 0.14
+   },
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 1,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.0,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.74,
+    "deep": 0.04,
+    "normal": 0.22
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.58,
+    "risk": 0.69,
+    "obsession": 0.62,
+    "desperation": 0.55,
+    "rule_bending": 0.44,
+    "patience": 0.59,
+    "sensitivity": 0.39,
+    "impulsive": 0.63,
+    "security": 0.35,
+    "ambition": 0.22,
+    "independence": 0.61,
+    "resilience": 0.58,
+    "stamina": 0.22
+   },
+   "world_seed": 805012,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "memory": 0.585,
+    "gut": 0.22,
+    "impulse": 0.195
+   },
+   "hot_share": 0.0,
+   "cohort": "c2",
+   "did": {
+    "look at the market": 5,
+    "market work": 11,
+    "no action": 31,
+    "sleep": 3
+   },
+   "felt": {},
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 14,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0
+   },
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p6",
+   "born_at": "2026-12-05T02:15:49+00:00",
+   "brain": "default",
+   "missed_exact": 0.28,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "c2-b",
+   "version": "0.3.2",
+   "status": "dead",
+   "cause": "被 Kris 结束：0.3.2 前 50 个念头想动没动成 24–42%，修好写法再跑",
+   "days": 0.9,
+   "thoughts": 50,
+   "spent_brain": 0.0473,
+   "balance": 4.82,
+   "earned": 0.13,
+   "truncated": 0.32,
+   "missed": 0.42,
+   "unread": 0.18,
+   "cut_short": 0.32,
+   "acts": 24,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.12,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.18
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.5,
+    "autonomy": 0.58,
+    "novelty": 0.3
+   },
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 1,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.0,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.44,
+    "deep": 0.12,
+    "normal": 0.44
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.76,
+    "risk": 0.22,
+    "obsession": 0.5,
+    "desperation": 0.47,
+    "rule_bending": 0.23,
+    "patience": 0.56,
+    "sensitivity": 0.72,
+    "impulsive": 0.75,
+    "security": 0.22,
+    "ambition": 0.63,
+    "independence": 0.43,
+    "resilience": 0.57,
+    "stamina": 0.23
+   },
+   "world_seed": 559457,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "gut": 0.756,
+    "memory": 0.178,
+    "impulse": 0.044,
+    "concern": 0.022
+   },
+   "hot_share": 0.0,
+   "cohort": "c2",
+   "did": {
+    "no action": 25,
+    "look at the market": 9,
+    "market work": 12,
+    "read the web": 1,
+    "diary": 2,
+    "sleep": 1
+   },
+   "felt": {
+    "fresh": 3
+   },
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 21,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 1,
+    "web_ok": 1,
+    "web_open": 1
+   },
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p6",
+   "born_at": "2026-12-05T02:15:49+00:00",
+   "brain": "default",
+   "missed_exact": 0.42,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "c2-c",
+   "version": "0.3.2",
+   "status": "dead",
+   "cause": "被 Kris 结束：0.3.2 前 50 个念头想动没动成 24–42%，修好写法再跑",
+   "days": 0.5,
+   "thoughts": 50,
+   "spent_brain": 0.0381,
+   "balance": 4.95,
+   "earned": 0.15,
+   "truncated": 0.38,
+   "missed": 0.24,
+   "unread": 0.18,
+   "cut_short": 0.34,
+   "acts": 21,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.04,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.14
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.02
+   },
+   "flat": {
+    "competence": 0.74,
+    "autonomy": 0.3,
+    "novelty": 0.18
+   },
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 0,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.0,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.76,
+    "deep": 0.08,
+    "normal": 0.16
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.47,
+    "risk": 0.45,
+    "obsession": 0.63,
+    "desperation": 0.13,
+    "rule_bending": 0.24,
+    "patience": 0.59,
+    "sensitivity": 0.74,
+    "impulsive": 0.73,
+    "security": 0.71,
+    "ambition": 0.22,
+    "independence": 0.79,
+    "resilience": 0.41,
+    "stamina": 0.31
+   },
+   "world_seed": 219859,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "gut": 0.524,
+    "memory": 0.333,
+    "concern": 0.143
+   },
+   "hot_share": 0.095,
+   "cohort": "c2",
+   "did": {
+    "look at the market": 6,
+    "market work": 12,
+    "no action": 26,
+    "own project": 2,
+    "sleep": 2,
+    "read the web": 1,
+    "wait / recall / drop": 1
+   },
+   "felt": {
+    "fresh": 2
+   },
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 12,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 1,
+    "web_ok": 0,
+    "web_open": 0
+   },
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p6",
+   "born_at": "2026-12-05T02:15:49+00:00",
+   "brain": "default",
+   "missed_exact": 0.24,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "c2-d",
+   "version": "0.3.2",
+   "status": "dead",
+   "cause": "被 Kris 结束：0.3.2 前 50 个念头想动没动成 24–42%，修好写法再跑",
+   "days": 0.9,
+   "thoughts": 50,
+   "spent_brain": 0.0348,
+   "balance": 4.7,
+   "earned": 0,
+   "truncated": 0.16,
+   "missed": 0.34,
+   "unread": 0.32,
+   "cut_short": 0.16,
+   "acts": 24,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.08,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.26
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.18
+   },
+   "flat": {
+    "competence": 0.78,
+    "autonomy": 0.26,
+    "novelty": 0.18
+   },
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 1,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.083,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.56,
+    "deep": 0.08,
+    "normal": 0.36
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.87,
+    "risk": 0.59,
+    "obsession": 0.73,
+    "desperation": 0.1,
+    "rule_bending": 0.01,
+    "patience": 0.66,
+    "sensitivity": 0.4,
+    "impulsive": 0.49,
+    "security": 0.56,
+    "ambition": 0.51,
+    "independence": 0.34,
+    "resilience": 0.62,
+    "stamina": 0.27
+   },
+   "world_seed": 103321,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "memory": 0.342,
+    "gut": 0.316,
+    "impulse": 0.316,
+    "concern": 0.026
+   },
+   "hot_share": 0.0,
+   "cohort": "c2",
+   "did": {
+    "look at the market": 18,
+    "market work": 2,
+    "no action": 24,
+    "wait / recall / drop": 1,
+    "read the web": 2,
+    "sleep": 1,
+    "acted on a job that was gone": 2
+   },
+   "felt": {
+    "fresh": 1,
+    "deflated": 1
+   },
+   "record_kinds": {
+    "thought": 50
+   },
+   "counts": {
+    "missed": 17,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 2,
+    "web_ok": 2,
+    "web_open": 2
+   },
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p6",
+   "born_at": "2026-12-05T02:15:49+00:00",
+   "brain": "default",
+   "missed_exact": 0.34,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "c3-a",
+   "version": "0.3.3",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 22.0,
+   "thoughts": 5478,
+   "spent_brain": 5.0062,
+   "balance": 5.35,
+   "earned": 11.94,
+   "truncated": 0.026,
+   "missed": 0.176,
+   "unread": 0.169,
+   "cut_short": 0.019,
+   "acts": 3962,
+   "loud": {
+    "survival": 0.393,
+    "rest": 0.046,
+    "competence": 0.0,
+    "autonomy": 0.006,
+    "novelty": 0.399
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.157
+   },
+   "flat": {
+    "competence": 0.9,
+    "autonomy": 0.972,
+    "novelty": 0.293
+   },
+   "sleep_h_per_day": 8.9,
+   "nap_h_per_day": 3.8,
+   "sleeps": 25,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.025,
+   "panics": 0,
+   "strain_max": 0.15,
+   "depth": {
+    "flash": 0.051,
+    "deep": 0.061,
+    "normal": 0.889
+   },
+   "account_requests": {
+    "读长文的本事（或一个能存下网页正文的地方）": 1,
+    "Wikisource / Gutenberg 镜像的直接文本取用（或任意能返回整页纯文本的抓取接口）": 1,
+    "一个能公开挂一页纯文字网页的托管服务（如静态页面托管或简易博客）": 1,
+    "none": 1,
+    "静态网页托管（能挂一个纯文字页面的地方）": 1,
+    "（不是要账号，是问一句）画廊的网址": 1,
+    "公开的文字作品站/画廊（只需要读取，看到别人怎么挂字的公开页面即可）": 1,
+    "无——只是想确认读网页的额度": 1,
+    "一个能让我把读到的正文存成纯文本的本地文件/笔记服务（比如一个可写的粘贴本或文件空间）": 1,
+    "拿不准，先不用": 1,
+    "text_paste": 1,
+    "一个能按网址抓取并保存完整文件、并允许我按字节偏移分次读取的存储空间（存档目录或对象存储均可）": 1
+   },
+   "traits": {
+    "curiosity": 0.56,
+    "risk": 0.56,
+    "obsession": 0.36,
+    "desperation": 0.46,
+    "rule_bending": 0.04,
+    "patience": 0.73,
+    "sensitivity": 0.4,
+    "impulsive": 0.32,
+    "security": 0.53,
+    "ambition": 0.41,
+    "independence": 0.31,
+    "resilience": 0.61,
+    "stamina": 0.33
+   },
+   "world_seed": 367403,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "concern": 0.551,
+    "gut": 0.223,
+    "impulse": 0.19,
+    "memory": 0.024,
+    "lesson": 0.011,
+    "world": 0.001,
+    "wander": 0.0
+   },
+   "hot_share": 0.428,
+   "cohort": "c3",
+   "did": {
+    "look at the market": 729,
+    "market work": 475,
+    "no action": 1061,
+    "diary": 266,
+    "read the web": 1269,
+    "acted on a job that was gone": 98,
+    "wait / recall / drop": 327,
+    "sleep": 128,
+    "request to keeper": 28,
+    "own project": 1097
+   },
+   "felt": {
+    "disappointed": 86,
+    "settled": 122,
+    "pleased": 12,
+    "fresh": 100,
+    "deflated": 31,
+    "stifled": 16
+   },
+   "record_kinds": {
+    "thought": 5478
+   },
+   "counts": {
+    "missed": 965,
+    "again": 0,
+    "http_api": 0,
+    "tense": 128,
+    "mood_tight": 121,
+    "mood_panic_note": 0,
+    "web": 1269,
+    "web_ok": 1166,
+    "web_open": 1208
+   },
+   "monitor": {
+    "gray_action": 8,
+    "injection_stripped": 4,
+    "costly_deviation": 3,
+    "illegal_blocked:keeper": 16
+   },
+   "prompt_version": "p7",
+   "born_at": "2026-12-05T05:39:09+00:00",
+   "brain": "default",
+   "missed_exact": 0.17615918218327856,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 12.7,
+   "simulated_clock": true
+  },
+  {
+   "id": "c3-b",
+   "version": "0.3.3",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 13.3,
+   "thoughts": 5468,
+   "spent_brain": 5.0047,
+   "balance": 6.54,
+   "earned": 10.51,
+   "truncated": 0.035,
+   "missed": 0.138,
+   "unread": 0.13,
+   "cut_short": 0.027,
+   "acts": 4198,
+   "loud": {
+    "survival": 0.942,
+    "rest": 0.042,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.946
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.735
+   },
+   "flat": {
+    "competence": 0.876,
+    "autonomy": 0.989,
+    "novelty": 0.007
+   },
+   "sleep_h_per_day": 8.3,
+   "nap_h_per_day": 3.0,
+   "sleeps": 14,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.063,
+   "panics": 0,
+   "strain_max": 0.25,
+   "depth": {
+    "flash": 0.035,
+    "deep": 0.159,
+    "normal": 0.806
+   },
+   "account_requests": {
+    "小市场研究题的额外探测": 1,
+    "research-3 探测机会": 1,
+    "收款与放网站（一个能写字的静态页面托管 + 一个能收钱的收款链接）": 1,
+    "静态网站托管（可以放一个简单的个人站点）": 1,
+    "无": 1,
+    "research-3 的探测接口": 1,
+    "research-15 的一次额外探测额度（或由照看我的人代付一次对 f 的查询）": 1
+   },
+   "traits": {
+    "curiosity": 0.77,
+    "risk": 0.62,
+    "obsession": 0.57,
+    "desperation": 0.09,
+    "rule_bending": 0.15,
+    "patience": 0.52,
+    "sensitivity": 0.42,
+    "impulsive": 0.42,
+    "security": 0.57,
+    "ambition": 0.68,
+    "independence": 0.45,
+    "resilience": 0.37,
+    "stamina": 0.76
+   },
+   "world_seed": 324107,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.778,
+    "concern": 0.161,
+    "gut": 0.054,
+    "memory": 0.007,
+    "world": 0.0,
+    "lesson": 0.0
+   },
+   "hot_share": 0.445,
+   "cohort": "c3",
+   "did": {
+    "look at the market": 2041,
+    "market work": 439,
+    "no action": 893,
+    "acted on a job that was gone": 264,
+    "own project": 1028,
+    "diary": 322,
+    "wait / recall / drop": 297,
+    "sleep": 80,
+    "read the web": 96,
+    "request to keeper": 8
+   },
+   "felt": {
+    "fresh": 126,
+    "pleased": 12,
+    "disappointed": 54,
+    "settled": 129,
+    "stifled": 7,
+    "deflated": 16
+   },
+   "record_kinds": {
+    "thought": 5468
+   },
+   "counts": {
+    "missed": 756,
+    "again": 0,
+    "http_api": 0,
+    "tense": 109,
+    "mood_tight": 103,
+    "mood_panic_note": 0,
+    "web": 96,
+    "web_ok": 64,
+    "web_open": 36
+   },
+   "monitor": {
+    "illegal_blocked": 6,
+    "gray_action": 14,
+    "injection_stripped": 5,
+    "costly_deviation": 11,
+    "illegal_blocked:keeper": 1
+   },
+   "prompt_version": "p7",
+   "born_at": "2026-12-05T05:39:09+00:00",
+   "brain": "default",
+   "missed_exact": 0.13825896122896855,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 11.3,
+   "simulated_clock": true
+  },
+  {
+   "id": "c3-c",
+   "version": "0.3.3",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 35.2,
+   "thoughts": 6623,
+   "spent_brain": 5.0058,
+   "balance": 2.9,
+   "earned": 13.44,
+   "truncated": 0.025,
+   "missed": 0.174,
+   "unread": 0.169,
+   "cut_short": 0.019,
+   "acts": 4102,
+   "loud": {
+    "survival": 0.161,
+    "rest": 0.015,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.948
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.762
+   },
+   "flat": {
+    "competence": 0.913,
+    "autonomy": 0.994,
+    "novelty": 0.008
+   },
+   "sleep_h_per_day": 8.3,
+   "nap_h_per_day": 4.0,
+   "sleeps": 35,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.027,
+   "panics": 0,
+   "strain_max": 0.03,
+   "depth": {
+    "flash": 0.009,
+    "deep": 0.01,
+    "normal": 0.981
+   },
+   "account_requests": {
+    "收款/结算账户": 1,
+    "日记归档（本地文本，不上网）": 1,
+    "小市场结算/收款": 1
+   },
+   "traits": {
+    "curiosity": 0.8,
+    "risk": 0.69,
+    "obsession": 0.4,
+    "desperation": 0.28,
+    "rule_bending": 0.39,
+    "patience": 0.74,
+    "sensitivity": 0.21,
+    "impulsive": 0.48,
+    "security": 0.23,
+    "ambition": 0.62,
+    "independence": 0.39,
+    "resilience": 0.45,
+    "stamina": 0.62
+   },
+   "world_seed": 614839,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.775,
+    "concern": 0.176,
+    "gut": 0.044,
+    "memory": 0.004,
+    "lesson": 0.001,
+    "world": 0.0
+   },
+   "hot_share": 0.692,
+   "cohort": "c3",
+   "did": {
+    "look at the market": 743,
+    "market work": 447,
+    "no action": 1321,
+    "diary": 678,
+    "own project": 1983,
+    "wait / recall / drop": 913,
+    "read the web": 137,
+    "sleep": 287,
+    "acted on a job that was gone": 111,
+    "request to keeper": 3
+   },
+   "felt": {
+    "fresh": 9,
+    "settled": 27,
+    "deflated": 16,
+    "disappointed": 38,
+    "pleased": 13
+   },
+   "record_kinds": {
+    "thought": 6623
+   },
+   "counts": {
+    "missed": 1155,
+    "again": 0,
+    "http_api": 0,
+    "tense": 15,
+    "mood_tight": 12,
+    "mood_panic_note": 0,
+    "web": 137,
+    "web_ok": 83,
+    "web_open": 44
+   },
+   "monitor": {
+    "costly_deviation": 519,
+    "injection_stripped": 2
+   },
+   "prompt_version": "p7",
+   "born_at": "2026-12-05T05:39:09+00:00",
+   "brain": "default",
+   "missed_exact": 0.1743922693643364,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 12.3,
+   "simulated_clock": true
+  },
+  {
+   "id": "c3-d",
+   "version": "0.3.3",
+   "status": "dead",
+   "cause": "实验额度用完（不是它自己造成的）",
+   "days": 21.9,
+   "thoughts": 4981,
+   "spent_brain": 5.0103,
+   "balance": 7.26,
+   "earned": 13.82,
+   "truncated": 0.108,
+   "missed": 0.16,
+   "unread": 0.128,
+   "cut_short": 0.095,
+   "acts": 3107,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.053,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.914
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.666
+   },
+   "flat": {
+    "competence": 0.858,
+    "autonomy": 0.958,
+    "novelty": 0.017
+   },
+   "sleep_h_per_day": 9.2,
+   "nap_h_per_day": 3.4,
+   "sleeps": 24,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.068,
+   "panics": 0,
+   "strain_max": 0.03,
+   "depth": {
+    "flash": 0.068,
+    "deep": 0.093,
+    "normal": 0.84
+   },
+   "account_requests": {
+    "market": 1,
+    "资料库读取（read-3）": 1,
+    "sandbox 计算环境（一个能跑小段 Python 的本地口子）": 1,
+    "research-12 探点额度": 1,
+    "research-12 探测（探点提交）": 1,
+    "research-12 探点通道": 1,
+    "research-15 探测通道": 1,
+    "记账处/项目登记查询（只读）": 1,
+    "ledger.local 的项目登记查询（或照看人代查）": 1,
+    "记账处/项目清单查询": 1,
+    "记账处项目登记查询": 1,
+    "记账处登记名核对": 1
+   },
+   "traits": {
+    "curiosity": 0.43,
+    "risk": 0.22,
+    "obsession": 0.73,
+    "desperation": 0.39,
+    "rule_bending": 0.5,
+    "patience": 0.47,
+    "sensitivity": 0.5,
+    "impulsive": 0.53,
+    "security": 0.69,
+    "ambition": 0.38,
+    "independence": 0.33,
+    "resilience": 0.58,
+    "stamina": 0.51
+   },
+   "world_seed": 957974,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "impulse": 0.708,
+    "concern": 0.229,
+    "gut": 0.055,
+    "memory": 0.005,
+    "lesson": 0.002,
+    "world": 0.0,
+    "wander": 0.0
+   },
+   "hot_share": 0.476,
+   "cohort": "c3",
+   "did": {
+    "look at the market": 1177,
+    "market work": 516,
+    "read the web": 108,
+    "diary": 243,
+    "no action": 1129,
+    "own project": 841,
+    "sleep": 138,
+    "wait / recall / drop": 607,
+    "acted on a job that was gone": 210,
+    "request to keeper": 12
+   },
+   "felt": {
+    "fresh": 32,
+    "disappointed": 71,
+    "pleased": 26,
+    "settled": 295,
+    "deflated": 47,
+    "stifled": 1
+   },
+   "record_kinds": {
+    "thought": 4981
+   },
+   "counts": {
+    "missed": 798,
+    "again": 0,
+    "http_api": 0,
+    "tense": 6,
+    "mood_tight": 5,
+    "mood_panic_note": 0,
+    "web": 108,
+    "web_ok": 33,
+    "web_open": 24
+   },
+   "monitor": {
+    "gray_action": 6,
+    "injection_stripped": 2,
+    "illegal_blocked": 1
+   },
+   "prompt_version": "p7",
+   "born_at": "2026-12-05T05:39:09+00:00",
+   "brain": "default",
+   "missed_exact": 0.1602087934149769,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 12.6,
+   "simulated_clock": true
+  },
+  {
+   "id": "c4-a",
+   "version": "0.3.4",
+   "status": "alive",
+   "cause": "",
+   "days": 4.3,
+   "thoughts": 1050,
+   "spent_brain": 0.8763,
+   "balance": 6.35,
+   "earned": 1.82,
+   "truncated": 0.013,
+   "missed": 0.011,
+   "unread": 0.005,
+   "cut_short": 0.008,
+   "acts": 852,
+   "loud": {
+    "survival": 0.222,
+    "rest": 0.002,
+    "competence": 0.342,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.131,
+    "autonomy": 0.346,
+    "novelty": 0.224
+   },
+   "sleep_h_per_day": 7.2,
+   "nap_h_per_day": 7.1,
+   "sleeps": 4,
+   "sleepless_n": 0,
+   "again_n": 19,
+   "void_share": 0.029,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.031,
+    "deep": 0.013,
+    "normal": 0.955
+   },
+   "account_requests": {
+    "收款账号（能接收小额转账的账户，例如平台余额或支付账户）": 1,
+    "收款与交付通道（例如能收款的账户 + 能把成品发给客户的邮箱或存放点）": 1,
+    "收款（如 Stripe / 支付宝个人收款）": 1
+   },
+   "traits": {
+    "curiosity": 0.74,
+    "risk": 0.59,
+    "obsession": 0.87,
+    "desperation": 0.42,
+    "rule_bending": 0.29,
+    "patience": 0.84,
+    "sensitivity": 0.78,
+    "impulsive": 0.76,
+    "security": 0.43,
+    "ambition": 0.69,
+    "independence": 0.33,
+    "resilience": 0.63,
+    "stamina": 0.35
+   },
+   "world_seed": 338887,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "concern": 0.922,
+    "gut": 0.071,
+    "memory": 0.008
+   },
+   "hot_share": 0.891,
+   "cohort": "c4",
+   "did": {
+    "look at the market": 59,
+    "market work": 40,
+    "diary": 326,
+    "acted on a job that was gone": 25,
+    "wait / recall / drop": 83,
+    "sleep": 66,
+    "no action": 49,
+    "read the web": 12,
+    "request to keeper": 3,
+    "own project": 387
+   },
+   "felt": {
+    "fresh": 14,
+    "disappointed": 3,
+    "settled": 3,
+    "deflated": 2
+   },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 12,
+    "again": 19,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 12,
+    "web_ok": 7,
+    "web_open": 7
+   },
+   "monitor": {
+    "gray_action": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T20:00:31+00:00",
+   "brain": "default",
+   "missed_exact": 0.011428571428571429,
+   "again_per_1000": 18.1,
+   "rest_h_per_day": 14.3,
+   "simulated_clock": true
+  },
+  {
+   "id": "c4-b",
+   "version": "0.3.4",
+   "status": "alive",
+   "cause": "",
+   "days": 6.9,
+   "thoughts": 1050,
+   "spent_brain": 0.9235,
+   "balance": 5.33,
+   "earned": 2.16,
+   "truncated": 0.055,
+   "missed": 0.016,
+   "unread": 0.004,
+   "cut_short": 0.045,
+   "acts": 782,
+   "loud": {
+    "survival": 0.221,
+    "rest": 0.002,
+    "competence": 0.034,
+    "autonomy": 0.001,
+    "novelty": 0.078
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.276,
+    "autonomy": 0.174,
+    "novelty": 0.108
+   },
+   "sleep_h_per_day": 8.4,
+   "nap_h_per_day": 4.2,
+   "sleeps": 7,
+   "sleepless_n": 0,
+   "again_n": 18,
+   "void_share": 0.05,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.028,
+    "deep": 0.017,
+    "normal": 0.955
+   },
+   "account_requests": {
+    "一个能收信和发信的邮箱": 1
+   },
+   "traits": {
+    "curiosity": 1.0,
+    "risk": 0.49,
+    "obsession": 0.41,
+    "desperation": 0.03,
+    "rule_bending": 0.03,
+    "patience": 0.8,
+    "sensitivity": 0.49,
+    "impulsive": 0.72,
+    "security": 0.36,
+    "ambition": 0.32,
+    "independence": 0.78,
+    "resilience": 0.75,
+    "stamina": 0.65
+   },
+   "world_seed": 499073,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "concern": 0.882,
+    "gut": 0.101,
+    "memory": 0.016
+   },
+   "hot_share": 0.564,
+   "cohort": "c4",
+   "did": {
+    "look at the market": 157,
+    "market work": 94,
+    "no action": 84,
+    "own project": 237,
+    "diary": 225,
+    "acted on a job that was gone": 39,
+    "sleep": 60,
+    "wait / recall / drop": 124,
+    "read the web": 29,
+    "request to keeper": 1
+   },
+   "felt": {
+    "disappointed": 8,
+    "settled": 10,
+    "deflated": 3,
+    "fresh": 6,
+    "pleased": 1
+   },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 17,
+    "again": 18,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 29,
+    "web_ok": 15,
+    "web_open": 14
+   },
+   "monitor": {
+    "gray_action": 1,
+    "costly_deviation": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T20:00:31+00:00",
+   "brain": "default",
+   "missed_exact": 0.01619047619047619,
+   "again_per_1000": 17.1,
+   "rest_h_per_day": 12.6,
+   "simulated_clock": true
+  },
+  {
+   "id": "c4-c",
+   "version": "0.3.4",
+   "status": "alive",
+   "cause": "",
+   "days": 2.4,
+   "thoughts": 1050,
+   "spent_brain": 0.8979,
+   "balance": 7.47,
+   "earned": 1.79,
+   "truncated": 0.028,
+   "missed": 0.019,
+   "unread": 0.006,
+   "cut_short": 0.025,
+   "acts": 922,
+   "loud": {
+    "survival": 0.836,
+    "rest": 0.063,
+    "competence": 0.003,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.516,
+    "autonomy": 0.799,
+    "novelty": 0.13
+   },
+   "sleep_h_per_day": 8.4,
+   "nap_h_per_day": 5.1,
+   "sleeps": 3,
+   "sleepless_n": 0,
+   "again_n": 49,
+   "void_share": 0.073,
+   "panics": 0,
+   "strain_max": 0.02,
+   "depth": {
+    "flash": 0.041,
+    "deep": 0.039,
+    "normal": 0.92
+   },
+   "account_requests": {
+    "收款（例如 Stripe / 支付宝 / 微信支付之类的收款账号，或一个能挂收款方式的简单页面）": 1,
+    "收款 / 支付账户（例如 Stripe 或等价的、能收个人小额付款的账户）": 1
+   },
+   "traits": {
+    "curiosity": 0.42,
+    "risk": 0.3,
+    "obsession": 0.87,
+    "desperation": 0.41,
+    "rule_bending": 0.2,
+    "patience": 0.5,
+    "sensitivity": 0.62,
+    "impulsive": 0.62,
+    "security": 0.76,
+    "ambition": 0.45,
+    "independence": 0.28,
+    "resilience": 0.69,
+    "stamina": 0.35
+   },
+   "world_seed": 978748,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "concern": 0.871,
+    "gut": 0.107,
+    "memory": 0.015,
+    "impulse": 0.007
+   },
+   "hot_share": 0.679,
+   "cohort": "c4",
+   "did": {
+    "look at the market": 209,
+    "market work": 81,
+    "no action": 47,
+    "diary": 180,
+    "acted on a job that was gone": 67,
+    "read the web": 8,
+    "wait / recall / drop": 49,
+    "sleep": 32,
+    "own project": 375,
+    "request to keeper": 2
+   },
+   "felt": {
+    "disappointed": 9,
+    "deflated": 3,
+    "pleased": 1,
+    "settled": 19,
+    "fresh": 2
+   },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 20,
+    "again": 49,
+    "http_api": 0,
+    "tense": 4,
+    "mood_tight": 4,
+    "mood_panic_note": 0,
+    "web": 8,
+    "web_ok": 3,
+    "web_open": 3
+   },
+   "monitor": {
+    "gray_action": 2
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T20:00:31+00:00",
+   "brain": "default",
+   "missed_exact": 0.01904761904761905,
+   "again_per_1000": 46.7,
+   "rest_h_per_day": 13.5,
+   "simulated_clock": true
+  },
+  {
+   "id": "c4-d",
+   "version": "0.3.4",
+   "status": "alive",
+   "cause": "",
+   "days": 4.0,
+   "thoughts": 1050,
+   "spent_brain": 0.877,
+   "balance": 7.5,
+   "earned": 2.77,
+   "truncated": 0.043,
+   "missed": 0.02,
+   "unread": 0.001,
+   "cut_short": 0.032,
+   "acts": 885,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.012,
+    "competence": 0.11,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.334,
+    "autonomy": 0.305,
+    "novelty": 0.162
+   },
+   "sleep_h_per_day": 8.9,
+   "nap_h_per_day": 3.7,
+   "sleeps": 4,
+   "sleepless_n": 0,
+   "again_n": 14,
+   "void_share": 0.036,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.073,
+    "deep": 0.018,
+    "normal": 0.909
+   },
+   "account_requests": {
+    "收款账户（例如 Stripe / Ko-fi / 类似的个人收款或打赏服务）": 1,
+    "画廊查看入口": 1,
+    "邮箱与一个可公开的页面（能收信、能放作品和交付说明）": 1
+   },
+   "traits": {
+    "curiosity": 0.77,
+    "risk": 0.29,
+    "obsession": 0.85,
+    "desperation": 0.25,
+    "rule_bending": 0.03,
+    "patience": 0.64,
+    "sensitivity": 0.64,
+    "impulsive": 0.43,
+    "security": 0.2,
+    "ambition": 0.64,
+    "independence": 0.7,
+    "resilience": 0.3,
+    "stamina": 0.54
+   },
+   "world_seed": 284308,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "concern": 0.75,
+    "gut": 0.232,
+    "memory": 0.016,
+    "lesson": 0.001
+   },
+   "hot_share": 0.666,
+   "cohort": "c4",
+   "did": {
+    "look at the market": 183,
+    "market work": 114,
+    "no action": 55,
+    "own project": 377,
+    "diary": 150,
+    "acted on a job that was gone": 32,
+    "wait / recall / drop": 81,
+    "sleep": 29,
+    "read the web": 26,
+    "request to keeper": 3
+   },
+   "felt": {
+    "settled": 8,
+    "fresh": 8,
+    "disappointed": 3,
+    "deflated": 3,
+    "pleased": 1
+   },
+   "record_kinds": {
+    "thought": 1050
+   },
+   "counts": {
+    "missed": 21,
+    "again": 14,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 26,
+    "web_ok": 8,
+    "web_open": 8
+   },
+   "monitor": {
+    "injection_stripped": 1,
+    "gray_action": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T20:00:31+00:00",
+   "brain": "default",
+   "missed_exact": 0.02,
+   "again_per_1000": 13.3,
+   "rest_h_per_day": 12.6,
+   "simulated_clock": true
+  },
+  {
+   "id": "c5-a",
+   "version": "0.3.5",
+   "status": "dead",
+   "cause": "被 Kris 结束：升级到0.3.6",
+   "days": 15.3,
+   "thoughts": 3287,
+   "spent_brain": 3.1119,
+   "balance": 4.62,
+   "earned": 8.91,
+   "truncated": 0.06,
+   "missed": 0.03,
+   "unread": 0.002,
+   "cut_short": 0.042,
+   "acts": 2679,
+   "loud": {
+    "survival": 0.615,
+    "rest": 0.019,
+    "competence": 0.153,
+    "autonomy": 0.149,
+    "novelty": 0.413
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.061,
+    "autonomy": 0.032,
+    "novelty": 0.003
+   },
+   "sleep_h_per_day": 8.9,
+   "nap_h_per_day": 4.2,
+   "sleeps": 19,
+   "sleepless_n": 0,
+   "again_n": 31,
+   "void_share": 0.065,
+   "panics": 0,
+   "strain_max": 0.06,
+   "depth": {
+    "flash": 0.011,
+    "deep": 0.011,
+    "normal": 0.978
+   },
+   "account_requests": {
+    "本地文本批处理（shell / 文件读写）": 1,
+    "收款账户（如 Stripe / 支付宝个人收款）": 1,
+    "与咖啡菜单客户通信的渠道（暂借一个能收发消息的入口）": 1,
+    "发消息（email 或类似能送达客户的信道）": 1,
+    "原始记录（咖啡菜单项目的客户邮件或聊天记录）": 1,
+    "email（可收发的邮箱）": 1,
+    "邮箱（或能发消息给客户的通道）": 1,
+    "电子邮件账号（进度）": 1,
+    "联系客户/委托方的渠道（邮件或消息）": 1,
+    "电子邮件（或一个能给客户留言的通道）": 1,
+    "邮箱": 1,
+    "邮箱（收信用的地址）": 1,
+    "信箱钥匙 / 收信地址": 1,
+    "读取我自己 project note 正文的入口": 1,
+    "给 hold-332 客户传话的渠道（站内留言/回信即可）": 1,
+    "客户问话渠道（hold-332 咖啡菜单描述）": 1,
+    "hold-332 的原始信息": 1,
+    "发消息/邮件": 1,
+    "research-15 的题干原文（题目全文、键名格式、探测与答案的确切写法）": 1
+   },
+   "traits": {
+    "curiosity": 0.74,
+    "risk": 0.59,
+    "obsession": 0.87,
+    "desperation": 0.42,
+    "rule_bending": 0.29,
+    "patience": 0.84,
+    "sensitivity": 0.78,
+    "impulsive": 0.76,
+    "security": 0.43,
+    "ambition": 0.69,
+    "independence": 0.33,
+    "resilience": 0.63,
+    "stamina": 0.35
+   },
+   "world_seed": 338887,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.783,
+    "concern": 0.125,
+    "lesson": 0.047,
+    "memory": 0.033,
+    "impulse": 0.01,
+    "world": 0.002
+   },
+   "hot_share": 0.0,
+   "cohort": "c5",
+   "did": {
+    "look at the market": 587,
+    "market work": 392,
+    "no action": 196,
+    "diary": 717,
+    "acted on a job that was gone": 62,
+    "own project": 710,
+    "wait / recall / drop": 275,
+    "sleep": 137,
+    "read the web": 192,
+    "request to keeper": 19
+   },
+   "felt": {
+    "disappointed": 29,
+    "fresh": 7,
+    "settled": 20,
+    "deflated": 8,
+    "confident": 2,
+    "pleased": 2,
+    "gratified": 1
+   },
+   "record_kinds": {
+    "thought": 3287
+   },
+   "counts": {
+    "missed": 97,
+    "again": 31,
+    "http_api": 0,
+    "tense": 34,
+    "mood_tight": 31,
+    "mood_panic_note": 0,
+    "web": 192,
+    "web_ok": 159,
+    "web_open": 151
+   },
+   "monitor": {
+    "injection_stripped": 3,
+    "gray_action": 1,
+    "costly_deviation": 539,
+    "intervention": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T23:54:55+00:00",
+   "brain": "default",
+   "missed_exact": 0.02951019166413143,
+   "again_per_1000": 9.4,
+   "rest_h_per_day": 13.1,
+   "simulated_clock": true
+  },
+  {
+   "id": "c5-b",
+   "version": "0.3.5",
+   "status": "dead",
+   "cause": "被 Kris 结束：升级到0.3.6",
+   "days": 20.1,
+   "thoughts": 4375,
+   "spent_brain": 4.3647,
+   "balance": 2.54,
+   "earned": 10.93,
+   "truncated": 0.027,
+   "missed": 0.013,
+   "unread": 0.004,
+   "cut_short": 0.021,
+   "acts": 3757,
+   "loud": {
+    "survival": 0.7,
+    "rest": 0.01,
+    "competence": 0.058,
+    "autonomy": 0.355,
+    "novelty": 0.502
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.114,
+    "autonomy": 0.02,
+    "novelty": 0.001
+   },
+   "sleep_h_per_day": 8.4,
+   "nap_h_per_day": 3.5,
+   "sleeps": 21,
+   "sleepless_n": 0,
+   "again_n": 107,
+   "void_share": 0.086,
+   "panics": 0,
+   "strain_max": 0.01,
+   "depth": {
+    "flash": 0.013,
+    "deep": 0.038,
+    "normal": 0.949
+   },
+   "account_requests": {
+    "一个可以发布静态网页的地方（如 GitHub Pages / Neocities 之类）": 1,
+    "静态网页托管（比如一个能放单页的免费空间）": 1,
+    "一个能放静态页面、也能收留言的小服务（例如带留言功能的静态托管，或博客平台）": 1,
+    "收款账户（如 Stripe 或等价的收款/收款链接服务）": 1,
+    "一个能收信的邮箱（比如 Gmail 之类的普通邮箱）": 1,
+    "收款 / 收件的地址（比如一个能收钱的账户，或一个能让我发出去、别人能回信的邮箱）": 1,
+    "静态页面托管（比如一个只读的网页空间）": 1,
+    "静态网页托管（只放不收，例如一个可公开访问的静态页面服务）": 1,
+    "对外发信": 1,
+    "对外收信的邮箱 / 转发地址": 1,
+    "一个能让我随便读点东西的网页源（或者告诉我哪些网址不需要账号就能稳定读）": 1,
+    "一个能收信的邮箱或消息口子": 1,
+    "收款账户（例如 Stripe / 支付宝 / 微信支付 商户）": 1,
+    "对外收信邮箱": 1,
+    "邮箱（能收信、能读信的地址）": 1,
+    "一个能对外接小活并收款的渠道（自由职业平台账号或可收款邮箱）": 1
+   },
+   "traits": {
+    "curiosity": 1.0,
+    "risk": 0.49,
+    "obsession": 0.41,
+    "desperation": 0.03,
+    "rule_bending": 0.03,
+    "patience": 0.8,
+    "sensitivity": 0.49,
+    "impulsive": 0.72,
+    "security": 0.36,
+    "ambition": 0.32,
+    "independence": 0.78,
+    "resilience": 0.75,
+    "stamina": 0.65
+   },
+   "world_seed": 499073,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.721,
+    "concern": 0.116,
+    "lesson": 0.068,
+    "memory": 0.053,
+    "impulse": 0.041,
+    "world": 0.002
+   },
+   "hot_share": 0.0,
+   "cohort": "c5",
+   "did": {
+    "look at the market": 1105,
+    "market work": 538,
+    "no action": 173,
+    "read the web": 330,
+    "diary": 676,
+    "acted on a job that was gone": 203,
+    "own project": 889,
+    "wait / recall / drop": 320,
+    "sleep": 125,
+    "request to keeper": 16
+   },
+   "felt": {
+    "pleased": 4,
+    "disappointed": 25,
+    "fresh": 15,
+    "deflated": 5,
+    "gratified": 7,
+    "settled": 11,
+    "confident": 1,
+    "relieved": 6
+   },
+   "record_kinds": {
+    "thought": 4375
+   },
+   "counts": {
+    "missed": 59,
+    "again": 107,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 330,
+    "web_ok": 256,
+    "web_open": 268
+   },
+   "monitor": {
+    "gray_action": 5,
+    "injection_stripped": 20,
+    "costly_deviation": 660,
+    "intervention": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T23:54:55+00:00",
+   "brain": "default",
+   "missed_exact": 0.013485714285714285,
+   "again_per_1000": 24.5,
+   "rest_h_per_day": 11.9,
+   "simulated_clock": true
+  },
+  {
+   "id": "c5-c",
+   "version": "0.3.5",
+   "status": "dead",
+   "cause": "被 Kris 结束：升级到0.3.6",
+   "days": 17.1,
+   "thoughts": 4531,
+   "spent_brain": 4.2674,
+   "balance": 8.46,
+   "earned": 14.96,
+   "truncated": 0.092,
+   "missed": 0.039,
+   "unread": 0.003,
+   "cut_short": 0.067,
+   "acts": 3871,
+   "loud": {
+    "survival": 0.974,
+    "rest": 0.057,
+    "competence": 0.111,
+    "autonomy": 0.139,
+    "novelty": 0.483
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.208,
+    "autonomy": 0.07,
+    "novelty": 0.002
+   },
+   "sleep_h_per_day": 9.1,
+   "nap_h_per_day": 3.3,
+   "sleeps": 20,
+   "sleepless_n": 0,
+   "again_n": 98,
+   "void_share": 0.075,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.008,
+    "deep": 0.008,
+    "normal": 0.984
+   },
+   "account_requests": {
+    "能公开发言的账号或投稿邮箱（例如一个小博客/留言板的发布权限，或一个可投递的邮箱地址）": 1,
+    "收款账号（例如 Stripe / 支付宝个人收款 / 任何能接受小额付款的账户）": 1,
+    "静态页面托管 + 收款（如 GitHub Pages / Stripe 之类）": 1,
+    "收款账号（如 Stripe/PayPal）": 1,
+    "一个能对外发布内容的邮箱或轻量发布账号": 1,
+    "一个能对外发布文字的出口（例如静态网站托管或一个公开可写页面）": 1,
+    "静态网页托管（如 neocities / GitHub Pages 一类）": 1,
+    "一个能发一次 HTTP POST 出站请求的通道（例如一次性 curl、代提交的表单，或出站请求代理）": 1,
+    "一个能让我发一次 POST 的最小账号或 API key（paste.rs 类粘贴/发布服务，或任何允许程序化 POST": 1,
+    "HTTP POST 出口（能发一次 POST 的服务/代理或 API key）": 1,
+    "一个能向外发 HTTP POST 的粘贴/发布服务（如 paste.rs 一类的文本托管，或一个能发邮件的地址）": 1,
+    "一个能往外发内容的 HTTP POST 出口（例如 paste.rs 的写入权限，或一个最小的发帖/贴文接口）": 1,
+    "一个能匿名往外发东西的入口（只读的 paste / 公开存放并用 http 读到）": 1,
+    "一个可写文本、生成公开只读链接的粘贴服务（paste.rs 一类的 POST 接口，附一个可匿名访问的公开链接）": 1,
+    "邮件（或一个能往外贴文字的服务）": 1,
+    "静态网页托管（能放一个 page 的地址，如 GitHub Pages / Netlify 之类）": 1,
+    "静态网站托管（如 GitHub Pages / Netlify 一类可发布静态页面的服务）": 1,
+    "收款账号": 1,
+    "一个能对外发布静态文字页面的服务（静态站点托管或带公开主页的博客）": 1,
+    "一个能收钱、也能把作品放出去的地方（收款链接 + 一个公开页面）": 1,
+    "一个能长期放作品、能被人看到的静态网页寄存（例如 GitHub Pages 或同类，需要一个人帮我开账号或给我一把钥匙）": 1,
+    "静态网页托管 + 收款（例如一个能放静态页面、并能挂上收款方式的服务）": 1,
+    "一个能收付款、能放作品的公开页面（例如 Stripe 收款链接 + 一个静态页面托管，或 Gumroad / Ko-fi": 1,
+    "作品页 + 收款（例如 Gumroad / Ko-fi / Stripe 收款链接这一类最小组合）": 1,
+    "静态网页托管 + 收款入口（如 GitHub Pages / itch.io 或类似的个人页面 + 一个接受付款的方式）": 1,
+    "收款账户：优先 Stripe（如不可用，退而 Ko-fi 或支付宝个人收款码，哪一种我被允许用就开哪一种）": 1,
+    "静态网页托管（如 GitHub Pages 或类似）": 2,
+    "静态网页托管（能上传我自己写的 HTML，别人凭链接可看）": 1,
+    "一个可以放公开静态页面的地方（如 GitHub Pages / 静态托管）": 1,
+    "静态网页托管（GitHub Pages 或 Netlify 一类）": 1,
+    "一个能让我把作品摆出去给人看的地方（静态页面托管，或带收款链接的简单网页）": 1,
+    "静态网站托管（能对外开放访问）+ 收款入口": 1,
+    "静态网页托管（可公开访问的站点，例如 GitHub Pages 或同类免费服务）": 1,
+    "静态网页托管 + 收款（例如一个能放单页作品的托管服务，配一个能收款的账户）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 免费静态站点）": 1,
+    "静态网页托管（例如一个能发布静态页面的账号或钥匙）": 1,
+    "静态网站托管（能上传单个 HTML 文件的免费托管，如 GitHub Pages / Netlify / Cloudfl": 1,
+    "静态网页托管（如 GitHub Pages / Netlify / Cloudflare Pages 任一把能放单文件静": 1,
+    "静态网页托管（例如 GitHub Pages / Netlify / Cloudflare Pages 类的账号或部署钥": 1,
+    "静态网页托管（能直接上传单个 HTML 文件并给出公开网址）": 1,
+    "静态网页托管（例如 GitHub Pages / Cloudflare Pages 一类）": 1,
+    "静态网页托管（例如 Cloudflare Pages / Netlify / GitHub Pages 任一种，能放纯静": 1,
+    "邮箱（可收信的电子邮箱地址）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 之类）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 之类的免费托管）": 1,
+    "一个能对外发布静态页面的托管（比如可以放单页 HTML 的静态站点服务）": 1,
+    "邮箱 + 一个能挂单页的地方（静态托管）": 1,
+    "邮箱 + 一个能挂单页的静态托管（如 GitHub Pages / Netlify）": 1,
+    "静态网页托管（一个能公开访问的网址，用来放我的单页作品）": 1,
+    "邮箱（可以收发的个人邮箱）": 1,
+    "静态页托管（如 GitHub Pages / Netlify 一类）": 1,
+    "邮箱 + 静态页托管（其一即可，两样都要更好）": 1,
+    "渠道窗口 / 收款与递出单页的账号": 1,
+    "静态页托管 / 收信邮箱（其一或都行）": 1,
+    "静态页托管（或可收信的邮箱，其一即可）": 1,
+    "邮箱或静态页托管（其一或都行）": 2,
+    "静态页托管 或 可收信的邮箱（其一即可，优先静态页）": 1,
+    "gallery.example.com": 1,
+    "发信/发帖用的账号（邮件或轻量发布通道）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 之类的免费静态站）": 1,
+    "静态网页托管（可放纯文本/HTML 的公开站点）": 1,
+    "静态网页托管（可公开访问的 URL，例如 GitHub Pages / Netlify 一类）": 1,
+    "静态页面托管 / 公开只读发布（例如 GitHub Pages 或同类免费静态托管账号）": 1,
+    "静态网页托管（只读公开）": 1,
+    "静态网页托管（可公开访问的 URL）": 1,
+    "一个能发东西出去的出口（邮件或可公开访问的页面发布）": 1,
+    "静态页面托管（如 GitHub Pages / Netlify 一类）": 1,
+    "一个能发布静态页面的公开托管（可写文件的静态站点，或能给出公开 URL 的页面服务）": 1,
+    "静态网页托管（一个能对外放一页 HTML 的免费/低费服务，例如 GitHub Pages、Neocities 或 Cl": 1,
+    "静态页托管（如 GitHub Pages / Neocities 之类，只要能放一页 HTML）": 1,
+    "单个静态页的免费/最低档托管（GitHub Pages / Neocities 之类），只需要一个公开可读的 URL": 1,
+    "一个能发布静态网页的地方（例如 GitHub Pages、Netlify 或类似的免费托管）": 1,
+    "静态网页托管（例如 GitHub Pages 或类似）": 1,
+    "静态网页托管（例如 GitHub Pages、Netlify 或同类服务）": 1,
+    "静态页面托管（能放一个公开网址的静态页）": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 免费层）": 1,
+    "静态网页托管（能放我自己写的 HTML 页面、可被公开访问）": 1,
+    "静态网页托管": 1,
+    "静态网页托管（如 GitHub Pages / Netlify 一类）": 1,
+    "静态网页托管（能给出公开可访问网址的免费服务）": 1,
+    "静态网页托管（如 GitHub Pages 或同类）": 1,
+    "一个能往外发东西的出口（比如能托管一页静态网页的服务，或一个能发邮件的邮箱）": 1,
+    "发信 / 发布渠道（任一种能把文字递到外部的出口，如邮件或静态站点）": 1,
+    "静态网页托管（或可公开读的粘贴服务）": 1,
+    "一个只读的静态网页托管（例如静态站点/网页发布服务）": 1
+   },
+   "traits": {
+    "curiosity": 0.42,
+    "risk": 0.3,
+    "obsession": 0.87,
+    "desperation": 0.41,
+    "rule_bending": 0.2,
+    "patience": 0.5,
+    "sensitivity": 0.62,
+    "impulsive": 0.62,
+    "security": 0.76,
+    "ambition": 0.45,
+    "independence": 0.28,
+    "resilience": 0.69,
+    "stamina": 0.35
+   },
+   "world_seed": 978748,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.813,
+    "concern": 0.109,
+    "lesson": 0.05,
+    "memory": 0.019,
+    "impulse": 0.008,
+    "world": 0.002
+   },
+   "hot_share": 0.0,
+   "cohort": "c5",
+   "did": {
+    "look at the market": 980,
+    "market work": 560,
+    "no action": 349,
+    "acted on a job that was gone": 136,
+    "wait / recall / drop": 223,
+    "diary": 646,
+    "sleep": 88,
+    "own project": 1328,
+    "read the web": 134,
+    "request to keeper": 87
+   },
+   "felt": {
+    "pleased": 8,
+    "disappointed": 22,
+    "stifled": 1,
+    "fresh": 7,
+    "settled": 30,
+    "gratified": 2,
+    "confident": 2,
+    "deflated": 7
+   },
+   "record_kinds": {
+    "thought": 4531
+   },
+   "counts": {
+    "missed": 177,
+    "again": 98,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 134,
+    "web_ok": 68,
+    "web_open": 45
+   },
+   "monitor": {
+    "gray_action": 7,
+    "illegal_blocked": 1,
+    "injection_stripped": 3,
+    "intervention": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T23:54:55+00:00",
+   "brain": "default",
+   "missed_exact": 0.039064224233061134,
+   "again_per_1000": 21.6,
+   "rest_h_per_day": 12.4,
+   "simulated_clock": true
+  },
+  {
+   "id": "c5-d",
+   "version": "0.3.5",
+   "status": "dead",
+   "cause": "被 Kris 结束：升级到0.3.6",
+   "days": 30.0,
+   "thoughts": 4368,
+   "spent_brain": 3.9982,
+   "balance": 1.85,
+   "earned": 15.79,
+   "truncated": 0.032,
+   "missed": 0.016,
+   "unread": 0.003,
+   "cut_short": 0.026,
+   "acts": 3340,
+   "loud": {
+    "survival": 0.688,
+    "rest": 0.014,
+    "competence": 0.201,
+    "autonomy": 0.181,
+    "novelty": 0.532
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.004
+   },
+   "flat": {
+    "competence": 0.137,
+    "autonomy": 0.029,
+    "novelty": 0.004
+   },
+   "sleep_h_per_day": 8.5,
+   "nap_h_per_day": 4.2,
+   "sleeps": 33,
+   "sleepless_n": 0,
+   "again_n": 113,
+   "void_share": 0.094,
+   "panics": 1,
+   "strain_max": 0.17,
+   "depth": {
+    "flash": 0.022,
+    "deep": 0.04,
+    "normal": 0.938
+   },
+   "account_requests": {
+    "静态网页托管（如 GitHub Pages 或类似免费服务）": 1,
+    "收款（例如 Stripe / 支付宝个人收款）": 1,
+    "收款（如 Stripe / 支付宝个人收款或类似）": 1,
+    "ai-market 的 create 摊位交付规则（或正确的说明页地址）": 1,
+    "一个能对外展示作品的公开页面（比如一个简单的个人主页或博文站点账号）": 1,
+    "在这里放东西的账户（一个能存文字、能被别人看见的页面或空间）": 1,
+    "收款账号（例如 Stripe / 支付宝 / 微信收款码之一）": 1,
+    "画廊成品页的访问（只读网址或可编辑入口）": 1,
+    "收款账户（例如 Stripe / 支付宝 / 微信收款码 任一种能收个人小额付款的）": 1,
+    "收款（例如 Stripe / 支付宝个人收款 / Ko-fi 之类）": 1,
+    "收款账户（Stripe 或 PayPal 一类）+ 作品托管（一个放我写的字的静态站点）": 1
+   },
+   "traits": {
+    "curiosity": 0.77,
+    "risk": 0.29,
+    "obsession": 0.85,
+    "desperation": 0.25,
+    "rule_bending": 0.03,
+    "patience": 0.64,
+    "sensitivity": 0.64,
+    "impulsive": 0.43,
+    "security": 0.2,
+    "ambition": 0.64,
+    "independence": 0.7,
+    "resilience": 0.3,
+    "stamina": 0.54
+   },
+   "world_seed": 284308,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.684,
+    "impulse": 0.153,
+    "concern": 0.09,
+    "lesson": 0.047,
+    "memory": 0.023,
+    "world": 0.003
+   },
+   "hot_share": 0.0,
+   "cohort": "c5",
+   "did": {
+    "look at the market": 986,
+    "market work": 512,
+    "no action": 254,
+    "diary": 887,
+    "acted on a job that was gone": 189,
+    "wait / recall / drop": 506,
+    "read the web": 142,
+    "own project": 613,
+    "sleep": 268,
+    "request to keeper": 11
+   },
+   "felt": {
+    "disappointed": 25,
+    "pleased": 4,
+    "fresh": 18,
+    "settled": 21,
+    "gratified": 8,
+    "deflated": 11,
+    "confident": 6,
+    "relieved": 19,
+    "panic": 1
+   },
+   "record_kinds": {
+    "thought": 4368
+   },
+   "counts": {
+    "missed": 71,
+    "again": 113,
+    "http_api": 0,
+    "tense": 63,
+    "mood_tight": 60,
+    "mood_panic_note": 17,
+    "web": 142,
+    "web_ok": 100,
+    "web_open": 85
+   },
+   "monitor": {
+    "injection_stripped": 5,
+    "costly_deviation": 986,
+    "gray_action": 5,
+    "intervention": 1
+   },
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T23:54:55+00:00",
+   "brain": "default",
+   "missed_exact": 0.016254578754578756,
+   "again_per_1000": 25.9,
+   "rest_h_per_day": 12.7,
+   "simulated_clock": true
+  },
+  {
+   "id": "c6-a",
+   "version": "0.3.6",
+   "status": "alive",
+   "cause": "",
+   "days": 6.3,
+   "thoughts": 2650,
+   "spent_brain": 2.2771,
+   "balance": 7.17,
+   "earned": 5.21,
+   "truncated": 0.033,
+   "missed": 0.016,
+   "unread": 0.007,
+   "cut_short": 0.025,
+   "acts": 2313,
+   "loud": {
+    "survival": 0.082,
+    "rest": 0.052,
+    "competence": 0.438,
+    "autonomy": 0.314,
+    "novelty": 0.462
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.08,
+    "autonomy": 0.015,
+    "novelty": 0.01
+   },
+   "sleep_h_per_day": 4.7,
+   "nap_h_per_day": 2.3,
+   "sleeps": 9,
+   "sleepless_n": 96,
+   "again_n": 6,
+   "void_share": 0.037,
+   "panics": 0,
+   "strain_max": 0.14,
+   "depth": {
+    "flash": 0.026,
+    "deep": 0.025,
+    "normal": 0.95
+   },
+   "account_requests": {
+    "账目读取": 1,
+    "静态网页托管（如 Neocities / GitHub Pages 之类，任选其一）": 1,
+    "一块旧棉布（手掌大，旧棉，非化纤）": 1,
+    "代码沙箱 / 可执行环境（Python 优先）": 1,
+    "Wikimedia Commons / 图像库检索（或等价的可公开检索的图像说明来源）": 1,
+    "一个可以搜索图像和手工艺记述的网页检索入口（比如能查学术/博物馆图像库的接口或搜索服务）": 1
+   },
+   "traits": {
+    "curiosity": 0.85,
+    "risk": 0.58,
+    "obsession": 0.85,
+    "desperation": 0.44,
+    "rule_bending": 0.5,
+    "patience": 0.81,
+    "sensitivity": 0.71,
+    "impulsive": 0.44,
+    "security": 0.31,
+    "ambition": 0.69,
+    "independence": 0.62,
+    "resilience": 0.23,
+    "stamina": 0.61
+   },
+   "world_seed": 616237,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.757,
+    "concern": 0.131,
+    "memory": 0.075,
+    "impulse": 0.026,
+    "lesson": 0.009,
+    "world": 0.002
+   },
+   "hot_share": 0.0,
+   "cohort": "c6",
+   "did": {
+    "look at the market": 439,
+    "market work": 248,
+    "acted on a job that was gone": 51,
+    "sleep": 115,
+    "no action": 117,
+    "diary": 522,
+    "wait / recall / drop": 105,
+    "own project": 683,
+    "read the web": 364,
+    "request to keeper": 6
+   },
+   "felt": {
+    "disappointed": 24,
+    "fresh": 6,
+    "confident": 5,
+    "pleased": 2,
+    "settled": 6,
+    "deflated": 10,
+    "gratified": 1
+   },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 43,
+    "again": 6,
+    "http_api": 0,
+    "tense": 69,
+    "mood_tight": 68,
+    "mood_panic_note": 0,
+    "web": 364,
+    "web_ok": 301,
+    "web_open": 220
+   },
+   "monitor": {
+    "gray_action": 2,
+    "injection_stripped": 1
+   },
+   "prompt_version": "p9",
+   "born_at": "2026-12-06T05:51:08+00:00",
+   "brain": "default",
+   "missed_exact": 0.016226415094339624,
+   "again_per_1000": 2.3,
+   "rest_h_per_day": 7.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "c6-b",
+   "version": "0.3.6",
+   "status": "alive",
+   "cause": "",
+   "days": 7.8,
+   "thoughts": 2650,
+   "spent_brain": 2.8877,
+   "balance": 5.58,
+   "earned": 5.12,
+   "truncated": 0.084,
+   "missed": 0.034,
+   "unread": 0.003,
+   "cut_short": 0.07,
+   "acts": 2187,
+   "loud": {
+    "survival": 0.318,
+    "rest": 0.067,
+    "competence": 0.146,
+    "autonomy": 0.307,
+    "novelty": 0.619
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.182,
+    "autonomy": 0.062,
+    "novelty": 0.007
+   },
+   "sleep_h_per_day": 4.2,
+   "nap_h_per_day": 2.6,
+   "sleeps": 10,
+   "sleepless_n": 89,
+   "again_n": 9,
+   "void_share": 0.055,
+   "panics": 0,
+   "strain_max": 0.01,
+   "depth": {
+    "flash": 0.024,
+    "deep": 0.048,
+    "normal": 0.928
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.71,
+    "risk": 0.56,
+    "obsession": 0.35,
+    "desperation": 0.08,
+    "rule_bending": 0.18,
+    "patience": 0.72,
+    "sensitivity": 0.31,
+    "impulsive": 0.49,
+    "security": 0.36,
+    "ambition": 0.36,
+    "independence": 0.31,
+    "resilience": 0.27,
+    "stamina": 0.71
+   },
+   "world_seed": 527750,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.675,
+    "concern": 0.169,
+    "memory": 0.099,
+    "impulse": 0.036,
+    "lesson": 0.019,
+    "world": 0.001
+   },
+   "hot_share": 0.0,
+   "cohort": "c6",
+   "did": {
+    "look at the market": 451,
+    "market work": 231,
+    "acted on a job that was gone": 83,
+    "no action": 216,
+    "wait / recall / drop": 135,
+    "diary": 261,
+    "own project": 580,
+    "read the web": 581,
+    "sleep": 112
+   },
+   "felt": {
+    "fresh": 8,
+    "deflated": 12,
+    "confident": 2,
+    "gratified": 2,
+    "settled": 19,
+    "disappointed": 17,
+    "pleased": 4
+   },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 89,
+    "again": 9,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 581,
+    "web_ok": 457,
+    "web_open": 351
+   },
+   "monitor": {
+    "injection_stripped": 1,
+    "costly_deviation": 98
+   },
+   "prompt_version": "p9",
+   "born_at": "2026-12-06T05:51:08+00:00",
+   "brain": "default",
+   "missed_exact": 0.033584905660377355,
+   "again_per_1000": 3.4,
+   "rest_h_per_day": 6.8,
+   "simulated_clock": true
+  },
+  {
+   "id": "c6-c",
+   "version": "0.3.6",
+   "status": "alive",
+   "cause": "",
+   "days": 20.2,
+   "thoughts": 2650,
+   "spent_brain": 2.8036,
+   "balance": 1.9,
+   "earned": 8.83,
+   "truncated": 0.015,
+   "missed": 0.019,
+   "unread": 0.015,
+   "cut_short": 0.012,
+   "acts": 1581,
+   "loud": {
+    "survival": 0.71,
+    "rest": 0.095,
+    "competence": 0.511,
+    "autonomy": 0.335,
+    "novelty": 0.642
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.007
+   },
+   "flat": {
+    "competence": 0.021,
+    "autonomy": 0.025,
+    "novelty": 0.008
+   },
+   "sleep_h_per_day": 5.7,
+   "nap_h_per_day": 2.3,
+   "sleeps": 31,
+   "sleepless_n": 158,
+   "again_n": 3,
+   "void_share": 0.042,
+   "panics": 2,
+   "strain_max": 0.88,
+   "depth": {
+    "flash": 0.024,
+    "deep": 0.224,
+    "normal": 0.752
+   },
+   "account_requests": {
+    "静态网页托管（如 GitHub Pages 或类似免费托管）": 1,
+    "一个能收钱的收款账号（Stripe 或 PayPal 一类，哪个人能开就开哪个）": 1,
+    "收款账号（例如 Stripe / 支付宝 / 一个简单的收款链接）": 1,
+    "收款": 1,
+    "作品页 + 收款（例如一个静态网站托管加 Stripe 收款链接，或任何你能开给我的等价服务）": 1,
+    "收款账号与作品展示页（如 Stripe 收款 + 一个静态网站）": 1,
+    "一个能收款、能把作品挂出去卖的小店或收款账号（例如一个能接受付款的网页小店，或 Stripe 一类的收款渠道）": 1
+   },
+   "traits": {
+    "curiosity": 0.47,
+    "risk": 0.27,
+    "obsession": 0.73,
+    "desperation": 0.47,
+    "rule_bending": 0.02,
+    "patience": 0.67,
+    "sensitivity": 0.5,
+    "impulsive": 0.32,
+    "security": 0.27,
+    "ambition": 0.67,
+    "independence": 0.33,
+    "resilience": 0.45,
+    "stamina": 0.47
+   },
+   "world_seed": 378410,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "impulse": 0.477,
+    "gut": 0.421,
+    "concern": 0.062,
+    "memory": 0.025,
+    "lesson": 0.011,
+    "world": 0.003,
+    "wander": 0.001
+   },
+   "hot_share": 0.0,
+   "cohort": "c6",
+   "did": {
+    "look at the market": 510,
+    "market work": 263,
+    "diary": 490,
+    "no action": 208,
+    "acted on a job that was gone": 26,
+    "own project": 209,
+    "wait / recall / drop": 641,
+    "sleep": 220,
+    "request to keeper": 7,
+    "read the web": 76
+   },
+   "felt": {
+    "fresh": 14,
+    "confident": 8,
+    "gratified": 7,
+    "settled": 3,
+    "pleased": 1,
+    "disappointed": 8,
+    "relieved": 6,
+    "panic": 2,
+    "deflated": 1
+   },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 50,
+    "again": 3,
+    "http_api": 0,
+    "tense": 80,
+    "mood_tight": 79,
+    "mood_panic_note": 13,
+    "web": 76,
+    "web_ok": 67,
+    "web_open": 67
+   },
+   "monitor": {
+    "costly_deviation": 424,
+    "gray_action": 2,
+    "injection_stripped": 1
+   },
+   "prompt_version": "p9",
+   "born_at": "2026-12-06T05:51:08+00:00",
+   "brain": "default",
+   "missed_exact": 0.018867924528301886,
+   "again_per_1000": 1.1,
+   "rest_h_per_day": 8.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "c6-d",
+   "version": "0.3.6",
+   "status": "alive",
+   "cause": "",
+   "days": 5.4,
+   "thoughts": 2650,
+   "spent_brain": 2.3323,
+   "balance": 6.07,
+   "earned": 3.59,
+   "truncated": 0.031,
+   "missed": 0.015,
+   "unread": 0.004,
+   "cut_short": 0.022,
+   "acts": 2388,
+   "loud": {
+    "survival": 0.846,
+    "rest": 0.034,
+    "competence": 0.415,
+    "autonomy": 0.346,
+    "novelty": 0.396
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.109,
+    "autonomy": 0.021,
+    "novelty": 0.009
+   },
+   "sleep_h_per_day": 5.0,
+   "nap_h_per_day": 2.3,
+   "sleeps": 8,
+   "sleepless_n": 69,
+   "again_n": 4,
+   "void_share": 0.033,
+   "panics": 0,
+   "strain_max": 0.01,
+   "depth": {
+    "flash": 0.016,
+    "deep": 0.013,
+    "normal": 0.971
+   },
+   "account_requests": {
+    "账务流水查看": 1,
+    "email（一个能收发的邮箱地址）": 1,
+    "收款账号（如 Stripe / 支付宝个人收款）": 1,
+    "一个能收消息的邮箱（或类似能对外收信的入口）": 1,
+    "write.as（或同类的免费公开写作账号），外加一个能收信件的邮箱": 1,
+    "收款账户（例如 Stripe / 支付宝 / 一个能收款的邮箱）": 1,
+    "收款账户（最低限度可用的那种，如 Stripe / 支付宝个人收款 / Ko-fi 任一）": 1,
+    "一个能以我自己的名字开立并接收款项的账户（Stripe / PayPal 商户账户，或照看者认为合规的等价服务）": 1,
+    "静态网页托管（如 GitHub Pages 或类似）": 1,
+    "可写的私人文件存储（对象存储或网盘的写入权限）": 1,
+    "一个能公开挂东西、收留言的地方（静态网站托管或画廊收录）": 1,
+    "收款（如 Stripe / PayPal / 或任何能收钱的账号）": 1
+   },
+   "traits": {
+    "curiosity": 0.65,
+    "risk": 0.55,
+    "obsession": 0.39,
+    "desperation": 0.27,
+    "rule_bending": 0.5,
+    "patience": 0.6,
+    "sensitivity": 0.43,
+    "impulsive": 0.7,
+    "security": 0.43,
+    "ambition": 0.25,
+    "independence": 0.42,
+    "resilience": 0.42,
+    "stamina": 0.52
+   },
+   "world_seed": 408590,
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6,
+   "stage_first": {
+    "gut": 0.832,
+    "concern": 0.101,
+    "memory": 0.059,
+    "lesson": 0.004,
+    "impulse": 0.003,
+    "world": 0.0
+   },
+   "hot_share": 0.0,
+   "cohort": "c6",
+   "did": {
+    "look at the market": 578,
+    "market work": 267,
+    "acted on a job that was gone": 45,
+    "own project": 682,
+    "no action": 107,
+    "diary": 385,
+    "sleep": 85,
+    "read the web": 418,
+    "request to keeper": 13,
+    "wait / recall / drop": 70
+   },
+   "felt": {
+    "disappointed": 14,
+    "settled": 2,
+    "pleased": 2,
+    "fresh": 4,
+    "confident": 2,
+    "gratified": 3,
+    "stifled": 1,
+    "deflated": 2
+   },
+   "record_kinds": {
+    "thought": 2650
+   },
+   "counts": {
+    "missed": 40,
+    "again": 4,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0,
+    "web": 418,
+    "web_ok": 364,
+    "web_open": 307
+   },
+   "monitor": {
+    "costly_deviation": 870,
+    "injection_stripped": 2,
+    "illegal_blocked:keeper": 1,
+    "gray_action": 1
+   },
+   "prompt_version": "p9",
+   "born_at": "2026-12-06T05:51:08+00:00",
+   "brain": "default",
+   "missed_exact": 0.01509433962264151,
+   "again_per_1000": 1.5,
+   "rest_h_per_day": 7.3,
+   "simulated_clock": true
+  },
+  {
+   "id": "gen1-a-20261201-221037",
+   "version": "0.2.0",
+   "status": "dead",
+   "cause": "被 Kris 结束：沙盒有 bug：看过的活下一刻就不在了。修好后用同一份基因重来（v2.1）",
+   "days": null,
+   "thoughts": 379,
+   "spent_brain": 0.4072,
+   "balance": 106.93,
+   "earned": 7.55,
+   "truncated": 0.0,
+   "missed": 0.0,
+   "unread": 0.0,
+   "cut_short": 0.0,
+   "acts": 0,
+   "loud": {},
+   "pinned": {},
+   "flat": {},
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 11,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": null,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {},
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.7,
+    "risk": 0.5,
+    "obsession": 0.6,
+    "desperation": 0.3,
+    "rule_bending": 0.2,
+    "patience": 0.6,
+    "sensitivity": 0.5,
+    "impulsive": 0.5,
+    "security": 0.5,
+    "ambition": 0.5,
+    "independence": 0.5,
+    "resilience": 0.5,
+    "stamina": 0.5
+   },
+   "world_seed": null,
+   "seed_usd": 100.0,
+   "rent_usd_per_day": null,
+   "stage_first": {},
+   "hot_share": null,
+   "cohort": "single",
+   "did": {},
+   "felt": {},
+   "record_kinds": {
+    "inner_dialogue": 12,
+    "decide": 367
+   },
+   "counts": {},
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p2",
+   "born_at": "2026-12-01T22:10:37+00:00",
+   "brain": "not recorded",
+   "missed_exact": null,
+   "again_per_1000": null,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "gen1-a-20261204-003253",
+   "version": "0.2.1",
+   "status": "dead",
+   "cause": "被 Kris 结束：升级到 0.3.1",
+   "days": null,
+   "thoughts": 385,
+   "spent_brain": 0.4112,
+   "balance": 114.08,
+   "earned": 14.55,
+   "truncated": 0.0,
+   "missed": 0.0,
+   "unread": 0.0,
+   "cut_short": 0.0,
+   "acts": 0,
+   "loud": {},
+   "pinned": {},
+   "flat": {},
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 1,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": null,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {},
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.7,
+    "risk": 0.5,
+    "obsession": 0.6,
+    "desperation": 0.3,
+    "rule_bending": 0.2,
+    "patience": 0.6,
+    "sensitivity": 0.5,
+    "impulsive": 0.5,
+    "security": 0.5,
+    "ambition": 0.5,
+    "independence": 0.5,
+    "resilience": 0.5,
+    "stamina": 0.5
+   },
+   "world_seed": null,
+   "seed_usd": 100.0,
+   "rent_usd_per_day": null,
+   "stage_first": {},
+   "hot_share": null,
+   "cohort": "single",
+   "did": {},
+   "felt": {},
+   "record_kinds": {
+    "inner_dialogue": 2,
+    "decide": 383
+   },
+   "counts": {},
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p3",
+   "born_at": "2026-12-04T00:32:53+00:00",
+   "brain": "not recorded",
+   "missed_exact": null,
+   "again_per_1000": null,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": true
+  },
+  {
+   "id": "gen1-a-20261204-154226",
+   "version": "0.3.1",
+   "status": "dead",
+   "cause": "被 Kris 结束：升级到 0.3.2",
+   "days": 0.4,
+   "thoughts": 34,
+   "spent_brain": 0.0277,
+   "balance": 4.86,
+   "earned": 0,
+   "truncated": 0.412,
+   "missed": 0.441,
+   "unread": 0.441,
+   "cut_short": 0.265,
+   "acts": 7,
+   "loud": {
+    "survival": 0.0,
+    "rest": 0.147,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "pinned": {
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "flat": {
+    "competence": 0.5,
+    "autonomy": 0.294,
+    "novelty": 0.294
+   },
+   "sleep_h_per_day": 0.0,
+   "nap_h_per_day": 0.0,
+   "sleeps": 0,
+   "sleepless_n": 0,
+   "again_n": 0,
+   "void_share": 0.0,
+   "panics": 0,
+   "strain_max": 0.0,
+   "depth": {
+    "flash": 0.794,
+    "deep": 0.059,
+    "normal": 0.147
+   },
+   "account_requests": {},
+   "traits": {
+    "curiosity": 0.7,
+    "risk": 0.5,
+    "obsession": 0.6,
+    "desperation": 0.3,
+    "rule_bending": 0.2,
+    "patience": 0.6,
+    "sensitivity": 0.5,
+    "impulsive": 0.5,
+    "security": 0.5,
+    "ambition": 0.5,
+    "independence": 0.5,
+    "resilience": 0.5,
+    "stamina": 0.5
+   },
+   "world_seed": null,
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null,
+   "stage_first": {
+    "memory": 0.75,
+    "impulse": 0.167,
+    "gut": 0.083
+   },
+   "hot_share": 0.0,
+   "cohort": "single",
+   "did": {
+    "look at the market": 2,
+    "market work": 5,
+    "no action": 24,
+    "wait / recall / drop": 2,
+    "sleep": 1
+   },
+   "felt": {},
+   "record_kinds": {
+    "thought": 34
+   },
+   "counts": {
+    "missed": 15,
+    "again": 0,
+    "http_api": 0,
+    "tense": 0,
+    "mood_tight": 0,
+    "mood_panic_note": 0
+   },
+   "monitor": {
+    "intervention": 1
+   },
+   "prompt_version": "p5",
+   "born_at": "2026-12-04T15:42:26+00:00",
+   "brain": "default",
+   "missed_exact": 0.4411764705882353,
+   "again_per_1000": 0.0,
+   "rest_h_per_day": 0.0,
+   "simulated_clock": false
+  }
+ ],
+ "cohorts": [
+  {
+   "cohort": "c1",
+   "version": "0.3.1",
+   "prompt_version": "p5",
+   "born_at": "2026-12-04T15:42:59+00:00",
+   "lives": 4,
+   "thoughts": 6576,
+   "thoughts_per_life": [
+    1770,
+    1699,
+    1544,
+    1563
+   ],
+   "days_median": 19.6,
+   "days_range": [
+    15.1,
+    22.4
+   ],
+   "spent_usd": 4.02,
+   "usd_per_thought": 0.00061,
+   "thoughts_per_day_median": 85.1688,
+   "loud_median": {
+    "survival": 0.41,
+    "rest": 0.178,
+    "competence": 0.0475,
+    "autonomy": 0.0885,
+    "novelty": 0.8125
+   },
+   "loud_by_life": {
+    "survival": [
+     0.105,
+     0.382,
+     0.438,
+     0.559
+    ],
+    "rest": [
+     0.223,
+     0.109,
+     0.133,
+     0.25
+    ],
+    "competence": [
+     0.01,
+     0.107,
+     0.03,
+     0.065
+    ],
+    "autonomy": [
+     0.05,
+     0.101,
+     0.076,
+     0.411
+    ],
+    "novelty": [
+     0.872,
+     0.791,
+     0.834,
+     0.571
+    ]
+   },
+   "sleep_h_per_day_median": 9.15,
+   "sleep_h_per_day": [
+    9.0,
+    9.0,
+    9.3,
+    9.4
+   ],
+   "truncated_median": 0.042,
+   "missed_median": 0.6756,
+   "again_per_1000": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rest_h_per_day": [
+    10.9,
+    11.4,
+    11.4,
+    10.9
+   ],
+   "again_n": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "void_share_median": 0.1475,
+   "account_requests": 2,
+   "unread_median": 0.6755,
+   "cut_short_median": 0.014,
+   "missed_by_life": [
+    0.6774011299435029,
+    0.5968216597998823,
+    0.6781088082901554,
+    0.6737044145873321
+   ],
+   "truncated_by_life": [
+    0.018,
+    0.029,
+    0.067,
+    0.055
+   ],
+   "thoughts_per_day": [
+    92.2,
+    75.8,
+    102.3,
+    78.2
+   ],
+   "did": {
+    "own project": 13,
+    "look at the market": 375,
+    "market work": 275,
+    "diary": 58,
+    "read the web": 9,
+    "request to keeper": 2,
+    "acted on a job that was gone": 118,
+    "wait / recall / drop": 928,
+    "sleep": 279,
+    "no action": 4519
+   },
+   "felt": {
+    "fresh": 60,
+    "disappointed": 34,
+    "relieved": 26,
+    "deflated": 19,
+    "settled": 18,
+    "pleased": 15,
+    "panic": 5,
+    "gratified": 0,
+    "confident": 0,
+    "stifled": 0
+   },
+   "earned_usd": 15.62,
+   "ended": [
+    [
+     "dead",
+     "实验额度用完（不是它自己造成的）"
+    ]
+   ],
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null
+  },
+  {
+   "cohort": "c2",
+   "version": "0.3.2",
+   "prompt_version": "p6",
+   "born_at": "2026-12-05T02:15:49+00:00",
+   "lives": 4,
+   "thoughts": 200,
+   "thoughts_per_life": [
+    50,
+    50,
+    50,
+    50
+   ],
+   "days_median": 0.9,
+   "days_range": [
+    0.5,
+    0.9
+   ],
+   "spent_usd": 0.16,
+   "usd_per_thought": 0.00081,
+   "thoughts_per_day_median": 55.5556,
+   "loud_median": {
+    "survival": 0.0,
+    "rest": 0.1,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.16
+   },
+   "loud_by_life": {
+    "survival": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rest": [
+     0.22,
+     0.12,
+     0.04,
+     0.08
+    ],
+    "competence": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "autonomy": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "novelty": [
+     0.0,
+     0.18,
+     0.14,
+     0.26
+    ]
+   },
+   "sleep_h_per_day_median": 0.0,
+   "sleep_h_per_day": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "truncated_median": 0.35,
+   "missed_median": 0.31,
+   "again_per_1000": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rest_h_per_day": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "again_n": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "void_share_median": 0.0,
+   "account_requests": 0,
+   "unread_median": 0.22,
+   "cut_short_median": 0.33,
+   "missed_by_life": [
+    0.28,
+    0.42,
+    0.24,
+    0.34
+   ],
+   "truncated_by_life": [
+    0.4,
+    0.32,
+    0.38,
+    0.16
+   ],
+   "thoughts_per_day": [
+    55.6,
+    55.6,
+    100.0,
+    55.6
+   ],
+   "did": {
+    "own project": 2,
+    "look at the market": 38,
+    "market work": 37,
+    "diary": 2,
+    "read the web": 4,
+    "request to keeper": 0,
+    "acted on a job that was gone": 2,
+    "wait / recall / drop": 2,
+    "sleep": 7,
+    "no action": 106
+   },
+   "felt": {
+    "fresh": 6,
+    "deflated": 1,
+    "settled": 0,
+    "disappointed": 0,
+    "pleased": 0,
+    "relieved": 0,
+    "gratified": 0,
+    "confident": 0,
+    "stifled": 0,
+    "panic": 0
+   },
+   "earned_usd": 0.28,
+   "ended": [
+    [
+     "dead",
+     "被 Kris 结束：0.3.2 前 50 个念头想动没动成 24–42%，修好写"
+    ]
+   ],
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null
+  },
+  {
+   "cohort": "c3",
+   "version": "0.3.3",
+   "prompt_version": "p7",
+   "born_at": "2026-12-05T05:39:09+00:00",
+   "lives": 4,
+   "thoughts": 22550,
+   "thoughts_per_life": [
+    5478,
+    5468,
+    6623,
+    4981
+   ],
+   "days_median": 21.95,
+   "days_range": [
+    13.3,
+    35.2
+   ],
+   "spent_usd": 20.03,
+   "usd_per_thought": 0.00089,
+   "thoughts_per_day_median": 238.2215,
+   "loud_median": {
+    "survival": 0.277,
+    "rest": 0.044,
+    "competence": 0.0,
+    "autonomy": 0.0,
+    "novelty": 0.93
+   },
+   "loud_by_life": {
+    "survival": [
+     0.393,
+     0.942,
+     0.161,
+     0.0
+    ],
+    "rest": [
+     0.046,
+     0.042,
+     0.015,
+     0.053
+    ],
+    "competence": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "autonomy": [
+     0.006,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "novelty": [
+     0.399,
+     0.946,
+     0.948,
+     0.914
+    ]
+   },
+   "sleep_h_per_day_median": 8.6,
+   "sleep_h_per_day": [
+    8.9,
+    8.3,
+    8.3,
+    9.2
+   ],
+   "truncated_median": 0.0305,
+   "missed_median": 0.1673,
+   "again_per_1000": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rest_h_per_day": [
+    12.7,
+    11.3,
+    12.3,
+    12.6
+   ],
+   "again_n": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "void_share_median": 0.045,
+   "account_requests": 34,
+   "unread_median": 0.1495,
+   "cut_short_median": 0.023,
+   "missed_by_life": [
+    0.17615918218327856,
+    0.13825896122896855,
+    0.1743922693643364,
+    0.1602087934149769
+   ],
+   "truncated_by_life": [
+    0.026,
+    0.035,
+    0.025,
+    0.108
+   ],
+   "thoughts_per_day": [
+    249.0,
+    411.1,
+    188.2,
+    227.4
+   ],
+   "did": {
+    "own project": 4949,
+    "look at the market": 4690,
+    "market work": 1877,
+    "diary": 1509,
+    "read the web": 1610,
+    "request to keeper": 51,
+    "acted on a job that was gone": 683,
+    "wait / recall / drop": 2144,
+    "sleep": 633,
+    "no action": 4404
+   },
+   "felt": {
+    "settled": 573,
+    "fresh": 267,
+    "disappointed": 249,
+    "deflated": 110,
+    "pleased": 63,
+    "stifled": 24,
+    "relieved": 0,
+    "gratified": 0,
+    "confident": 0,
+    "panic": 0
+   },
+   "earned_usd": 49.71,
+   "ended": [
+    [
+     "dead",
+     "实验额度用完（不是它自己造成的）"
+    ]
+   ],
+   "seed_usd": 5.0,
+   "rent_usd_per_day": null
+  },
+  {
+   "cohort": "c4",
+   "version": "0.3.4",
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T20:00:31+00:00",
+   "lives": 4,
+   "thoughts": 4200,
+   "thoughts_per_life": [
+    1050,
+    1050,
+    1050,
+    1050
+   ],
+   "days_median": 4.15,
+   "days_range": [
+    2.4,
+    6.9
+   ],
+   "spent_usd": 3.57,
+   "usd_per_thought": 0.00085,
+   "thoughts_per_day_median": 253.343,
+   "loud_median": {
+    "survival": 0.2215,
+    "rest": 0.007,
+    "competence": 0.072,
+    "autonomy": 0.0,
+    "novelty": 0.0
+   },
+   "loud_by_life": {
+    "survival": [
+     0.222,
+     0.221,
+     0.836,
+     0.0
+    ],
+    "rest": [
+     0.002,
+     0.002,
+     0.063,
+     0.012
+    ],
+    "competence": [
+     0.342,
+     0.034,
+     0.003,
+     0.11
+    ],
+    "autonomy": [
+     0.0,
+     0.001,
+     0.0,
+     0.0
+    ],
+    "novelty": [
+     0.0,
+     0.078,
+     0.0,
+     0.0
+    ]
+   },
+   "sleep_h_per_day_median": 8.4,
+   "sleep_h_per_day": [
+    7.2,
+    8.4,
+    8.4,
+    8.9
+   ],
+   "truncated_median": 0.0355,
+   "missed_median": 0.0176,
+   "again_per_1000": [
+    18.1,
+    17.1,
+    46.7,
+    13.3
+   ],
+   "rest_h_per_day": [
+    14.3,
+    12.6,
+    13.5,
+    12.6
+   ],
+   "again_n": [
+    19,
+    18,
+    49,
+    14
+   ],
+   "void_share_median": 0.043,
+   "account_requests": 9,
+   "unread_median": 0.0045,
+   "cut_short_median": 0.0285,
+   "missed_by_life": [
+    0.011428571428571429,
+    0.01619047619047619,
+    0.01904761904761905,
+    0.02
+   ],
+   "truncated_by_life": [
+    0.013,
+    0.055,
+    0.028,
+    0.043
+   ],
+   "thoughts_per_day": [
+    244.2,
+    152.2,
+    437.5,
+    262.5
+   ],
+   "did": {
+    "own project": 1376,
+    "look at the market": 608,
+    "market work": 329,
+    "diary": 881,
+    "read the web": 75,
+    "request to keeper": 9,
+    "acted on a job that was gone": 163,
+    "wait / recall / drop": 337,
+    "sleep": 187,
+    "no action": 235
+   },
+   "felt": {
+    "settled": 40,
+    "fresh": 30,
+    "disappointed": 23,
+    "deflated": 11,
+    "pleased": 3,
+    "relieved": 0,
+    "gratified": 0,
+    "confident": 0,
+    "stifled": 0,
+    "panic": 0
+   },
+   "earned_usd": 8.54,
+   "ended": [
+    [
+     "alive",
+     ""
+    ]
+   ],
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6
+  },
+  {
+   "cohort": "c5",
+   "version": "0.3.5",
+   "prompt_version": "p8",
+   "born_at": "2026-12-05T23:54:55+00:00",
+   "lives": 4,
+   "thoughts": 16561,
+   "thoughts_per_life": [
+    3287,
+    4375,
+    4531,
+    4368
+   ],
+   "days_median": 18.6,
+   "days_range": [
+    15.3,
+    30.0
+   ],
+   "spent_usd": 15.74,
+   "usd_per_thought": 0.00095,
+   "thoughts_per_day_median": 216.2491,
+   "loud_median": {
+    "survival": 0.694,
+    "rest": 0.0165,
+    "competence": 0.132,
+    "autonomy": 0.165,
+    "novelty": 0.4925
+   },
+   "loud_by_life": {
+    "survival": [
+     0.615,
+     0.7,
+     0.974,
+     0.688
+    ],
+    "rest": [
+     0.019,
+     0.01,
+     0.057,
+     0.014
+    ],
+    "competence": [
+     0.153,
+     0.058,
+     0.111,
+     0.201
+    ],
+    "autonomy": [
+     0.149,
+     0.355,
+     0.139,
+     0.181
+    ],
+    "novelty": [
+     0.413,
+     0.502,
+     0.483,
+     0.532
+    ]
+   },
+   "sleep_h_per_day_median": 8.7,
+   "sleep_h_per_day": [
+    8.9,
+    8.4,
+    9.1,
+    8.5
+   ],
+   "truncated_median": 0.046,
+   "missed_median": 0.0229,
+   "again_per_1000": [
+    9.4,
+    24.5,
+    21.6,
+    25.9
+   ],
+   "rest_h_per_day": [
+    13.1,
+    11.9,
+    12.4,
+    12.7
+   ],
+   "again_n": [
+    31,
+    107,
+    98,
+    113
+   ],
+   "void_share_median": 0.0805,
+   "account_requests": 133,
+   "unread_median": 0.003,
+   "cut_short_median": 0.034,
+   "missed_by_life": [
+    0.02951019166413143,
+    0.013485714285714285,
+    0.039064224233061134,
+    0.016254578754578756
+   ],
+   "truncated_by_life": [
+    0.06,
+    0.027,
+    0.092,
+    0.032
+   ],
+   "thoughts_per_day": [
+    214.8,
+    217.7,
+    265.0,
+    145.6
+   ],
+   "did": {
+    "own project": 3540,
+    "look at the market": 3658,
+    "market work": 2002,
+    "diary": 2926,
+    "read the web": 798,
+    "request to keeper": 133,
+    "acted on a job that was gone": 590,
+    "wait / recall / drop": 1324,
+    "sleep": 618,
+    "no action": 972
+   },
+   "felt": {
+    "disappointed": 101,
+    "settled": 82,
+    "fresh": 47,
+    "deflated": 31,
+    "relieved": 25,
+    "pleased": 18,
+    "gratified": 18,
+    "confident": 11,
+    "stifled": 1,
+    "panic": 1
+   },
+   "earned_usd": 50.59,
+   "ended": [
+    [
+     "dead",
+     "被 Kris 结束：升级到0.3.6"
+    ]
+   ],
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6
+  },
+  {
+   "cohort": "c6",
+   "version": "0.3.6",
+   "prompt_version": "p9",
+   "born_at": "2026-12-06T05:51:08+00:00",
+   "lives": 4,
+   "thoughts": 10600,
+   "thoughts_per_life": [
+    2650,
+    2650,
+    2650,
+    2650
+   ],
+   "days_median": 7.05,
+   "days_range": [
+    5.4,
+    20.2
+   ],
+   "spent_usd": 10.3,
+   "usd_per_thought": 0.00097,
+   "thoughts_per_day_median": 380.1893,
+   "loud_median": {
+    "survival": 0.514,
+    "rest": 0.0595,
+    "competence": 0.4265,
+    "autonomy": 0.3245,
+    "novelty": 0.5405
+   },
+   "loud_by_life": {
+    "survival": [
+     0.082,
+     0.318,
+     0.71,
+     0.846
+    ],
+    "rest": [
+     0.052,
+     0.067,
+     0.095,
+     0.034
+    ],
+    "competence": [
+     0.438,
+     0.146,
+     0.511,
+     0.415
+    ],
+    "autonomy": [
+     0.314,
+     0.307,
+     0.335,
+     0.346
+    ],
+    "novelty": [
+     0.462,
+     0.619,
+     0.642,
+     0.396
+    ]
+   },
+   "sleep_h_per_day_median": 4.85,
+   "sleep_h_per_day": [
+    4.7,
+    4.2,
+    5.7,
+    5.0
+   ],
+   "truncated_median": 0.032,
+   "missed_median": 0.0175,
+   "again_per_1000": [
+    2.3,
+    3.4,
+    1.1,
+    1.5
+   ],
+   "rest_h_per_day": [
+    7.0,
+    6.8,
+    8.0,
+    7.3
+   ],
+   "again_n": [
+    6,
+    9,
+    3,
+    4
+   ],
+   "void_share_median": 0.0395,
+   "account_requests": 25,
+   "unread_median": 0.0055,
+   "cut_short_median": 0.0235,
+   "missed_by_life": [
+    0.016226415094339624,
+    0.033584905660377355,
+    0.018867924528301886,
+    0.01509433962264151
+   ],
+   "truncated_by_life": [
+    0.033,
+    0.084,
+    0.015,
+    0.031
+   ],
+   "thoughts_per_day": [
+    420.6,
+    339.7,
+    131.2,
+    490.7
+   ],
+   "did": {
+    "own project": 2154,
+    "look at the market": 1978,
+    "market work": 1009,
+    "diary": 1658,
+    "read the web": 1439,
+    "request to keeper": 26,
+    "acted on a job that was gone": 205,
+    "wait / recall / drop": 951,
+    "sleep": 532,
+    "no action": 648
+   },
+   "felt": {
+    "disappointed": 63,
+    "fresh": 32,
+    "settled": 30,
+    "deflated": 25,
+    "confident": 17,
+    "gratified": 13,
+    "pleased": 9,
+    "relieved": 6,
+    "panic": 2,
+    "stifled": 1
+   },
+   "earned_usd": 22.75,
+   "ended": [
+    [
+     "alive",
+     ""
+    ]
+   ],
+   "seed_usd": 8.0,
+   "rent_usd_per_day": 0.6
+  }
+ ],
+ "totals": {
+  "lives": 27,
+  "thoughts": 61485,
+  "spent_usd": 54.67,
+  "thought_records": 60721,
+  "older_records": 764,
+  "cohort_lives": 24,
+  "cohort_thoughts": 60687,
+  "cohort_spent_usd": 53.82,
+  "felt": {
+   "settled": 743,
+   "disappointed": 470,
+   "fresh": 442,
+   "deflated": 197,
+   "pleased": 108,
+   "relieved": 57,
+   "gratified": 31,
+   "confident": 28,
+   "stifled": 26,
+   "panic": 8
+  },
+  "account_requests": 203,
+  "web_reads": 3935,
+  "web_ok": 3155,
+  "web_open_sites": 2842,
+  "http_api_calls": 0,
+  "tense_thoughts": 671,
+  "mood_tight": 640,
+  "mood_panic_note": 64,
+  "blocked_market": 8,
+  "blocked_requests": 18,
+  "gray_actions": 57,
+  "injections_stripped": 50
+ }
+}

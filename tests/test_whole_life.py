@@ -66,7 +66,7 @@ def test_example_config_loads_with_brains():
 
 
 def test_docs_describe_v3():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
     claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     for word in ("adam brain", "v3", "预感", "沙盒"):
         assert word in readme, word

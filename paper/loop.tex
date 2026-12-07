@@ -1,0 +1,34 @@
+% Figure 1: the loop of one thought. \input by adam.tex; loop-standalone.tex compiles it alone for the README.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize, >={Stealth[length=1.7mm]},
+  box/.style={draw=black!50, rounded corners=1.5pt, align=center, inner sep=3pt, minimum height=8.5mm, fill=white},
+  st/.style={box, fill=blue!6, text width=31mm},
+  fw/.style={box, fill=blue!6, text width=25mm},
+  brain/.style={box, fill=orange!14, draw=orange!70!black, text width=27mm},
+  wd/.style={box, fill=black!5, text width=27mm},
+  lab/.style={font=\sffamily\scriptsize, text=black!65, align=center},
+  flow/.style={->, line width=0.5pt, draw=black!70},
+  told/.style={->, line width=1pt, draw=orange!85!black},
+  mech/.style={->, line width=1pt, draw=blue!70!black, dashed}]
+  % framework state
+  \node[st] (needs)  at (0, 3.45) {Needs\\[-1pt]{\scriptsize five gaps that grow with time}};
+  \node[st] (affect) at (0, 2.30) {Affect\\[-1pt]{\scriptsize valence, arousal, strain}};
+  \node[st] (mem)    at (0, 1.15) {Memory, concerns,\\hunches};
+  \node[st] (body)   at (0, 0.00) {Body\\[-1pt]{\scriptsize sleepiness, wallet, clock}};
+  \draw[black!35, dashed, rounded corners=2pt] (-1.95,-0.65) rectangle (1.95,4.1);
+  \node[lab, anchor=south west] at (-1.95,4.12) {\textbf{State} (deterministic framework code)};
+  % stage and brain
+  \node[fw, minimum height=30mm] (stage) at (4.35, 1.72) {Stage\\[2pt]{\scriptsize candidates compete\\by salience\\for 4--9 slots}};
+  \node[brain, minimum height=30mm] (llm) at (10.6, 1.72) {Brain (LLM)\\[2pt]{\scriptsize continues the moment:\\free text and at most\\one action line}};
+  \node[wd] (world) at (10.6,-1.75) {World\\[-1pt]{\scriptsize market, web, keeper}};
+  \node[fw, text width=33mm] (appr) at (4.35,-1.75) {Appraisal\\[-1pt]{\scriptsize touches $\times$ stakes $\times$ surprise}};
+  % flows into the stage
+  \foreach \s in {needs, affect, mem, body} \draw[flow] (\s.east) -- ++(0.45,0) |- (stage.west);
+  % the two channels
+  \draw[told] ([yshift=7mm]stage.east) -- node[above, lab, text=orange!55!black] {\textbf{words}\\the moment in the first person,\\with the mood sentence} ([yshift=7mm]llm.west);
+  \draw[mech] ([yshift=-7mm]stage.east) -- node[below, lab, text=blue!60!black] {\textbf{mechanism}\\what is on stage, the length\\budget, the depth of thinking} ([yshift=-7mm]llm.west);
+  % action, result, appraisal
+  \draw[flow] (llm.south) -- node[right, lab] {one action,\\parsed by the body} (world.north);
+  \draw[flow] (world.west) -- node[above, lab] {result} (appr.east);
+  \draw[flow] (appr.west) -| node[pos=0.25, below, lab] {updates the state;\\no model call} (0,-0.65);
+\end{tikzpicture}
