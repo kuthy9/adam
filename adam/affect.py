@@ -93,13 +93,11 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
     if blocked:
         sting = clamp(0.35 * sens * relevance)
         return Appraisal(max(strength, sting), -1, "憋屈", max(taste, sting))
-    # 三样“一个需要响着的时候，回应它的事才有感觉”的评价（0.3.5）。强度只看那个需要缺了多少：不经过利害和意外，
-    # 也不乘敏感、不看困不困——所以够得上的线对谁都是 0.48，落在成冲动的线（0.35）上面：缺口先涨成冲动，
-    # 再轮到一件回应它的事来解；不闷、不憋着的时候做同样的事没有感觉，做得再多也不动账。个体的差别在缺口涨得多快。
+    # 三样“回应一个正响着的需要”的感觉：强度只看那个需要缺了多少，不经过利害和意外，也不乘敏感、不看困不困。
+    # 够得上的线对谁都是 0.48，在成冲动的线（0.35）上面：缺口先涨成冲动，再由一件回应它的事来解。
     best, word = strength, ""
     if ok and novelty > 0.6:   # 没见过的东西：闷的时候才觉得新鲜
-        # 按求新的缺口算，不按这件事碰到的那个需要（0.3.4）。没有底：原来是 0.4 + 0.6 × 闷，不闷的时候也够得上，
-        # 一新鲜就把求新清零——c4 里求新 0 / 8 / 0 / 0% 的时刻在响。
+        # “新鲜”按求新的缺口算，不看这件事碰到的是哪个需要；不闷的时候够不上。
         fresh = clamp(0.25 * novelty * clamp(bored))
         if fresh > best:
             best, word = fresh, "新鲜"
@@ -108,8 +106,7 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
         if free > best:
             best, word = free, "痛快"
     if ok and earned:          # 做成了一件有人认的事（拿到了钱）：想做成一件像样的事的时候，有了底气
-        # 没有这一条，心事不顶着以后胜任只涨不落（审查用真的框架代码回放 c4：c4-c 两天半到 0.99）——
-        # 做成挣钱的活碰到的是“生存”，胜任的缺口原来不进任何评价。看一眼、记一笔不算：那是 c3 的老毛病。
+        # 做成一件有人认的事（拿到了钱）才有“底气”，它解胜任的缺口；看一眼、记一笔不算。
         sure = clamp(0.25 * clamp(unproven))
         if sure > best:
             best, word = sure, "底气"
@@ -137,8 +134,7 @@ def apply(a: Affect, ap: Appraisal, g: Genome | None = None) -> None:
         return
     room = min(1.0, 1.0 - a.valence * ap.sign)   # 已经很好（很糟）的时候，再好（再糟）一点动得少
     a.valence = clamp(a.valence + ap.sign * ap.strength * 0.7 * room, -1.0, 1.0)
-    # 让它绷紧一下——安稳的感觉除外（0.3.5）。这一笔是按次数的：c3 里让它绷紧的量 21–54% 来自“踏实”，
-    # 一连串做成的小事把它堆到想不清；钱紧以后每单做成的活都有感觉，会更甚。
+    # 有感觉的事让它绷紧一下；安稳的感觉（踏实、松了口气、底气）除外。
     if ap.word not in SETTLED or (g is not None and g.gain("settle") <= 0):
         a.arousal = clamp(a.arousal + ap.strength * 0.6)
     if ap.word:

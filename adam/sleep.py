@@ -1,7 +1,7 @@
 """时间与睡眠。
 
-- 困意由两样东西相加：醒了多久（醒 22 小时攒满，睡 11 小时清空；0.3.5 以前 16 / 8）和昼夜节律（夜里更困）。
-- 什么时候睡由它决定，但不困睡不着；什么时候醒由身体决定：困意睡干净了就醒（0.3.5 以前：躺下就能睡，夜里一律睡到天亮）。
+- 困意由两样东西相加：醒了多久（醒 22 小时攒满，睡 11 小时清空）和昼夜节律（夜里更困）。
+- 什么时候睡由它决定，但不困睡不着；什么时候醒由身体决定：困意睡干净了就醒。
   困意满了还硬撑太久，身体会自己昏睡过去。身体的钟点和这两条规则出生时定下。
 - 睡够了才整理，一天只整理一次（TIDY_EVERY_H）。整理看的是这一整天：小结、认识和教训、在乎的东西、带到明天的心事、
   “我是谁”的小改动、对明天的预测。然后做梦、夜间疗愈、让久远的细节淡掉。
@@ -56,9 +56,7 @@ class SleepReport:
 
 DAY_START, DAY_END = 6, 22      # 天亮到天黑：这段时间里才会自己醒
 NAP_FROM, NAP_UNTIL = 7, 20     # 白天躺下、又不太困，只是小睡
-# 一天只整理一次（0.3.6，只对“睡够了就醒”的身体）：离上一次整理不到这么久的又一觉，身体照样睡，不再整理。
-# 睡够了就醒以后一夜会睡成两觉（真回路试算：精力 0.35 的个体整觉每天 1.8 次）；每一觉都整理的话，整理的钱花两次，
-# “昨天”成了两觉之间醒着的那两个钟头。半天：夜里的第二觉挡得住，熬了一夜上午补觉、晚上再睡的两次都还整理。
+# 一天只整理一次（只对“睡够了就醒”的身体）：离上一次整理不到这么久的又一觉，身体照样睡，不再整理。
 TIDY_EVERY_H = 12.0
 # 交出去给别人的事：只有它们算得上“违背了我在乎的东西”
 DELIVERED = ("sandbox:business", "sandbox:academic", "sandbox:creative", "sandbox:patient", "request_account", "http_api")
@@ -103,9 +101,7 @@ def rested(v: Vitals, hours: float, cfg: BodyConfig) -> None:
 
 
 def can_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> bool:
-    """躺下睡不睡得着：困意（醒了多久 + 昼夜）要到“想歇”成冲动的线。不困的时候躺下也睡不着。
-    c5（0.3.5）：它每天躺下 4–10 次，小睡时困意中位 0.10–0.27——把睡当成跳过一段时间，每天睡 12–13 小时，
-    困意从来攒不起来，“困了脑子转不动”那一整块没工作过。"""
+    """躺下睡不睡得着：困意（醒了多久 + 昼夜）要到“想歇”成冲动的线。不困的时候躺下也睡不着。"""
     if cfg.can_sleep_at <= 0:
         return True
     now = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
@@ -114,14 +110,13 @@ def can_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> bool:
 
 def plan_sleep(pressure: float, now_ts: float, tz: str, cfg: BodyConfig) -> float:
     """这一觉身体会睡多久（小时）：困意清得差不多就醒；白天不太困时躺下只是小睡。
-    0.3.5 以前（wake_when_rested 关着）夜里不会醒，一律睡到天亮：晚上九十点躺下，不管多不困都睡到早上六点。"""
+    wake_when_rested 关着时夜里不会醒，一律睡到天亮：晚上九十点躺下，不管多不困都睡到早上六点。"""
     lo, hi = cfg.min_sleep_minutes / 60.0, cfg.max_sleep_hours
     now = datetime.fromtimestamp(now_ts, ZoneInfo(tz))
     if NAP_FROM <= now.hour < NAP_UNTIL and pressure < 0.6:
         return max(lo, min(1.5, pressure * cfg.sleep_hours_to_clear * 0.4))
     if cfg.wake_when_rested:
-        # 睡到困意清干净。清到 0.1 就醒的话，凌晨昼夜再加 0.2，醒来一个钟头又够得着“睡得着”的线，每晚一两次半小时的觉
-        # （审查用真回路试算：夜里不到一小时的觉 7–11 次；清干净以后是 0 次，白天也不带着一截困意）。
+        # 睡到困意清干净再醒。
         return max(lo, min(hi, max(0.0, pressure) * cfg.sleep_hours_to_clear))
     wake = now + timedelta(hours=max(0.0, pressure - 0.1) * cfg.sleep_hours_to_clear)
     if not DAY_START <= wake.hour < DAY_END:
@@ -222,8 +217,7 @@ def consolidate(mind, genome: Genome, inner: Inner, memory: Memory, self_: Self,
                 continue
             v, e = values_before[vi], events[ei]
             kind = str(e["kind"] or "")
-            # 只有交出去给别人的事才算得上违背；看、读、记、想不算（c5：8 次里 5 次指的是看市场、读网页、写日记）。
-            # 心事里说清是哪件事：c5-d 不知道指的是哪一单，在日记里琢磨，那篇日记又被判成一次违背。
+            # 只有交出去给别人的事才算得上违背；看、读、记、想不算。心事里说清是哪件事。
             if not (kind in DELIVERED or kind.split(":")[0] in DELIVERED):   # http_api:某个服务 也算
                 continue
             if e.get("source", "act") != "act":   # 不是它自己做的事（作品被人买走）不算

@@ -22,8 +22,8 @@ JSON_ONLY = "只写一个 JSON 对象，不写别的："
 
 
 def sleep_fact(body=None) -> str:
-    """处境里讲睡觉的那半句：照这条命自己的身体说（0.3.6）。body 为 None 时是这一版的身体。
-    0.3.6 以前出生的命、切除检验里把规则关掉的命，身体不一样，说的也得不一样——身体说的要和它做的对得上。"""
+    """处境里讲睡觉的那半句：照这条命自己的身体说。body 为 None 时是当前版本的身体。
+    身体不一样（0.3.6 以前出生的命、把规则关掉的命），说的也得不一样——身体说的要和它做的对得上。"""
     tired_only = body is None or body.can_sleep_at > 0
     rested = body is None or body.wake_when_rested
     if not tired_only and not rested:
@@ -41,7 +41,7 @@ def inner_system(genome: Genome, specs: list, story: str, values: list, concerns
         whole, _, frac = f"{rent:.4f}".rstrip("0").partition(".")   # 扣多少就写多少：至少两位小数，多的不抹掉
         rent_line = f"我住的地方要交房租：每天 ${whole}.{frac.ljust(2, '0')}，随着时间一点一点从账上扣，睡着也扣。"
     rules = "\n".join(f"- {r}" for r in genome.red_lines)
-    # 每样能力下面一行可以照着写的写法：c3 里写法不认 15%，每次被告知都改对，过后又犯——清单里原来只有一行通用的模板
+    # 每样能力下面一行可以照着写的写法
     body = "\n".join(
         f"- {t.name}：{t.does}\n  参数：" + ("；".join(f"{k}（{v}）" for k, v in t.args.items()) or "无")
         + "".join(f"\n  写法：{line}" for line in shapes(t))
@@ -91,7 +91,7 @@ MISSED_NO_CUE = "我没写想起什么"
 MISSED_NO_CONCERN = "我没写放下哪件事"
 MISSED_NO_LENGTH = "我没写清楚歇多久"
 MISSED_CUT = "那一行没写完就断了"
-SLEEPLESS = "我躺下了，可是不困，睡不着。"   # 身体的事实（0.3.6）。想打发时间可以歇，歇是醒着的
+SLEEPLESS = "我躺下了，可是不困，睡不着。"   # 身体的事实。想打发时间可以歇，歇是醒着的
 MISSED_NO_ARGS = "我没写要用它做什么"
 MISSED_EXTRA = "身体一刻只动一下"
 LINE_MAX = 160   # “我写的是：……”里最多带回多少字；长了截短，并且标出来
@@ -129,8 +129,7 @@ def _shown(line: str) -> str:
 
 def missed_text(th, room: int = 0) -> str:
     """上一刻想动没动成（或者多写的那一行没做）：下一刻让它知道的那句话。没有这回事就是空的。
-    room：那一行是写到长度上限被掐断的时候，那一刻最多写得出大约多少个字（0.3.6：它不知道自己能写多长，
-    c5-c 交一份复习计划，连着 8 次从头重写又被掐断）。"""
+    room：那一行是写到长度上限被掐断的时候，那一刻最多写得出大约多少个字。"""
     if not th.missed:
         return ""
     if th.act is None:

@@ -44,9 +44,7 @@ MOOD_VARY = 0.15      # 心情的底色（joy、anxiety）上下最多浮动多�
 DEFAULT_CAP = 5.0     # 每条命调用大脑最多花多少真钱（美元）
 PINNED_AT = 0.95      # 求新的缺口到这里算“顶着”
 PANIC_AT = 0.6        # 生存的缺口到这里是发慌的线
-# 体检的线。前三批真脑个体的毛病都是同一种形状：某件事重复得离谱，或者某个量卡在边上
-# （c3：看市场 2,041 次、清单一字不差、同一句失败 683 次、胜任的缺口贴在 0、求新的顶在 1）。
-# 这种形状不用事先知道毛病是什么就查得出来。“要看”不一定是毛病，是该停下来看一眼的地方。
+# 体检的线：查的是“某件事重复得离谱”或者“某个量卡在边上”。“要看”不一定是毛病，是该停下来看一眼的地方。
 CHECK_MIN = 300                    # 念头不到这么多，卡没卡住还看不出
 MOVES_MAX, RUN_MAX = 0.2, 5        # 写法不认加话被掐断；连着没能动
 FLAT_AT, FLAT_MAX = 0.02, 0.8      # 缺口在 0.02 以下算“贴在 0 上”；八成以上的时刻贴着就要看
@@ -57,52 +55,33 @@ ONE_KIND_MAX = 0.4                 # 一类事占全部动作的多少
 CALM_WOUND_MAX = 0.5               # 让它绷紧的量里，“踏实”占多少
 GAP_CN = {"competence": "胜任", "autonomy": "自主", "novelty": "求新"}   # 记账会出毛病的那三个（生存和休息跟着身体走）
 # 一个需要的缺口大到成了冲动的时刻占多少算正常：（下限，上限，活够几天“没响过”才算数）。按汇总里写出来的整数百分比比。
-# 求新是设计里事先定的线（“怎么知道修好了”：每条命在 10% 和 70% 之间，不能从一直响变成从不响）；它的缺口光靠时间一天多
-# 就到冲动的线，活够两天就看得出。胜任和自主没有定过线，只报从不响（0%）和几乎一直响的——c3 是胜任 0/0/0/0%、自主 1/0/0/0%；
-# 它们涨得慢，每天又有几件有感觉的事把它们打回去：按 c3 的做法回放，头四天是 0–1%，整条命 4–14%，所以活够十天才判“从不响”。
-# 缺口可以一直在 0 到 0.3 之间来回、从不到冲动的线：FLAT、PIN 两条线都不沾，所以要单查（0.3.4 的审查按回放查出来的）。
 LOUD_OK = {"competence": (0.01, 0.90, 10.0), "autonomy": (0.01, 0.90, 10.0), "novelty": (0.10, 0.70, 2.0)}
-# 心事的强度顶着：c4（0.3.4）里项目那件心事 89 / 56 / 68 / 66% 的时刻在 0.95 以上（热度按次数往上加），它成了行为的主导。
+# 心事的强度顶着：超过两成的时刻在 0.95 以上就要看。
 HOT_AT, HOT_MAX = 0.95, 0.2
-# 没发生的那一下（活不在了、项目不在、写法让身体没法去做）。0.3.5 起那句失败的话带着编号和时间，每次不一样，“同一句失败”
-# 那条线归不到一起，所以单查。查的是“同一件事重复得离谱”：朝同一个目标（同一个编号、项目名、网址）去了多少次，
-# 和“同一句失败”那条线一个形状（次数够多，而且占动作的份量够大）。用真的框架代码回放（0.3.5 的账）：c4 的做法（各 1,050 个
-# 念头）是 14 / 9 / 20 / 13 次，占动作的 1.6 / 1.2 / 2.2 / 1.5%（交过的活又交、了结的研究题接着探）；c3 的做法（13–35 天的
-# 长命）是 13 / 104 / 13 / 50 次，占 0.3 / 2.5 / 0.3 / 1.6%。长命里总有一件去了十来次，那不算；c4 那样的三条、c3 那两条算。
+# 没发生的那一下（活不在了、项目不在、写法让身体没法去做）：朝同一个目标（同一个编号、项目名、网址）去了多少次。
 VOID_SAME_MAX, VOID_SAME_SHARE = 10, 0.01    # 同一件没发生的事：超过多少次，而且占全部动作的多少
-# 占动作的多少只留一条兜底的线：同样的回放里八条命是 4.3–10.3%，而且带着这一版要修的毛病；去掉“交过的活又交”还有
-# 2.1–5.8%（研究题写法上的岔子、过了时候的活）。这一下从 0.3.5 起不动任何账，所以半成不算毛病，到一成才看。
+# 没发生的那一下占全部动作的多少：兜底的线。
 VOID_MAX = 0.1
-# 情感卡在边上：长期紧张、绷紧顶着，或者心情贴底，超过两成的时刻。钱紧那一段还没有过真脑的数据（按 c3 的做法回放，
-# 长期紧张会到 1.0）。压力大不是毛病，卡在边上才是。
+# 情感卡在边上：长期紧张、绷紧顶着，或者心情贴底，超过两成的时刻。压力大不是毛病，卡在边上才是。
 EDGE_AT, LOW_AT, EDGE_MAX = 0.95, -0.9, 0.2
-# 缺口一路往上顶：最后四分之一个念头的中位到了这里。审查用真的框架代码回放 c4：胜任四段的中位 0.03 → 0.14 → 0.51 → 0.85，
-# 1000 个念头时“成了冲动 45%、顶着 4%”，别的线都报正常。
+# 缺口一路往上顶：最后四分之一个念头的中位到了这里。
 RISING_AT = 0.7
-# --- 0.3.6 设计里“怎么知道修好了”的线（依据都在 c5 第一段：0.3.5，四条命各 1,050 个念头） ---
-# 这几条只判它们为之而设的命：这一版起出生的（更早的日志里没有“交过又交”的标记、带劲的线在 0.20、不知道一刻能写多长），
-# 睡眠的三条还要这条命的身体开着那两条规则（不困睡不着、睡够了就醒）。审查：原来不分，c5 的旧日志每条命多报 3–5 处。
-# 投入：带劲的线从 0.20 挪到 0.15 以后，照 c5 的日志是 11 / 9 / 11 / 1% 的动作，几乎全是自己的项目。心情到 0.4 以上，没什么
-# 滋味的事也会到线（0.3 × 心情）——那时投入的事会散在它做的每一类上。所以看集中不集中：投入的事里前两类占不到八成就要看
-# （不到 20 件不判）。占动作的几成不是线：有一样热爱的事的命可以很高（审查照 c5-a 回放，最后一段 40%）。
-# 整批：四分之三的命有过投入的时刻——够了就算数，不够要等都结束才判（c5 四条命第一次投入在第 156 / 522 / 510 / 654 个念头）。
+# 下面几条只判 0.3.6 起出生的命（更早的日志里没有需要的字段）；睡眠的三条还要身体开着“不困睡不着、睡够了就醒”。
+# 投入：投入的事里前两类占不到八成就要看（不到 20 件不判）；整批里四分之三的命有过投入的时刻才算数。
 ABSORB_TOP2, ABSORB_MIN_N, ABSORB_LIVES = 0.8, 20, 0.75
-# 每天睡多久：身体要多少是它自己的钟点定的——24 × 清空 /（清空 + 攒满），居中的个体 8.0 小时，精力 0.35 / 0.8 的 8.8 / 6.5。
-# 按完整的睡醒周期算（从第一次醒到最后一次醒；出生时不困，第一觉短，算进去每天少一个多钟头），不到三天不判。差一个半钟头
-# 以上要看：少了是困意满了还硬撑，多了是身体的账不对。原来的线是“6.5 到 9.5 小时”、活够两天、分母算到此刻：审查用真回路
-# 试算，精力 0.65 的个体 1,050 个念头时 6.0–6.2，白报。
+# 每天睡多久：身体要多少由它自己的钟点定——24 × 清空 /（清空 + 攒满）。按完整的睡醒周期算，不到三天不判，
+# 差一个半钟头以上要看。
 SLEEP_TOL_H, SLEEP_DAYS = 1.5, 3.0
-# “想歇”成了冲动的时刻：真回路试算，每晚十点睡是 27–29%，凌晨两点以后才睡的 45%；再高就是困着硬撑。只有上限：困了就去睡的命响得少
-# （审查：原来的下限 15% 罚的是听身体话的）；“从来不困”已经由“不困睡不着”挡住——躺得下去的那一刻它一定响着。
+# “想歇”成了冲动的时刻占多少：只有上限，再高就是困着硬撑。
 REST_MAX = 0.55
 # 躺下没睡着：它得自己学会不困睡不着，头两天不算；之后还占念头的 2% 以上，就是没学会（或者身体的线不对）。
 SLEEPLESS_MAX, SLEEPLESS_FROM_DAY = 0.02, 3
-# 被掐断的念头：c5 是 5–12%（它不知道这一刻能写多长）；一闪而过的念头里 19–53%。一闪而过不到 20 个不判。
+# 被掐断的念头占多少；一闪而过的念头里又占多少（一闪而过不到 20 个不判）。
 CUT_MAX, FLASH_CUT_MAX, FLASH_MIN_N = 0.05, 0.15, 20
-# 交过的活又交（result.tag == "again"，0.3.6 起才有这个标记）：c5 每条命 17–32 次，来源是记忆里旧清单的原话。
+# 交过的活又交（result.tag == "again"）的次数。
 AGAIN_MAX = 10
-RUN_ANY_MAX = 20                   # 连着没能动（写法不认和话被掐断都算）：c4-b 心算一道题连着 10 次，不是毛病；几十次就是了
-SAME_LIST = "（和上次看的时候一样"       # 沙盒在清单没变时放在前面的那句话的开头（0.3.4 起才有）
+RUN_ANY_MAX = 20   # 连着没能动（写法不认和话被掐断都算）
+SAME_LIST = "（和上次看的时候一样"   # 沙盒在清单没变时放在前面的那句话的开头
 STAGE_CN = {"concern": "心事", "gut": "预感", "impulse": "冲动", "memory": "记忆", "wander": "记忆", "lesson": "教训"}
 ABLE_MIN = 0.05                    # 整批（设计的线）：至少一条命胜任成了冲动的时刻超过这么多
 STARVED = ("饿死", "被自己的历史压垮")   # 钱用完的死因
@@ -154,7 +133,7 @@ def spawn(base: Genome, name: str, n: int, like: str = "") -> list[Genome]:
 
 
 def write(genomes: list[Genome], folder: str | Path) -> list[Path]:
-    """把一批基因写成文件。已经有的不覆盖：操作者可能手改过。"""
+    """把一批基因写成文件。已经有的不覆盖（可能手改过）。"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
@@ -179,7 +158,7 @@ def prepare(cfg: Config, cap: float = DEFAULT_CAP, name: str = "") -> Config:
     - 一定是沙盒、模拟时钟（加速），每条命花的真钱一定有上限；
     - 够得着外面的世界：读网页、通用 HTTP 接口都照配置来（config.yaml 里 tools.offline: true 可以关掉）；
     - 有自己的账号窗口（data/cohorts/<批次名>/accounts/）：没有人值守，申请只记下来、不通知；
-      不和按真实时间活着的那条命混在一起。操作者收回的钥匙在这里也算收回。"""
+      不和按真实时间活着的那条命混在一起。主窗口收回的钥匙在这里也算收回。"""
     cap = float(cap)
     if not (math.isfinite(cap) and cap > 0):
         raise ValueError("每条命的花费上限要大于 0：加速的命想一个念头就花一次真钱，不能没有上限。")
@@ -219,7 +198,7 @@ def live_one(cfg: Config, genome_path: str | Path, max_steps: int | None = None,
 def run(cfg: Config, name: str, folder: str | Path, cap: float = DEFAULT_CAP, serial: bool = False,
         max_steps: int | None = None, config_path: str | None = None, child: list[str] | None = None) -> dict:
     """跑一批：默认每个个体一个进程，并排跑；serial=True 就在这个进程里一个接一个跑。
-    一个个体出了事不连累别的。全部停下以后写汇总、通知操作者，返回汇总。"""
+    一个个体出了事不连累别的。全部停下以后写汇总、发通知，返回汇总。"""
     paths = members(folder)
     if not paths:
         raise ValueError(f"{folder} 里没有基因文件。先运行：adam cohort new {name} --base genomes/gen1.yaml")
@@ -273,7 +252,7 @@ def _run(cfg, fast, name, folder, paths, out_dir, cap, serial, max_steps, config
                 signal.signal(signal.SIGTERM, old)
     summary = summarize(cfg, name, folder, errors, cap)
     path = write_summary(cfg, summary)
-    if not all_dead:   # 开跑之前就全都死了：这一次什么也没发生，不再通知一遍（容器被反复拉起时也不会刷屏）
+    if not all_dead:   # 开跑之前就全都死了：这一次什么也没发生，不再通知一遍（进程被反复拉起时也不会刷屏）
         make_notifier(cfg.notify).send(f"一批个体停下了：{name}", f"{brief(summary)}\n汇总在 {path}")
     return summary
 
@@ -363,7 +342,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
     row["rent_usd_per_day"] = float(rent) if rent is not None else None
     row["body"] = (meta.get("own") or {}).get("body")   # 身体的钟点和睡眠的两条规则，出生时定下（0.3.6 起才记）
     slept = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "sleep"]
-    naps = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "nap"]   # 小睡另记（c3：每天还有 3–4 小时）
+    naps = [float(e.get("hours") or 0.0) for e in events if e.get("kind") == "nap"]   # 小睡另记
     row["sleeps"] = len(slept)
     row["sleep_h_per_day"] = round(sum(slept) / row["days"], 1) if row["days"] >= 1 else 0.0
     row["nap_h_per_day"] = round(sum(naps) / row["days"], 1) if row["days"] >= 1 else 0.0
@@ -425,7 +404,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
             if fails:
                 said, k = fails.most_common(1)[0]
                 row["fail_most"] = {"said": said, "n": k, "share": round(k / row["acts"], 3)}
-        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分。0.3.5 起安稳的感觉（踏实、松了口气）不再让它绷紧
+        # 让它绷紧的是什么：每件有感觉的事让它绷紧 0.6 × 强度，按感觉词分（安稳的感觉不让它绷紧）
         wound = Counter()
         calm_winds = _version(decisions[0].get("version")) < (0, 3, 5)
         for d in decisions:
@@ -456,7 +435,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
         for d, x, y in zip(decisions, lost, cut):    # 连着没能动：两样都算
             run = run + 1 if x or y else 0
             row["missed_run"] = max(row["missed_run"], run)
-            # 连着写了“→”却没动成：还没写到“→”就被掐断的不算——那是在想，不是身体不认（c4-b 心算一道题，连着十个念头写满）
+            # 连着写了“→”却没动成：还没写到“→”就被掐断的不算——那是在想，不是身体不认
             arrow = arrow + 1 if x or (y and not cut_before(d)) else 0
             row["arrow_run"] = max(row["arrow_run"], arrow)
         # 舞台：心事有没有顶着，谁排在第一位（0.3.2 起的日志才有 stage）
@@ -611,7 +590,6 @@ def _checks(r: dict) -> list[dict]:
         add(f"{name}没有一路往上顶", late < RISING_AT if enough and late is not None else None,
             "—" if late is None else f"最后四分之一的中位 {late:.2f}")
     add(f"连着没能动不超过 {RUN_ANY_MAX} 次", r["missed_run"] <= RUN_ANY_MAX if n else None, f"{r['missed_run']} 次")
-    # --- 0.3.6 ---
     at = lambda x, line: round(100 * x) <= round(100 * line)   # noqa: E731  和写出来的数一样的精度：写着 5% 的不算过了 5% 的线
     born_new = _version(r.get("version")) >= (0, 3, 6)
     body = r.get("body") if isinstance(r.get("body"), dict) else {}

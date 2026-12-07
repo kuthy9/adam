@@ -1,13 +1,13 @@
 """账号：监护人模式。
 
 它不能自己注册账号（硬规则二：不冒充人类，不绕过任何验证）。想要账号时，它递一份申请；
-操作者用命令行开通（grant）、拒绝（deny）或收回（revoke）。每个结果都变成它下次醒来时读到的消息，
+用命令行开通（grant）、拒绝（deny）或收回（revoke）。每个结果都变成它下次醒来时读到的消息，
 它把这些当作世界的反应来经历。文件放在 data/accounts/，跨命共用。
 
 一批加速的个体（adam cohort run）有自己的窗口，放在 data/cohorts/<批次名>/accounts/，挂在主窗口下面：
-- 没有人值守：申请照样记下来，但不通知操作者（太多了），也不出现在 adam requests 里；
+- 没有人值守：申请照样记下来，但不发通知，也不出现在 adam requests 里；
 - 不拿主窗口的消息（那是留给按真实时间活着的那条命的）；
-- 操作者在主窗口收回的钥匙，在这里也算收回。
+- 主窗口收回的钥匙，在这里也算收回。
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from . import Tool, ToolResult, ToolSpec
 
 ANY = "*"  # 交给下一条来取消息的命：同一时间只有一条命活着，死去的命不会再来取
 SENT = "申请递出去了，要等对方处理。"
-NOBODY = "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"   # 没有人值守的窗口照实说（c3：34 张申请都在空等）
+NOBODY = "申请记下了。这个窗口眼下没有人，不知道什么时候会有人来看。"   # 没有人值守的窗口照实说
 
 
 class AccountDesk:
@@ -29,7 +29,7 @@ class AccountDesk:
         self.parent = parent   # 主窗口（只有一批个体自己的窗口才有）
         self.dir = Path(data_root) / "accounts"
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.lock = self.dir / "desk.lock"  # 生命和操作者的命令行会同时读写这些文件
+        self.lock = self.dir / "desk.lock"   # 生命和命令行会同时读写这些文件
 
     def _read(self, name: str, default):
         p = self.dir / name
@@ -88,7 +88,7 @@ class AccountDesk:
             return True
         return self.parent is not None and self.parent.is_revoked(service)
 
-    # --- 操作者这一侧：开通、拒绝、收回的消息都交给眼下活着的那条命（同一时间只有一条） ---
+    # --- 命令行这一侧：开通、拒绝、收回的消息都交给眼下活着的那条命（同一时间只有一条） ---
     def pending(self) -> list[dict]:
         return [r for r in self._read("requests.json", []) if r["status"] == "pending"]
 
@@ -141,5 +141,5 @@ class RequestAccountTool(Tool):
         if self.desk.staffed:   # 没有人值守的窗口（一批加速的个体）：记下来就好，汇总里看得到
             ctx.notifier.send("账号申请", f"{ctx.life_id} 申请 {service}（编号 {rid}）\n为什么：{why}\n怎么用：{how}")
             return ToolResult(True, SENT)
-        # 没有人值守的窗口：再多说一个事实——递过几份、都还没有人看（c5：c5-c 递了 15 次，换着说法接着问）
+        # 没有人值守的窗口：再多说一个事实——递过几份、都还没有人看
         return ToolResult(True, f"{NOBODY}这个窗口里我递过的 {self.desk.waiting(ctx.life_id)} 份申请都还没有人看。")

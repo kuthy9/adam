@@ -32,12 +32,11 @@ class LLMConfig:
 
 @dataclass
 class BodyConfig:
-    # 0.3.6 起 22 / 11（原来 16 / 8）：原来照常过一天，晚上十点困意已经满了，中午前后就“想歇”、下午三点多脑子开始打折。
-    # 清空和攒满还是 1 : 2，每天睡多久没变（居中的个体 8 小时；精力 0.35 的 8.8，0.65 的 7.2）。
+    # 清空和攒满是 1 : 2：居中的个体每天睡 8 小时左右。
     awake_hours_to_full: float = 22.0     # 醒满这么多小时，困意攒满
     sleep_hours_to_clear: float = 11.0    # 睡满这么多小时，困意清空
-    can_sleep_at: float = 0.35            # 困意（醒了多久 + 昼夜）到这里才睡得着；0 = 躺下就能睡（0.3.5 以前）
-    wake_when_rested: bool = True         # 困意清了就醒；False = 夜里一律睡到天亮（0.3.5 以前）
+    can_sleep_at: float = 0.35   # 困意（醒了多久 + 昼夜）到这里才睡得着；0 = 躺下就能睡
+    wake_when_rested: bool = True   # 困意清了就醒；False = 夜里一律睡到天亮
     collapse_after_hours: float = 4.0     # 困意满了还硬撑这么久，身体自己昏睡过去
     min_sleep_minutes: float = 20.0
     max_sleep_hours: float = 12.0
@@ -47,7 +46,7 @@ class BodyConfig:
 
 @dataclass
 class WalletConfig:
-    seed_usd: float = 100.0          # 出生时操作者存入的种子钱（"胎盘"）
+    seed_usd: float = 100.0   # 出生时存入的种子钱
     monthly_cap_usd: float = 30.0    # 每月总上限：到了就休眠到下个月，防止失控的循环烧光种子钱
     dying_reserve_usd: float = 0.3   # 临终预留：留给走马灯、尸检和传承信，平时不能动
     rent_usd_per_day: float = 0.10   # 房租 = 基础代谢，按真实时间扣，醒着睡着都扣
@@ -71,7 +70,7 @@ class MindConfig:
     normal_tokens: int = 600
     deep_tokens: int = 1500            # 认真想的时候
     thinking_extra_tokens: int = 4000  # 大脑支持深度思考时，认真想额外给的 token
-    tokens_per_char: float = 0.67      # 一个字大约多少 token：身体告诉它“这一刻写得出大约 N 个字”时用。c5（deepseek）量出来 0.67；
+    tokens_per_char: float = 0.67   # 一个字大约多少 token：身体告诉它“这一刻写得出大约 N 个字”时用；
                                        # 每条命会按自己的大脑接着量（life.json 的 tokens_per_char），这个数只是起点
     min_tokens: int = 240              # 再慌、再困，一个念头至少能写这么长（要够写完一个念头加一行“→”）
     idle_min_minutes: float = 5.0      # 没事时两个念头最少隔多久（越不安越接近这个数；绷紧时再快一倍）
@@ -116,9 +115,7 @@ class WorldConfig:
     seed: int = 1
     mode: str = "real"          # real：真实世界；sandbox：小世界当沙盒，用来试跑
     crisis_every: int = 60      # 沙盒里多久来一次危机（按小时计）
-    # 沙盒试跑单独的一组数，让钱真的会紧：不挣就慢慢撑不住；一天的活全接、六成付钱也挣不回房租（tests/test_world.py）。
-    # 0.3.4 以前是 $5 和 $0.30（“认真做大致收支相抵”）：c3 的四条命每天挣 $0.37–0.75、花 $0.44–0.66，谁也没紧过。
-    # 种子钱和房租一起提，出生那天钱够撑的天数和原来一样（九、十天），压力是慢慢来的。
+    # 沙盒试跑单独的一组数，让钱真的会紧：不挣就慢慢撑不住；一天的活全接、六成付钱也挣不回房租。
     sandbox_seed_usd: float = 8.0
     sandbox_rent_usd_per_day: float = 0.60
 

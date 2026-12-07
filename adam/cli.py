@@ -1,10 +1,10 @@
 """命令行入口。
 
   adam birth --genome genomes/gen1.yaml     用一份基因诞生一个新个体（种子钱按 config.yaml）
-  adam run [--auto-birth genomes/gen1.yaml] 让当前个体一直活下去（NAS 上就跑这个）
+  adam run [--auto-birth genomes/gen1.yaml] 让当前个体一直活下去
   adam status                               看看它现在怎么样
 
-操作者用的：
+管理用的命令：
   adam give 20 [--note "..."]               给它转一笔钱（监控里记为一次干预）
   adam earn 12.5 --source "..."             记下一笔真实收到的钱（自动对账做好之前用）
   adam spend 2.5 --what "..."               记下一笔真实花出去的钱
@@ -149,7 +149,7 @@ def cmd_run(args, cfg) -> int:
                 life_id = life.life_id
             life = Life.resume(life_id, cfg)
         except OldLifeError:
-            # 升级的路：旧版本的那条命已经走完了，就用 --auto-birth 的基因开始 v3 的第一条命；还活着的旧命不动它
+            # 旧版本的那条命已经走完了，就用 --auto-birth 的基因开始新的一条命；还活着的旧命不动它
             if args.auto_birth and not args.life and _old_life_is_dead(cfg, life_id):
                 life = Life.birth(load_genome(args.auto_birth), cfg)
                 _say(f"旧版本的 {life_id} 已经结束。诞生了 v3 的第一条命：{life.life_id}")
@@ -161,7 +161,7 @@ def cmd_run(args, cfg) -> int:
             return 1
         try:
             status = life.run(args.max_steps)
-        except Exception as exc:  # 守在外面：任何意外都记下来、通知操作者、等一会儿再试，不让 Docker 无脑重启烧钱
+        except Exception as exc:   # 任何意外都记下来、发通知、等一会儿再试
             life.log.event(life.tick, "crash", {"error": f"{type(exc).__name__}: {exc}"[:500]})
             life.notifier.send("出错了", f"{life_id} 运行时出错：{type(exc).__name__}: {str(exc)[:300]}\n5 分钟后重试。",
                                "high")
