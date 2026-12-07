@@ -601,7 +601,7 @@ def _spread(groups: list[dict], k: int, kind, seed) -> tuple[list[dict], list[di
             this_round.append(g)
             used[g["life"]] += 1
             used_in[(kd, g["life"])] += 1
-        rng.shuffle(this_round)   # 一轮里谁先谁后打乱：不然组号就是情绪
+        rng.shuffle(this_round)      # 一轮里谁先谁后打乱：不然组号就是情绪
         picked += this_round
     return picked[:k], picked[k:]
 

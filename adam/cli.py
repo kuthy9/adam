@@ -161,7 +161,7 @@ def cmd_run(args, cfg) -> int:
             return 1
         try:
             status = life.run(args.max_steps)
-        except Exception as exc:   # 任何意外都记下来、发通知、等一会儿再试
+        except Exception as exc:  # 任何意外都记下来、发通知、等一会儿再试
             life.log.event(life.tick, "crash", {"error": f"{type(exc).__name__}: {exc}"[:500]})
             life.notifier.send("出错了", f"{life_id} 运行时出错：{type(exc).__name__}: {str(exc)[:300]}\n5 分钟后重试。",
                                "high")

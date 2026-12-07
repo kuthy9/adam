@@ -97,7 +97,6 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
     # 够得上的线对谁都是 0.48，在成冲动的线（0.35）上面：缺口先涨成冲动，再由一件回应它的事来解。
     best, word = strength, ""
     if ok and novelty > 0.6:   # 没见过的东西：闷的时候才觉得新鲜
-        # “新鲜”按求新的缺口算，不看这件事碰到的是哪个需要；不闷的时候够不上。
         fresh = clamp(0.25 * novelty * clamp(bored))
         if fresh > best:
             best, word = fresh, "新鲜"
@@ -106,7 +105,6 @@ def _appraise(*, g: Genome, ok: bool, usd: float, burn_per_day: float, survival_
         if free > best:
             best, word = free, "痛快"
     if ok and earned:          # 做成了一件有人认的事（拿到了钱）：想做成一件像样的事的时候，有了底气
-        # 做成一件有人认的事（拿到了钱）才有“底气”，它解胜任的缺口；看一眼、记一笔不算。
         sure = clamp(0.25 * clamp(unproven))
         if sure > best:
             best, word = sure, "底气"

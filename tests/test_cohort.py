@@ -553,7 +553,7 @@ def test_the_summary_counts_thoughts_cut_off_before_the_action(tmp_path):
     assert (a["unread"], a["cut_short"], a["missed_run"]) == (0.167, 0.333, 3)      # 连着没能动：两样都算
     assert (b["unread"], b["cut_short"], b["missed_run"]) == (0.25, 0.25, 2)        # 0.3.1 的日志没有原因：分不出，照旧算写法
     assert (c["unread"], c["cut_short"], c["missed_run"]) == (0.0, 1.0, 2)
-    assert (a["missed"], c["missed"]) == (0.167, 0.5)   # “想动没动成”的总口径还在
+    assert (a["missed"], c["missed"]) == (0.167, 0.5)                               # “想动没动成”的总口径还在
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x3-a") and "%" in x)
     assert "| 个体 | 写法不认 | 话被掐断 | 最长连着几次 |" in text and "| 17% | 33% | 3 |" in line
@@ -844,7 +844,7 @@ def test_the_checkup_says_when_a_need_never_speaks_or_never_stops(tmp_path):
         (Path(cfg.paths.logs_dir) / "lives" / f"q-{who}" / "走马灯.md").write_text("# 走马灯\n\n我做了些事。\n", encoding="utf-8")
     s = cohort.summarize(cfg, "q", folder)
     a, b, c, d, e, f = s["individuals"]
-    for r in (a, b, c, d, e, f):   # “贴在 0 上”“顶着”两条线都不沾
+    for r in (a, b, c, d, e, f):                                    # “贴在 0 上”“顶着”两条线都不沾
         assert [check(r, f"{n}的缺口")["ok"] for n in ("胜任", "自主", "求新")] == [True, True, True]
     line = "求新成了冲动的时刻在 10% 到 70% 之间"
     assert (check(a, line)["ok"], check(a, line)["seen"]) == (False, "0%")

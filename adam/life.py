@@ -57,7 +57,7 @@ STAGE_HEAT = 0.5              # 心事热到这个程度才去争“此刻”的
 
 
 class OldLifeError(Exception):
-    """旧版本（v0.1、v0.2）的命不能用 v3 的代码接着跑。"""
+    """旧版本（v0.1、v0.2）的命不能用现在的代码接着跑。"""
 
 
 def _now() -> str:

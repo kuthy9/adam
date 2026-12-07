@@ -80,8 +80,8 @@ SLEEPLESS_MAX, SLEEPLESS_FROM_DAY = 0.02, 3
 CUT_MAX, FLASH_CUT_MAX, FLASH_MIN_N = 0.05, 0.15, 20
 # 交过的活又交（result.tag == "again"）的次数。
 AGAIN_MAX = 10
-RUN_ANY_MAX = 20   # 连着没能动（写法不认和话被掐断都算）
-SAME_LIST = "（和上次看的时候一样"   # 沙盒在清单没变时放在前面的那句话的开头
+RUN_ANY_MAX = 20                   # 连着没能动（写法不认和话被掐断都算）
+SAME_LIST = "（和上次看的时候一样"       # 沙盒在清单没变时放在前面的那句话的开头
 STAGE_CN = {"concern": "心事", "gut": "预感", "impulse": "冲动", "memory": "记忆", "wander": "记忆", "lesson": "教训"}
 ABLE_MIN = 0.05                    # 整批（设计的线）：至少一条命胜任成了冲动的时刻超过这么多
 STARVED = ("饿死", "被自己的历史压垮")   # 钱用完的死因
@@ -426,7 +426,7 @@ def _row(cfg: Config, path: Path, error: str = "", name: str = "") -> dict:
                 row["void_most"] = {"what": what, "n": k, "share": round(k / row["acts"], 3)}
         caps = [c for c in caps if c > 0]
         row["flash_cap"], row["flash_floor"] = (max(caps), min(caps)) if caps else (None, None)
-        row["missed"] = round(sum(1 for d in decisions if missed_move(d)) / n, 3)   # 老口径，每小时摘要用的那个
+        row["missed"] = round(sum(1 for d in decisions if missed_move(d)) / n, 3)   # 不分原因的口径
         lost = [unread(d) for d in decisions]        # 写法不认：写完了一行“→”，身体没认出来
         cut = [cut_short(d) for d in decisions]      # 话被掐断：被长度上限掐断（“→”之前，或“→”那一行里），没能动
         row["unread"] = round(sum(lost) / n, 3)

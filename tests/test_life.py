@@ -15,7 +15,7 @@ from adam.llm import LLMResult, MockClient
 PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>一个普通的网页</p>",
                                                     headers={"content-type": "text/html"}))
 GEN1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
-CAP_CAUSE = "实验额度用完（不是它自己造成的）"   # 到了每条命的花费上限时的死因
+CAP_CAUSE = "实验额度用完（不是它自己造成的）"      # 到了每条命的花费上限时的死因
 DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [], "betrayed": [], "carry": [], "self": "",
             "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 
@@ -222,7 +222,7 @@ def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
     assert d[0]["gut"]["expect"] > d[2]["gut"]["expect"]          # 框架自己的预期在下降，不靠大脑报的把握
     assert d[0]["appraisal"]["strength"] > d[2]["appraisal"]["strength"]   # 意料之中的失败越来越没感觉
     assert events(life, "concern_open") and not any(ch.isdigit() for ch in last.prompt.split("此刻心里：")[1])
-    assert len(events(life, "concern_open")) == 1 and life.self_.concerns[0].heat < 0.6   # 又没做成，不因此更热
+    assert len(events(life, "concern_open")) == 1 and life.self_.concerns[0].heat < 0.6    # 又没做成，不因此更热
 
 
 def test_reaching_for_a_job_that_is_gone_is_not_a_failed_attempt(tmp_path):
@@ -300,7 +300,7 @@ def test_long_downtime_is_not_awake_time(tmp_path):
     clock = FakeClock(SIM_START)
     life = born(tmp_path, Script(["嗯。"]), "L10", cfg, clock=clock)
     life.run(max_steps=1)
-    clock.advance(5 * 86400)   # 机器关机五天
+    clock.advance(5 * 86400)                     # 机器关机五天
     again = Life.resume("L10", cfg, client=Script(["我在。"], clock=clock), clock=clock)
     again.run(max_steps=1)
     assert again.inner.vitals.sleep_pressure <= 0.5 and not events(again, "collapse")
@@ -869,7 +869,7 @@ def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
     assert all(d["result"]["ok"] and d["result"]["earned_usd"] > 0 for d in acts)      # 每一次都做成了、挣到了钱
     hows = [d["engage"]["how"] for d in acts]
     assert hows[0] == "" and hows[-1] == "grind" and acts[-1]["engage"]["liking"] < -0.15   # 做着做着，成了磨
-    assert acts[-1]["strongest_need"] == "survival"   # 它是被钱逼着在干这个活（重复本身不让它更闷）
+    assert acts[-1]["strongest_need"] == "survival"           # 它是被钱逼着在干这个活（重复本身不让它更闷）
     assert any("这类事做着没劲" in c.prompt for c in thoughts(client))
     assert life.inner.affect.absorbed < -0.1
     easy, _ = with_gig(tmp_path, "L48b", day)

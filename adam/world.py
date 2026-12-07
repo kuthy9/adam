@@ -273,7 +273,7 @@ class World:
         oid = opp_id or ""
         if oid in self.done_jobs:
             info = self.done_info.get(oid)
-            if not info:   # 更早交的：只知道交过
+            if not info:                       # 更早交的：只知道交过
                 return "这件活我已经交过了。"
             # 把那一次的结果说全：光说“已经交过了”会被读成“没交成”
             h = max(0, tick - int(info.get("tick", tick)))

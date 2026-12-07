@@ -68,7 +68,7 @@ def cut_before(d: dict) -> bool:
     return bool(d.get("truncated")) and not d.get("act") and not missed_move(d)
 
 
-# 没能动的两种原因，对着两根杠杆。汇总和尸检按这两样报；“想动没动成”（missed_move）是每小时摘要用的老口径。
+# 没能动的两种原因，对着两根杠杆。汇总和尸检按这两样报；“想动没动成”（missed_move）是不分原因的口径。
 def unread(d: dict) -> bool:
     """写法不认：它写完了一行“→”，身体没认出来。要改的是身体认的写法。
     0.3.2 之前的日志没有原因，断在“→”那一行里的分不出来，也算在这里。"""

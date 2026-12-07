@@ -29,7 +29,7 @@ class AccountDesk:
         self.parent = parent   # 主窗口（只有一批个体自己的窗口才有）
         self.dir = Path(data_root) / "accounts"
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.lock = self.dir / "desk.lock"   # 生命和命令行会同时读写这些文件
+        self.lock = self.dir / "desk.lock"  # 生命和命令行会同时读写这些文件
 
     def _read(self, name: str, default):
         p = self.dir / name

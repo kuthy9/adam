@@ -73,7 +73,7 @@ def test_same_kind_reheats_not_duplicates():
     s = Self()
     s.open_concern("没做成：研究题", "sandbox:academic", 0.4, "interrupted", 1)
     c = s.open_concern("没做成：研究题，又猜错了", "sandbox:academic", 0.4, "interrupted", 2)
-    assert len(s.concerns) == 1 and c.heat == 0.4 and "又猜错" in c.text   # 又没做成，不因此更热
+    assert len(s.concerns) == 1 and c.heat == 0.4 and "又猜错" in c.text    # 又没做成，不因此更热
     s.open_concern("想给明天留的话", "", 0.6, "carried", 3)
     s.open_concern("另一件要带到明天的事", "", 0.6, "carried", 3)
     assert len(s.concerns) == 3                     # 没有类别的心事按文字分
