@@ -122,7 +122,7 @@ def test_blank_extra_body_keeps_default(tmp_path):
 
 
 def test_uncommenting_deepseek_example(tmp_path):
-    # 照操作手册把 config.example.yaml 的例子 3 取消注释：v2 每次请求自己决定开不开思考，不再在 extra_body 里关掉
+    # 把 config.example.yaml 的例子 3 取消注释：每次请求自己决定开不开思考，不在 extra_body 里关掉
     import re
     from pathlib import Path
 
@@ -159,10 +159,10 @@ def test_load_config_overrides(tmp_path):
     assert isinstance(load_config(None), Config)
 
 
-# --- v2：按次开关思考，取回思考过程 ---
+# --- 按次开关思考，取回思考过程 ---
 
 def _openai_cfg(**kw):
-    kw.setdefault("thinking_style", "deepseek")  # v3：只有认得出是这一类的服务才按次开关思考
+    kw.setdefault("thinking_style", "deepseek")   # 只有认得出是这一类的服务才按次开关思考
     return LLMConfig(provider="openai", base_url="https://x", **kw)
 
 

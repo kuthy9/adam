@@ -48,7 +48,6 @@ KW = dict(novelty=0.0, same=0.0, self_initiated=False, blocked=False, felt=True,
 
 
 def test_what_leaves_no_feeling_leaves_the_gaps_alone():
-    """c3：它一天动一两百下，每一下都记一笔。胜任和自主一生没响过，求新一直顶着。"""
     g, start = Genome(id="g"), {**fresh(), "competence": 0.5, "autonomy": 0.5, "novelty": 0.5}
     d = dict(start)
     for _ in range(200):          # 看一眼、记一笔：成了，没感觉
@@ -166,7 +165,7 @@ def test_ambition_and_independence_scale_their_gaps():
 
 
 def test_feeling_free_eases_autonomy_and_leaves_competence():
-    """0.3.5：“痛快”只解自主，不算做成了什么，也不解闷。"""
+    """“痛快”只解自主，不算做成了什么，也不解闷。"""
     g = Genome(id="g")
     d = {**fresh(), "autonomy": 0.6, "competence": 0.5, "novelty": 0.4}
     kw = dict(ok=True, expected=0.9, novelty=0.9, same=0.0, self_initiated=True, blocked=False, felt=False, fresh=False)
@@ -180,7 +179,7 @@ def test_feeling_free_eases_autonomy_and_leaves_competence():
 
 
 def test_footing_eases_competence_and_leaves_autonomy():
-    """0.3.5：“底气”只解胜任。"""
+    """“底气”只解胜任。"""
     g = Genome(id="g")
     d = {**fresh(), "autonomy": 0.6, "competence": 0.7, "novelty": 0.4}
     kw = dict(ok=True, expected=0.9, novelty=0.9, same=0.0, self_initiated=False, blocked=False, felt=False, fresh=False)

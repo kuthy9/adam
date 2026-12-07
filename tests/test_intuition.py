@@ -132,8 +132,7 @@ def test_mood_tints_the_feeling_but_not_the_ledger():
 
 
 def test_what_it_does_for_its_own_sake_reads_as_absorbing_at_0_15():
-    """c5（0.3.5）：每个个体最带劲的一两类事（自己的项目、日记、作品）分数最高只到 0.12–0.21，线在 0.20，
-    “投入地做”四条命 5 / 0 / 0 / 0 次。0.15：到线的动作 11 / 9 / 11 / 1%，几乎都是自己的项目。"""
+    """带劲的线在 0.15：它为自己做的事够得着，刚好不到的够不着。"""
     from adam import affect as A
     from adam.state import Inner
 

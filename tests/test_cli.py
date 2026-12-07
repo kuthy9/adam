@@ -86,7 +86,7 @@ def test_run_refuses_v01_life(tmp_path, capsys):
 
 
 def test_run_auto_births_v3_after_the_old_life_has_died(tmp_path, capsys):
-    # 升级的路：旧的那条命用旧代码走完临终以后，v3 的容器一启动就自己诞生第一条 v3 的命
+    # 旧版本的那条命已经走完临终：adam run --auto-birth 自己诞生新的一条命
     cfg_path = write_cfg(tmp_path, SIM)
     d = tmp_path / "data" / "lives" / "OLD"
     d.mkdir(parents=True)

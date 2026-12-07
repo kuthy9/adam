@@ -19,7 +19,7 @@ from adam.notify import NullNotifier
 
 ROOT = Path(__file__).resolve().parents[1]
 TZ = ZoneInfo("America/Toronto")
-# 出生那几十步里模拟大脑会去读网页：给它一页假的，测试不联网（审查：原来每跑一遍测试向 example.com 发一百多次真的请求）
+# 出生那几十步里模拟大脑会去读网页：给它一页假的，测试不联网
 PAGE = httpx.MockTransport(lambda req: httpx.Response(200, text="<html><title>一页</title><p>一页字。</p></html>"))
 
 
@@ -114,7 +114,7 @@ def test_the_scene_is_a_calm_afternoon(tmp_path):
 
 
 def test_a_life_stopped_asleep_or_stuck_is_awake_in_the_copy(tmp_path):
-    """停下的时候它可能正睡着、刚醒、被大脑那边拒绝了（c5-a）、或者已经死了（c5 的四条）：
+    """停下的时候它可能正睡着、刚醒、被大脑那边拒绝了、或者已经死了：
     拷贝里一律是醒着的平静白天，原来的存档不动。"""
     bench = _load()
     cfg = a_life(tmp_path)
@@ -165,7 +165,7 @@ def test_the_copy_cannot_reach_outside_or_notify(tmp_path, monkeypatch):
     from adam.tools.accounts import AccountDesk
     bench = _load()
     cfg = a_life(tmp_path)
-    monkeypatch.setenv(cfg.notify.ntfy_url_env, "https://ntfy.example/kris")      # NAS 上配着真的通知地址
+    monkeypatch.setenv(cfg.notify.ntfy_url_env, "https://ntfy.example/topic")   # 配置里写着真的通知地址
     AccountDesk(tmp_path / "data" / "cohorts" / "t1", parent=AccountDesk(tmp_path / "data")).tell("t1-a", "留的话")
     copy = bench.copy_life(cfg, "t1-a", tmp_path / "work")
     assert "留的话" in (tmp_path / "work" / "data" / "cohorts" / "t1" / "accounts" / "messages.json").read_text(encoding="utf-8")
@@ -914,7 +914,7 @@ def test_judge_pairs_each_way_against_the_calm_one_and_reports_how_often_it_is_r
 
 
 def test_being_killed_in_the_middle_loses_neither_the_samples_nor_the_count_of_what_was_spent(tmp_path, monkeypatch):
-    """容器被停、进程被杀：已经花钱取到的样本还在；已经花的钱下次接着算进上限。"""
+    """进程被停或被杀：已经花钱取到的样本还在；已经花的钱下次接着算进上限。"""
     bench = _load()
     cfg = stopped(tmp_path, "t1-a")
     args = ["run", "--lives", "t1-a", "--name", "k", "--samples", "2", "--runs", "1", "--part", "1", "--workers", "1", "--tmp", str(tmp_path / "w")]
@@ -951,7 +951,7 @@ def test_being_killed_in_the_middle_loses_neither_the_samples_nor_the_count_of_w
 
 
 def test_the_config_file_may_say_real_clock_and_real_world(tmp_path):
-    """NAS 上的 config.yaml 是给按真实时间活的那条命写的（真实时钟、真实世界、没有每条命的上限）：
+    """config.yaml 可以是给按真实时间活的那条命写的（真实时钟、真实世界、没有每条命的上限）：
     一批里的命照它们出生时定下的那一套打开——沙盒、模拟时钟、它们自己的窗口。"""
     import copy as _copy
     bench = _load()
@@ -966,7 +966,6 @@ def test_the_config_file_may_say_real_clock_and_real_world(tmp_path):
     assert rows[-1]["hours_since"] > 4 and digest(tmp_path / "data") == before
 
 
-# ---------- 审查之后补的 ----------
 
 def test_no_name_is_ever_looked_up_outside(tmp_path, monkeypatch):
     """读网页的工具在发请求之前先解析域名（防它读内网）：那一下也是对外的。台架打开的拷贝里，域名不拿去问任何人。"""
@@ -984,8 +983,8 @@ def test_no_name_is_ever_looked_up_outside(tmp_path, monkeypatch):
 
 
 def test_a_changed_brain_setting_does_not_swap_the_bench_out(tmp_path):
-    """配置里的 brain: 改过、或者命的目录里留着换脑的条子：框架会在下一个念头之前换脑，把台架包在外面的那一层换掉
-    （审查：那样每格白问一次真的大脑、不进上限、一个样本也取不到）。拷贝里不换：它用它自己一直用的大脑。"""
+    """配置里的 brain: 改过、或者命的目录里留着换脑的条子：框架会在下一个念头之前换脑，把台架包在外面的那一层换掉。
+    拷贝里不换：它用它自己一直用的大脑。"""
     import copy as _copy
     bench = _load()
     cfg = stopped(tmp_path, "t1-a")
@@ -1096,7 +1095,7 @@ def test_if_the_brain_is_swapped_anyway_the_cell_is_refused_not_recorded(tmp_pat
 
 
 def test_the_blind_sheet_does_not_give_itself_away(tmp_path):
-    """审查找到的四处露底：组号跟着情绪排、第二部分的钟点、堆里个数不一样、长短。"""
+    """四处会露底的地方：组号跟着情绪排、第二部分的钟点、堆里个数不一样、长短。"""
     bench = _load()
     rows = fake_rows()
     for r in rows:                                                          # “只有字”那一种写得长，别的短
@@ -1138,7 +1137,7 @@ def test_the_blind_sheet_does_not_give_itself_away(tmp_path):
 
 
 def test_nothing_else_from_the_world_arrives_during_the_stretch(tmp_path):
-    """审查：八条命里有四条，在事后八个钟头以内世界里有别的事到点（危机、作品卖出），有的只落在某一种给法里。
+    """世界里别的事（危机、作品卖出）可能在事后几个钟头里到点，而且只落在某一种给法里。
     这一段里只有放进去的那一件事。"""
     bench = _load()
     cfg = a_life(tmp_path)
@@ -1165,7 +1164,7 @@ def test_the_stretch_is_a_calm_morning_and_the_loss_is_not_counted_as_spending(t
     life = opened(bench, cfg, tmp_path)
     before = life.wallet.runway_days()
     bench.happen(life, "坏", felt=True)
-    # 被扣走的 $2 是一次性的，不算进“每天花多少”：能撑几天只按余额少了算（原来算成开销，c5-c 坏事以后“钱紧”就响了）
+    # 被扣走的 $2 是一次性的，不算进“每天花多少”：能撑几天只按余额少了算
     assert life.wallet.balance == pytest.approx(4.0) and life.wallet.runway_days() == pytest.approx(before * 4.0 / 6.0)
     life.memory.close()
 

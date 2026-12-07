@@ -96,7 +96,7 @@ def test_depth_needs_a_reason_and_a_clear_head():
 
 def test_length_follows_clarity_but_never_too_short_to_act():
     cfg = MindConfig()
-    assert tokens_for("flash", cfg, 1.0) == 400 and tokens_for("deep", cfg, 1.0) == 1500   # 一闪而过：c2 之后从 200 加到 400
+    assert tokens_for("flash", cfg, 1.0) == 400 and tokens_for("deep", cfg, 1.0) == 1500
     assert tokens_for("normal", cfg, 1.0) == 600 and tokens_for("normal", cfg, 0.5) == 300
     assert tokens_for("flash", cfg, 0.2) == cfg.min_tokens == 240 < tokens_for("flash", cfg, 1.0)
     assert tokens_for("deep", cfg, 0.0) == 240 and tokens_for("deep", cfg, 3.0) == 1500
@@ -176,7 +176,7 @@ def test_a_life_ended_by_the_cap_is_told_so_in_its_own_voice():
     assert "它" not in head and "钱即将用完" not in head and "实验" not in head     # 第一人称；它的钱并没有用完
 
 
-# --- 身体要认得它实际的写法（样例取自第一批真脑个体 c1 的日志）；认不出时说得出为什么 ---
+# --- 身体要认得它实际的写法（样例取自真实日志）；认不出时说得出为什么 ---
 
 def test_capability_name_right_after_the_arrow(tmp_path):
     s = specs(tmp_path)
@@ -263,7 +263,7 @@ def test_the_moment_says_when_a_move_did_not_happen():
     assert prompts.missed_text(parse_thought("嗯。", [])) == ""
 
 
-# --- 独立审查之后补的：身体不猜 ---
+# --- 身体不猜 ---
 
 def test_the_body_does_not_guess_around_a_json_object(tmp_path):
     """行里某处出现一个 {…} 不等于写清楚了参数：半句话的写法、反悔的话、没写参数，都不照着做。"""
@@ -334,10 +334,9 @@ def test_the_echo_is_cut_with_a_mark_and_the_full_line_is_kept(tmp_path):
     assert not prompts.missed_text(parse_thought("→ sandbox 看看", specs(tmp_path))).endswith("……")
 
 
-# --- c2（0.3.2，真的大脑）之后：op 写成能力名后面的一个词 ---
+# --- op 写成能力名后面的一个词 ---
 
 def test_the_op_word_after_a_capability_name(tmp_path):
-    """c2 的真实写法：op 写成能力名后面的一个词。"""
     s = specs(tmp_path)
     done = {
         '→ project start {"name":"research-1","note":"隐藏规律 f(x)"}': ("project", {"op": "start", "name": "research-1", "note": "隐藏规律 f(x)"}),
@@ -417,7 +416,7 @@ def test_an_op_word_is_never_taken_as_free_content(tmp_path):
 
 def test_op_word_edges_seen_in_real_logs(tmp_path):
     s = specs(tmp_path)
-    t = parse_thought('→ sandbox do：{"id": "research-7", "content": "探测 0"}', s)       # c1 里有 9 行这样写
+    t = parse_thought('→ sandbox do：{"id": "research-7", "content": "探测 0"}', s)
     assert t.args == {"op": "do", "id": "research-7", "content": "探测 0"}
     assert parse_thought('→ sandbox do，{"id": "research-7", "content": "探测 0"}', s).act is None   # 逗号隔开的没见过，不猜
     cut = parse_thought('想好了。\n→ sandbox do {"id":"hold-1",\n"content":"写到一半', s, truncated=True)
@@ -427,7 +426,7 @@ def test_op_word_edges_seen_in_real_logs(tmp_path):
 # --- 处境里的事实 ---
 
 def test_the_situation_says_how_much_the_rent_is():
-    """c1 的四个个体从第一天起就把“房租是多少”挂在心上，有两个去递申请问。处境里把数额和怎么扣写出来。"""
+    """处境里把房租的数额和怎么扣写出来。"""
     blank = dict(story="", values=[], concerns=[], today=[])
     text = prompts.inner_system(Genome(id="g"), [], rent=0.30, **blank)
     assert "我住的地方要交房租：每天 $0.30，随着时间一点一点从账上扣，睡着也扣。账上的钱用完，我就不存在了。" in text
@@ -440,7 +439,6 @@ def test_the_situation_says_how_much_the_rent_is():
     assert "我住的地方每天要交房租。" in prompts.inner_system(Genome(id="g"), [], **blank)        # 不传：原来那句
 
 
-# --- 独立审查之后（0.3.3）---
 
 def test_an_op_word_alone_is_done_only_when_it_is_a_whole_action(tmp_path):
     """“看看”不带别的参数也是一件事；“去做”“记一笔”离了参数不成一件事：不照着半截去做。"""
@@ -470,10 +468,9 @@ def test_op_word_strictness(tmp_path):
     assert t.act is None and '"id":"hold-1"}' in t.text              # 没做：那几行还是它写下的话
 
 
-# --- 0.3.4：能力清单里写出每样能力确切的写法 ---
+# --- 能力清单里写出每样能力确切的写法 ---
 
 def test_each_capability_shows_a_line_that_can_be_copied(tmp_path):
-    """c3：写法不认 15%，61% 出在 project 上；每次被告知都改对，过后又犯。清单里原来只有一行通用的模板。"""
     from adam.genome import Genome
     s = specs(tmp_path)
     system = prompts.inner_system(Genome(id="g"), s, "", [], [], [])
@@ -509,17 +506,15 @@ def test_shapes_for_capabilities_with_optional_or_no_arguments():
 
 
 def test_how_much_it_can_write_is_told_in_characters():
-    """c5（0.3.5）：被掐断的念头 5–12%，掐断后下一刻又断的 21–41%——它不知道自己这一刻能写多长。
-    按日志量出来每个字约 0.67 token；换一个大脑这个数不一样，所以每条命自己量（life），量不出来才用配置里的。"""
+    """身体说出这一刻大约写得出多少个字。每个字约多少 token 每条命自己量（life），量不出来才用配置里的。"""
     from adam.mind import chars_for
-    # 说的数打九折：审查照 c5 的日志重算，不留余量的话，被掐断的念头里 47–62% 断在说的数以内
+    # 说的数打九折：留一点余量
     assert chars_for(600, 0.67) == 800 and chars_for(400, 0.67) == 530 and chars_for(240, 0.67) == 320
     assert chars_for(600, 1.5) == 360
     assert chars_for(600, 0.0) == 800 and chars_for(3, 0.67) == 10          # 量不出来用 0.67；至少说 10 个字
 
 
 def test_after_a_cut_off_thought_the_next_one_is_not_fleeting():
-    """c5：被掐断的下一刻有 15–33% 给的正是一闪而过的长度。"""
     quiet = dict(arousal=0.3, survival_gap=0.2, has_message=False, unfamiliar=False, quiet=True)
     assert depth_of(**quiet) == "flash" and depth_of(**quiet, after_cut=True) == "normal"
     assert depth_of(**quiet, after_cut=True, clarity=0.3) == "flash"         # 慌到头：照旧只剩一闪念

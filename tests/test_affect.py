@@ -375,23 +375,21 @@ def test_being_pushed_hurts_the_freedom_loving_more():
     assert felt_value(1, 0.06, 0.0, weight=1.5) == pytest.approx(0.042)
 
 
-# --- 0.3.4：新鲜看的是闷不闷，不是这件事碰到了哪个需要 ---
+# --- 新鲜看的是闷不闷，不是这件事碰到了哪个需要 ---
 
 def test_freshness_depends_on_how_bored_it_is_not_on_which_need_the_act_touched():
-    """按 c3 的做法回放：钱越紧，一单小生意的新评语越“新鲜”，于是越解闷——求新从一直顶着变成从不响。"""
     job = dict(ok=True, usd=0.04, burn_per_day=0.8, survival_gap=0.7, touched_gap=0.7, expected=0.9, novelty=0.9)
     tight_not_bored, tight_and_bored = ap(**job, bored=0.0), ap(**job, bored=0.9)
     assert tight_not_bored.word != "新鲜" and tight_and_bored.word == "新鲜"
-    assert tight_and_bored.strength == pytest.approx(0.25 * 0.9 * 0.9)         # 0.3.5：只看有多闷，没有底，也不乘敏感
-    assert ap(**job).word == "新鲜"                                        # 不说闷不闷的旧调用：照它碰到的那个缺口算，和原来一样
+    assert tight_and_bored.strength == pytest.approx(0.25 * 0.9 * 0.9)   # 只看有多闷，没有底，也不乘敏感
+    assert ap(**job).word == "新鲜"   # 不说闷不闷的调用：照它碰到的那个缺口算
     seen = dict(ok=True, novelty=0.9, expected=0.9)                        # 去看了新东西：两个数本来就是同一个
     assert ap(**seen, touched_gap=0.8, bored=0.8).strength == ap(**seen, touched_gap=0.8).strength
 
 
-# --- 0.3.5：一个需要响着的时候，回应它的事才有感觉、才解它 ---
+# --- 一个需要响着的时候，回应它的事才有感觉、才解它 ---
 
 def test_nothing_is_fresh_when_it_is_not_bored():
-    """c4：0.4 的底让不闷的时候也够得上“新鲜”，一新鲜求新就清零（c4-a 14 次，那一刻缺口中位 0.03），求新 0 / 8 / 0 / 0% 的时刻在响。"""
     seen = dict(ok=True, novelty=1.0, expected=0.9)
     assert ap(**seen, bored=0.0).word == "" and ap(**seen, bored=0.0).strength < A.FELT
     hit = ap(**seen, bored=0.6)
@@ -401,8 +399,7 @@ def test_nothing_is_fresh_when_it_is_not_bored():
 
 
 def test_doing_its_own_thing_while_cooped_up_feels_free():
-    """心事不顶着以后，自己起意的事基本没有感觉，自主只涨不解（按 c4 回放，c4-b 第 9–10 天顶满）。
-    和“新鲜”对称：憋着（自主的缺口大）的时候按自己的意思做成一件事，才有感觉。"""
+    """和“新鲜”对称：憋着（自主的缺口大）的时候按自己的意思做成一件事，才有感觉。"""
     own = dict(ok=True, expected=0.9, own=True)
     free = ap(**own, cooped=0.6)
     assert (free.word, free.sign) == ("痛快", 1) and free.strength == pytest.approx(0.25 * 0.6)
@@ -417,8 +414,7 @@ def test_doing_its_own_thing_while_cooped_up_feels_free():
 
 
 def test_getting_paid_for_something_while_feeling_unproven_gives_it_footing():
-    """独立审查用真的框架代码回放 c4：心事不顶着以后胜任只涨不落（c4-c 两天半到 0.99）——做成挣钱的活碰到的是“生存”，
-    胜任的缺口不进任何评价。第三条对称的：憋着想做成一件像样的事的时候，做成了一件有人认的事（拿到了钱），有了底气。"""
+    """第三条对称的：想做成一件像样的事的时候，做成了一件有人认的事（拿到了钱），有了底气。"""
     paid = dict(ok=True, expected=0.9, earned=True)
     sure = ap(**paid, unproven=0.6)
     assert (sure.word, sure.sign) == ("底气", 1) and sure.strength == pytest.approx(0.25 * 0.6)
@@ -429,8 +425,7 @@ def test_getting_paid_for_something_while_feeling_unproven_gives_it_footing():
 
 
 def test_the_three_answers_do_not_depend_on_sensitivity_sleep_or_strain():
-    """够得上的线是 0.48，对谁都一样（审查：原来乘着敏感，线是 0.48 ÷ 敏感——敏感 0.2 的个体要闷到 0.69，
-    敏感 1.0 的 0.32 就够，落在成冲动的线下面；困和长期紧张还会再挪它）。个体的差别在缺口涨得多快。"""
+    """够得上的线是 0.48，对谁都一样：不乘敏感，困和长期紧张也不挪它。个体的差别在缺口涨得多快。"""
     for sens in (0.0, 0.2, 0.5, 0.8, 1.0):
         g = Genome(id="g", traits={"sensitivity": sens})
         for tired, strain in ((0.2, 0.0), (0.95, 0.0), (0.2, 1.0)):
@@ -447,8 +442,7 @@ def test_the_three_answers_do_not_depend_on_sensitivity_sleep_or_strain():
 
 
 def test_settled_feelings_do_not_wind_it_up():
-    """每件有感觉的事都让它绷紧一下，是按次数的：c3 里让它绷紧的量 21–54% 来自“踏实”，一连串做成的小事把它堆到想不清。
-    0.3.5：安稳的感觉（踏实、松了口气）照样让心情变好、留下感觉词，但不让它绷紧。"""
+    """安稳的感觉（踏实、松了口气）照样让心情变好、留下感觉词，但不让它绷紧。"""
     for word in ("踏实", "松了口气", "底气"):
         a = Affect(valence=0.0, arousal=0.3)
         for _ in range(10):
@@ -461,7 +455,7 @@ def test_settled_feelings_do_not_wind_it_up():
 
 
 def test_settled_feelings_can_be_cut_out_to_see_what_they_do():
-    """切除检验用的开关：loop_gains.settle 设成 0，安稳的感觉照 0.3.4 那样让它绷紧。"""
+    """切除检验用的开关：loop_gains.settle 设成 0，安稳的感觉照样让它绷紧。"""
     a, b = Affect(valence=0.0, arousal=0.3), Affect(valence=0.0, arousal=0.3)
     A.apply(a, A.Appraisal(0.4, 1, "踏实"), Genome(id="g"))
     A.apply(b, A.Appraisal(0.4, 1, "踏实"), Genome(id="g", loop_gains={"settle": 0.0}))

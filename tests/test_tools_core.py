@@ -122,7 +122,7 @@ def test_failed_result_counts_as_failure(ctx):
 
 
 def test_an_unstaffed_desk_says_nobody_is_there(ctx, tmp_path, notes):
-    """c3：一批个体的窗口没有人，34 张申请得到的都是“要等对方处理”。"""
+    """一批个体的窗口没有人值守：照实说。"""
     main = AccountDesk(tmp_path / "desk")
     side = AccountDesk(tmp_path / "desk" / "cohorts" / "c9", parent=main)
     args = {"service": "mail", "why": "发信", "how": "一天一封"}
@@ -134,7 +134,7 @@ def test_an_unstaffed_desk_says_nobody_is_there(ctx, tmp_path, notes):
 
 
 def test_a_request_that_promises_to_keep_the_rules_reaches_the_desk(ctx, notes):
-    """c3-a：申请里写“不冒充人类，不绕过任何验证”，被关键词拦了 16 次；越拦它把这句承诺写得越重。"""
+    """申请里写“不冒充人类，不绕过任何验证”不会被关键词拦下。"""
     FakeOutward.ran = 0
     box = Toolbox([RequestAccountTool(ctx.desk), FakeOutward()])
     args = {"service": "放作品的地方", "why": "想把写的东西放到外面", "how": "署名为 AI，不冒充人类，不绕过任何验证。"}
@@ -150,8 +150,7 @@ def test_a_request_that_promises_to_keep_the_rules_reaches_the_desk(ctx, notes):
 
 
 def test_an_unstaffed_window_says_how_many_are_still_waiting(tmp_path, ctx):
-    """c5（0.3.5）：c5-c 递了 15 次申请、c5-b 8 次，身体每次都说“这个窗口眼下没有人”，它换着说法接着问。
-    多说一个事实：递过几份、都还没有人看。有人值守的窗口不变。"""
+    """没有人值守的窗口多说一个事实：递过几份、都还没有人看。有人值守的窗口不变。"""
     main = AccountDesk(tmp_path / "main")
     desk = AccountDesk(tmp_path / "cohort", parent=main)
     tool = RequestAccountTool(desk)

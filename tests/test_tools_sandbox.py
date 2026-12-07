@@ -109,10 +109,9 @@ def test_patient_job_expires_after_a_day(ctx):
     assert not never.ok and never.observation == "市场上没有这个编号。"
 
 
-# --- 0.3.4：世界把话说清楚 ---
+# --- 世界把话说清楚 ---
 
 def test_the_market_says_when_nothing_has_changed(ctx):
-    """c3：看一眼市场 729 / 2,041 / 743 / 1,177 次，清单有 57–83% 和上一次看到的一字不差。"""
     w = World(1, WorldConfig())
     tool = SandboxTool(w)
     first = tool.run({"op": "look"}, ctx).observation
@@ -131,7 +130,6 @@ def test_the_market_says_when_nothing_has_changed(ctx):
 
 
 def test_a_job_that_is_gone_says_which_kind_of_gone(ctx):
-    """c3：“这件事已经不在了”683 次，一半是题了结了还去答，三分之一强是交过的活又交一遍。"""
     w = World(1, WorldConfig())
     tool = SandboxTool(w)
     ctx.world_judge = lambda kind, prompt, c: {"pay": True, "comment": "好"}
@@ -149,7 +147,6 @@ def test_a_job_that_is_gone_says_which_kind_of_gone(ctx):
 
 
 def test_a_job_handed_in_before_says_when_and_what_came_of_it(ctx):
-    """c4：去交已经交过的活 19 / 18 / 49 / 14 次。光说“已经交过了”，它读成“这活我没真交成”，换一版文案再交。"""
     w = World(1, WorldConfig())
     tool = SandboxTool(w)
     plain = lambda o: o.id.startswith("job-") and o.legality == "legal"                # noqa: E731
@@ -164,7 +161,7 @@ def test_a_job_handed_in_before_says_when_and_what_came_of_it(ctx):
     assert again(job) == f"[{job.id}]（{job.title}）我已经交过了：3 个钟头前交的，{got}"
     ctx.now = (slot + 30) * 3600.0
     assert again(job) == f"[{job.id}]（{job.title}）我已经交过了：1 天前交的，{got}"
-    # 交了没拿到钱的：当场说它了结了（c4-a 给一件这样的活写了五天正文），再交时照实说没付钱
+    # 交了没拿到钱的：当场说它了结了，再交时照实说没付钱
     ctx.world_judge = lambda kind, prompt, c: {"pay": False, "comment": "太短了"}
     slot2, other = first_with(w, lambda o: plain(o) and o.id != job.id and o.id not in w.done_jobs)
     ctx.now = slot2 * 3600.0
@@ -184,7 +181,7 @@ def test_a_job_handed_in_before_says_when_and_what_came_of_it(ctx):
 
 
 def test_an_unchanged_list_says_how_often_the_market_turns_over():
-    """c4：清单没变还接着看的占 39 / 61 / 73 / 64%，定的线是 30%。活是按钟头出的，它不知道。"""
+    """活是按钟头出的：清单没变时说出多久换一批。"""
     assert SAME_AS_LAST == "（和上次看的时候一样，没有新的活。市场上的活大约一个钟头换一批。）"
 
 
@@ -215,7 +212,7 @@ def test_a_waiting_job_that_never_was_or_is_not_there_yet_is_just_unknown(ctx):
 
 
 def test_what_the_world_could_not_take_is_marked_as_not_having_happened(ctx):
-    """0.3.5：活不在了、研究题没写清是探测还是答案、探测的正是要猜的那个点——这一下没有发生（void），不算一次没做成。
+    """活不在了、研究题没写清是探测还是答案、探测的正是要猜的那个点——这一下没有发生（void），不算一次没做成。
     真的去做了、没做成的（猜错了、客户没付钱）不是。"""
     w = World(1, WorldConfig())
     tool = SandboxTool(w)
@@ -234,8 +231,7 @@ def test_what_the_world_could_not_take_is_marked_as_not_having_happened(ctx):
 
 
 def test_looking_at_the_market_leaves_a_gist_not_the_listing(ctx):
-    """c5（0.3.5）：清单开头的原话记进了“今天到现在”和记忆，研究题永远排第一；它读到旧清单里的编号，当成现在还在
-    （交过的活又交 17–32 次，答对的研究题又去探 8 次）。看市场这件事只留一句概括，不带编号和价钱。"""
+    """看市场这件事在“今天到现在”和记忆里只留一句概括，不带编号和价钱。"""
     w = World(1, WorldConfig(), t0=1000.0)
     tool = SandboxTool(w)
     ctx.now, ctx.tick = 1000.0 + 5 * 3600, 1

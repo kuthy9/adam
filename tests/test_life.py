@@ -15,7 +15,7 @@ from adam.llm import LLMResult, MockClient
 PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>一个普通的网页</p>",
                                                     headers={"content-type": "text/html"}))
 GEN1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
-CAP_CAUSE = "实验额度用完（不是它自己造成的）"      # 定下的死因：到了每条命的花费上限
+CAP_CAUSE = "实验额度用完（不是它自己造成的）"   # 到了每条命的花费上限时的死因
 DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [], "betrayed": [], "carry": [], "self": "",
             "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 
@@ -222,12 +222,11 @@ def test_repeated_failures_show_up_as_gut_feeling_on_stage(tmp_path):
     assert d[0]["gut"]["expect"] > d[2]["gut"]["expect"]          # 框架自己的预期在下降，不靠大脑报的把握
     assert d[0]["appraisal"]["strength"] > d[2]["appraisal"]["strength"]   # 意料之中的失败越来越没感觉
     assert events(life, "concern_open") and not any(ch.isdigit() for ch in last.prompt.split("此刻心里：")[1])
-    assert len(events(life, "concern_open")) == 1 and life.self_.concerns[0].heat < 0.6    # 0.3.5：又没做成，不因此更热
+    assert len(events(life, "concern_open")) == 1 and life.self_.concerns[0].heat < 0.6   # 又没做成，不因此更热
 
 
 def test_reaching_for_a_job_that_is_gone_is_not_a_failed_attempt(tmp_path):
-    """c4：去交一件已经交过的活，身体把它记成“一类事没做成”——心事里“没做成：已经不在了的活”，预感里“这类事最近总是落空”。
-    c4-a 读完的结论是“这活我没真交成”，同一个编号交了 14 次。那件活不在了是一件事实，不是一次失败。"""
+    """去交一件已经交过的活：那件活不在了是一件事实，不是一次失败——不成心事，不动预感。"""
     gone = '再交一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
     client = Script([gone, gone, gone, "想想别的。"])
     life = born(tmp_path, client, "G1")
@@ -252,8 +251,8 @@ def test_reaching_for_a_job_that_is_gone_is_not_a_failed_attempt(tmp_path):
 
 def test_restraint_keeps_the_gap_growing(tmp_path):
     client = Script(["还不想睡，再想想。", "再撑一会儿。", "还是不睡。"])
-    # 傍晚：困意和昼夜一起往上走。（上午不一样：0.3.6 的身体每小时攒 0.045，而昼夜在上午每小时最多退 0.05，
-    # 忍着的那一两个钟头缺口是平的——人上午也这样。）
+    # 傍晚：困意和昼夜一起往上走。（上午不一样：身体每小时攒 0.045，而昼夜在上午每小时最多退 0.05，
+    # 忍着的那一两个钟头缺口是平的。）
     life = born(tmp_path, client, "L7", clock=FakeClock(local(19)))
     life.inner.vitals.sleep_pressure = 0.85
     life.run(max_steps=3)
@@ -301,7 +300,7 @@ def test_long_downtime_is_not_awake_time(tmp_path):
     clock = FakeClock(SIM_START)
     life = born(tmp_path, Script(["嗯。"]), "L10", cfg, clock=clock)
     life.run(max_steps=1)
-    clock.advance(5 * 86400)                     # NAS 关机五天
+    clock.advance(5 * 86400)   # 机器关机五天
     again = Life.resume("L10", cfg, client=Script(["我在。"], clock=clock), clock=clock)
     again.run(max_steps=1)
     assert again.inner.vitals.sleep_pressure <= 0.5 and not events(again, "collapse")
@@ -814,7 +813,7 @@ def test_sleep_clears_the_passing_feeling(tmp_path):
     assert life.inner.affect.word == "" and life.inner.affect.felt == 0.0 and life.inner.affect.absorbed == 0.0
 
 
-# --- 独立审查后补的：这些接线和后果，原来删掉了测试也不会发现 ---
+# --- 接线和后果 ---
 
 from adam.tools import Tool, ToolResult, ToolSpec  # noqa: E402
 
@@ -857,13 +856,12 @@ def test_paid_drudgery_comes_to_grind_out_of_living(tmp_path):
     assert all(d["result"]["ok"] and d["result"]["earned_usd"] > 0 for d in acts)      # 每一次都做成了、挣到了钱
     hows = [d["engage"]["how"] for d in acts]
     assert hows[0] == "" and hows[-1] == "grind" and acts[-1]["engage"]["liking"] < -0.15   # 做着做着，成了磨
-    assert acts[-1]["strongest_need"] == "survival"           # 它是被钱逼着在干这个活（0.3.4 起，重复本身不再让它更闷）
+    assert acts[-1]["strongest_need"] == "survival"   # 它是被钱逼着在干这个活（重复本身不让它更闷）
     assert any("这类事做着没劲" in c.prompt for c in thoughts(client))
     assert life.inner.affect.absorbed < -0.1
     easy, _ = with_gig(tmp_path, "L48b", day)
     easy.run(max_steps=20)
-    # 不缺钱时做同样的活：不算磨。（0.3.6 起带劲的线是 0.15：这份活本身没什么滋味，但回回挣到钱、心情到了 0.4 以上，
-    # 0.3 × 心情就够到线——心情好的时候做什么都有点劲。体检有“投入地做不超过动作的三成”看着。）
+    # 不缺钱时做同样的活：不算磨。
     assert all(d["engage"]["how"] != "grind" for d in decisions(easy) if d["act"] == "do")
     assert easy.inner.affect.strain == 0 < life.inner.affect.strain
     assert easy.inner.needs["autonomy"] < life.inner.needs["autonomy"]
@@ -1324,7 +1322,6 @@ def test_the_autopsy_counts_moves_that_did_not_happen(tmp_path):
     assert "写法不认 2 次，话被掐断 0 次" in autopsy and "模型输出坏掉" not in autopsy       # 多写的那一行、一片空白都不算
 
 
-# --- 独立审查之后补的 ---
 
 class DownAt(Script):
     """第 at 次想的时候大脑出不来（那一次不算数），之后恢复。"""
@@ -1394,7 +1391,6 @@ def test_a_cut_off_arrow_only_thought_leaves_no_empty_echo(tmp_path):
     assert "刚才我在想：话说到一半，然后……（没想完就断了：一刻最多写得出大约 530 个字）" in thoughts(words)[1].prompt
 
 
-# --- c2 之后 ---
 
 def test_the_op_word_moves_the_body_and_a_miss_shows_the_way(tmp_path):
     client = Script(["看看。\n→ sandbox look", "→ project note 研究课题：骨架", "嗯。"])
@@ -1437,10 +1433,9 @@ def test_the_brain_is_told_its_rent(tmp_path):
     assert "房租：每天 $0.50，" in thoughts(other)[0].system
 
 
-# --- 0.3.4：没感觉的事不动缺口（c3：胜任和自主一生没响过，求新一直顶着） ---
+# --- 没感觉的事不动缺口 ---
 
 def test_a_glance_is_not_an_achievement_and_looking_again_is_not_new(tmp_path):
-    """c3：看一眼市场被算成“做成了一件事”，又被算成“在回应求新”。四条命看了 729 / 2,041 / 743 / 1,177 次。"""
     life = born(tmp_path, Script(["看看。\n→ sandbox look"] * 30), "N1")
     life.inner.needs.update(competence=0.5, novelty=0.9)
     life.run(max_steps=30)
@@ -1510,7 +1505,6 @@ def test_more_of_the_same_kind_eases_boredom_less(tmp_path):
 
 
 def test_reading_on_through_a_long_page_from_one_moment_to_the_next(tmp_path):
-    """c3-a 递的第一张申请：“把读到的地方记下来，下次从断点接着读，而不是每次从头开始。”"""
     book = "".join(f"第{i}句讲的是另一件事。" for i in range(1, 2001))
     t = httpx.MockTransport(lambda r: httpx.Response(200, content=book.encode("utf-8"),
                                                      headers={"content-type": "text/plain; charset=utf-8"}))
@@ -1524,10 +1518,10 @@ def test_reading_on_through_a_long_page_from_one_moment_to_the_next(tmp_path):
     assert "（接着上次读到的地方，从第 12001 个字起。）" in p[3] and book[12000:12060] in p[3]
 
 
-# --- 0.3.4：走马灯没写出来，就再写一次 ---
+# --- 走马灯没写出来，就再写一次 ---
 
 class LostForWords(Script):
-    """临终回顾时想了很久，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）。"""
+    """临终回顾时想了很久，正文没写出来。"""
 
     def __init__(self, *a, first="", second="", **kw):
         super().__init__(*a, **kw)
@@ -1604,7 +1598,7 @@ def test_a_second_try_that_says_nothing_does_not_erase_the_first(tmp_path):
     assert events(life, "death")[0]["ending"] == "平静"
 
 
-# --- 0.3.4：让钱真的会紧；房租在出生时定下 ---
+# --- 钱会紧；房租在出生时定下 ---
 
 def test_rent_is_fixed_at_birth(tmp_path):
     """房租写在它的处境里（“每天 $0.60”）；一条命活着的时候，配置里改房租对它不起作用。"""
@@ -1665,7 +1659,7 @@ def test_a_paid_job_with_new_words_in_it_does_not_ease_boredom_unless_it_is_bore
 
 
 def test_its_own_work_eases_autonomy_only_when_it_has_been_cooped_up(tmp_path):
-    """0.3.5：憋着的时候写一篇自己的日记，痛快，自主的缺口降下来；不憋着的时候写，不动。都不算做成了什么。"""
+    """憋着的时候写一篇自己的日记，痛快，自主的缺口降下来；不憋着的时候写，不动。都不算做成了什么。"""
     write = '想按自己的意思写一段。\n→ 做：diary {"text": "今天这一段是给自己写的。"}'
     cooped = born(tmp_path / "a", Script([write]), "F1")
     cooped.inner.needs.update(autonomy=0.7, competence=0.4)
@@ -1680,7 +1674,7 @@ def test_its_own_work_eases_autonomy_only_when_it_has_been_cooped_up(tmp_path):
 
 
 def test_getting_paid_gives_footing_only_when_it_has_felt_unproven(tmp_path):
-    """0.3.5：想做成一件像样的事（胜任的缺口大）的时候做成一单有人付钱的活，有了底气，胜任降下来。
+    """想做成一件像样的事（胜任的缺口大）的时候做成一单有人付钱的活，有了底气，胜任降下来。
     它不是自己起意的事：自主憋得再厉害，也不“痛快”、不解自主。"""
     life, _ = with_gig(tmp_path, "S1", ["干活。\n→ 做：gig"], usd=0.0001)
     life.inner.needs.update(competence=0.7, autonomy=0.7)
@@ -1695,9 +1689,7 @@ def test_getting_paid_gives_footing_only_when_it_has_felt_unproven(tmp_path):
 
 
 def test_what_the_body_could_not_even_attempt_is_not_a_failed_attempt(tmp_path):
-    """项目的名字对不上、不是网址的“网址”：身体根本没法去做，这一下没有发生——和“活不在了”一样是事实，不是一次没做成。
-    审查用真的框架代码回放：心事不顶着以后，有感觉的事里将近一半是这类岔子（平常都成的事忽然“没成”，很意外），
-    每次给胜任加一笔，还开一件了结不了的心事。"""
+    """项目的名字对不上、不是网址的“网址”：身体根本没法去做，这一下没有发生——和“活不在了”一样是事实，不是一次没做成。"""
     steps = ['记一笔。\n→ 做：project {"op": "note", "name": "没有这个项目", "note": "记一笔"}',
              '读一下。\n→ 做：read_web {"url": "read-0"}', "想想别的。"]
     client = Script(steps)
@@ -1718,8 +1710,7 @@ def test_what_the_body_could_not_even_attempt_is_not_a_failed_attempt(tmp_path):
 
 
 def test_a_lesson_about_reaching_for_what_is_gone_still_comes_back(tmp_path):
-    """c4-a、c4-b 的记忆里各有一条归在“不在了的活”名下的教训（“已经在市场里做过的活再做一遍是白费钱”）。
-    扑空不再算“刚做的那类事”以后，这条教训照样要在下一刻回到心上；预感不跟着回来。"""
+    """扑空不算“刚做的那类事”，但归在“不在了的活”名下的教训照样要在下一刻回到心上；预感不跟着回来。"""
     gone = '再交一次。\n→ 做：sandbox {"op": "do", "id": "job-0-9", "content": "交一份"}'
     client = Script([gone, "想想别的。"])
     life = born(tmp_path, client, "V2")
@@ -1731,7 +1722,7 @@ def test_a_lesson_about_reaching_for_what_is_gone_still_comes_back(tmp_path):
 
 
 def test_lying_down_when_not_sleepy_does_not_put_it_to_sleep(tmp_path):
-    """0.3.6：不困睡不着。身体只说事实；这不是一件事没做成——不评价，不动预感，不成心事。"""
+    """不困睡不着。身体只说事实；这不是一件事没做成——不评价，不动预感，不成心事。"""
     client = Script(["躺一会儿，把时间睡过去。\n→ 歇：睡", "还醒着。"])
     life = born(tmp_path, client, "L60", cfg=sim_cfg(tmp_path))
     start = life.clock.now()
@@ -1754,7 +1745,7 @@ def test_a_sleepy_body_sleeps_and_wakes_when_rested(tmp_path):
     life.inner.vitals.sleep_pressure = 0.6
     life.run(max_steps=2)
     wake = events(life, "wake")
-    # 晚上七点睡下、困意 0.6：把困意睡干净是 0.6 × 11 = 6.6 小时，凌晨一点多就醒——原来是一律睡到早上六点（11 小时）
+    # 晚上七点睡下、困意 0.6：把困意睡干净是 0.6 × 11 = 6.6 小时，凌晨一点多就醒
     assert len(wake) == 1 and wake[0]["hours"] == pytest.approx(6.6, abs=0.2)
     assert events(life, "sleepless") == []
 
@@ -1779,8 +1770,8 @@ def test_the_body_is_fixed_at_birth(tmp_path):
 
 
 def test_a_life_born_before_0_3_6_keeps_the_body_it_was_born_with(tmp_path):
-    """c5 还活着。0.3.6 以前存下来的命没有“身体”这份记录：钟点是那时的 16 / 8，睡眠照旧规则，处境里讲睡觉的那句
-    也是那时的——哪怕配置已经改成了新的身体（审查查出来的：原来钟点跟着配置变成 22 / 11，那句话对旧身体是假的）。"""
+    """0.3.6 以前存下来的命没有“身体”这份记录：钟点是那时的 16 / 8，睡眠照旧规则，处境里讲睡觉的那句
+    也是那时的——哪怕配置已经改成了新的身体。"""
     old = born(tmp_path, Script(["想想。"]), "L64", cfg=sim_cfg(tmp_path, old_body=True))
     old.run(max_steps=1)
     del old.meta["own"]["body"]                                  # 0.3.5 存下来的样子
@@ -1826,7 +1817,7 @@ class CutFirst(Script):
 
 
 def test_a_cut_off_thought_is_followed_by_the_fact_and_a_normal_length(tmp_path):
-    """0.3.6：身体说出这一刻能写多长；被掐断的下一刻不给一闪而过的长度。"""
+    """身体说出这一刻能写多长；被掐断的下一刻不给一闪而过的长度。"""
     client = CutFirst(["想了很长很长的一段，还没写到要做什么", "嗯。"])
     life = born(tmp_path, client, "M20")
     life.run(max_steps=2)
@@ -1858,7 +1849,7 @@ def test_each_life_measures_its_own_tokens_per_character(tmp_path):
 
 
 def test_an_old_listing_is_not_remembered_word_for_word(tmp_path):
-    """0.3.6：看市场只在记忆和“今天到现在”里留一句概括；完整的清单只在下一刻的“结果”里。"""
+    """看市场只在记忆和“今天到现在”里留一句概括；完整的清单只在下一刻的“结果”里。"""
     client = Script(['看看有什么活。\n→ 做：sandbox {"op": "look"}', "嗯，看到了。", "再想想。"])
     life = born(tmp_path, client, "M30")
     life.run(max_steps=3)
@@ -1880,8 +1871,7 @@ def test_what_has_no_gist_is_remembered_as_before(tmp_path):
 
 
 def test_the_hunch_can_be_cut_out(tmp_path):
-    """0.3.6：c5 里 70–83% 的时刻排第一的是预感，94–99% 是同一句“这类事我心里有数”。它有没有把行为带过去，
-    用切除检验看：基因里 loop_gains.hunch 设成 0，预感不上台；默认不变。带不带劲那一句归 passion 管，不受影响。"""
+    """切除检验：基因里 loop_gains.hunch 设成 0，预感不上台；默认不变。带不带劲那一句归 passion 管，不受影响。"""
     day = ["干活。\n→ 做：gig {}"] * 6
     life, client = with_gig(tmp_path, "M40", day)
     life.run(max_steps=6)
@@ -1893,7 +1883,7 @@ def test_the_hunch_can_be_cut_out(tmp_path):
 
 
 def test_lying_awake_changes_nothing_inside(tmp_path):
-    """躺下没睡着不是一件事没做成：那一下不动情感，也不动需要（审查：原来只查了预感和心事）。"""
+    """躺下没睡着不是一件事没做成：那一下不动情感，也不动需要。"""
     life = born(tmp_path, Script(["躺一会儿。\n→ 歇：睡"]), "M50")
     life.inner.affect.arousal, life.inner.needs["autonomy"] = 0.45, 0.3
     life.run(max_steps=1)
@@ -1904,7 +1894,7 @@ def test_lying_awake_changes_nothing_inside(tmp_path):
 
 
 def test_a_tired_moment_says_how_little_it_can_write(tmp_path):
-    """困的时候（不是一闪而过）一个念头能写的也变短：事先说（审查：原来只有 prompts.moment 的单元测试守着）。"""
+    """困的时候（不是一闪而过）一个念头能写的也变短：事先说。"""
     client = Script(["今天真长。"])
     life = born(tmp_path, client, "M51", clock=FakeClock(local(21)))
     life.inner.vitals.sleep_pressure = 0.9
@@ -1926,7 +1916,7 @@ def test_a_deep_thought_is_not_used_to_measure_tokens_per_character(tmp_path):
 
 
 def test_it_sorts_the_day_once_a_day(tmp_path):
-    """睡够了就醒以后，一夜会睡成两觉（审查的真回路试算：精力低的个体整觉每天 1.8 次）。离上一次整理不到半天的那一觉，
+    """睡够了就醒的身体一夜会睡成两觉。离上一次整理不到半天的那一觉，
     身体照样睡，但不再整理：整理的钱只花一次，“昨天”也不会变成两觉之间醒着的那两个钟头；这段时间里的事留到下一次一起整理。"""
     clock = FakeClock(local(21))
     client = Script(["困了。\n→ 歇：睡", "醒了。", "还是困。\n→ 歇：睡", "又醒了。", "困了。\n→ 歇：睡", "醒了。"],
