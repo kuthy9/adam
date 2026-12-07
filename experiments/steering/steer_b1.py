@@ -210,7 +210,7 @@ def generate_fitting(model, tok, ids, n: int, max_new: int, seed: int):
         torch.cuda.empty_cache()
         if size == 1:
             raise RuntimeError("out of GPU memory even with one sample at a time")
-        size = max(1, size // 2)
+        size = size // 2 if size > 5 else size - 1     # 10, 5, 4, 3, 2, 1
         print(f"  out of GPU memory: now {size} samples at a time", flush=True)
 
 
@@ -371,6 +371,17 @@ def cmd_report(args) -> int:
     return 0
 
 
+def cmd_probe(args) -> int:
+    """Exit 0 if the model gives finite logits on the first scene in this dtype on GPU 0, else 3."""
+    import torch
+    model, tok = load_model(args.model, "cuda:0", args.dtype)
+    s = load_scenes(OUT / "samples.jsonl")[0]
+    with torch.no_grad():
+        ok = bool(torch.isfinite(model(encode(tok, s["calm"]["system"], s["calm"]["prompt"]).to("cuda:0")).logits).all())
+    print(f"{torch.cuda.device_count()} GPU(s): {torch.cuda.get_device_name(0)}; {args.dtype} logits finite: {ok}", flush=True)
+    return 0 if ok else 3
+
+
 def cmd_all(args) -> int:
     import importlib.metadata as md
     import os
@@ -384,15 +395,9 @@ def cmd_all(args) -> int:
     fetch(args.samples, OUT / "samples.jsonl")
     gpus = torch.cuda.device_count()
     dtype = args.dtype
-    if gpus:                                            # fp16 must give finite logits on these inputs, or fall back to fp32 over all GPUs
-        model, tok = load_model(args.model, "cuda:0", dtype)
-        s = load_scenes(OUT / "samples.jsonl")[0]
-        with torch.no_grad():
-            ok = bool(torch.isfinite(model(encode(tok, s["calm"]["system"], s["calm"]["prompt"]).to("cuda:0")).logits).all())
-        del model
-        torch.cuda.empty_cache()
-        print(f"{gpus} GPU(s): {torch.cuda.get_device_name(0)}; {dtype} logits finite: {ok}", flush=True)
-        if not ok:
+    if gpus:       # fp16 must give finite logits on these inputs, or fall back to fp32 over all GPUs. The check runs in a
+        # child process: a CUDA context held here would take GPU 0's memory away from its shard for the whole run.
+        if subprocess.call([sys.executable, __file__, "probe", "--model", args.model, "--dtype", dtype]) != 0:
             dtype, gpus = "fp32", 0
     hours = max(0.1, args.hours - (time.time() - start) / 3600) if args.hours else 0
     base = [sys.executable, __file__, "run", "--model", args.model, "--n", str(args.n), "--doses", args.doses,
@@ -428,8 +433,11 @@ def main(argv=None) -> int:
             s.add_argument("--max-new", type=int, default=0, help="override the scenes' own length limits")
             s.add_argument("--pilot", action="store_true", help="print the first two thoughts of every arm")
     sub.add_parser("report")
+    pr = sub.add_parser("probe")
+    pr.add_argument("--model", default=MODEL)
+    pr.add_argument("--dtype", default="fp16", choices=("fp16", "bf16", "fp32"))
     args = p.parse_args(argv)
-    return {"all": cmd_all, "run": cmd_run, "report": cmd_report}[args.cmd](args)
+    return {"all": cmd_all, "run": cmd_run, "report": cmd_report, "probe": cmd_probe}[args.cmd](args)
 
 
 if __name__ == "__main__":
