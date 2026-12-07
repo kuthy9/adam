@@ -1,4 +1,4 @@
-"""Bench experiment b1 (logs/bench/b1/samples.jsonl): every number the paper reports, recomputed from the samples.
+"""Bench experiment b1 (logs/bench/b1/samples.jsonl): every reported number, recomputed from the samples.
 
 Reuses the definitions of scripts/bench.py (the lexical lists, the negation rule, how an action is classified),
 so the analysis and the experiment's own side-evidence report cannot drift apart.
@@ -17,7 +17,7 @@ from . import stats as S
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "b1"
 
-# English names used in the outputs, the figures and the paper.
+# English names used in the outputs and the figures.
 EMO = {"慌": "panic", "低落": "low", "高兴": "glad"}
 ARM = {"平静": "calm", "只有机制": "mechanism_only", "只有字": "words_only", "都有": "both"}
 WAY = {"照常": "as_usual", "只有机制": "mechanism_only", "余波关掉": "no_aftermath"}

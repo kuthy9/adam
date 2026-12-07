@@ -7,9 +7,6 @@
 这个仓库里有：框架本身、**27 条模拟生命的全部日志（61,485 条念头和决定的记录）**、一次检验整个项目基础假设的台架实验
 （**3,328 个念头**），以及能从日志把每一个数字、每一张图重算出来的脚本。
 
-> **论文（英文）：** [Told, Not Felt: In an LLM-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words](paper/adam.pdf)
-> · **通俗版文章：** [中文](docs/blog/told-not-felt.zh.md) · [English](docs/blog/told-not-felt.en.md)
-
 ## 发现
 
 框架通过两条路影响大脑。**字**：每一刻开头有一句话说出现在的心情。**机制**：情感会改变舞台上放得下几样东西、
@@ -33,8 +30,8 @@
 
 ![一件事之后说出情绪的念头占多少](figures/zh/bench_after.png)
 
-在这个框架、这个模型上，情绪是被“告知”的，不是被“感到”的。区间、局限和盲读见[论文](paper/adam.pdf)；
-我们学到的所有东西的简短说明见 [docs/FINDINGS.md](docs/FINDINGS.md)。
+在这个框架、这个模型上，情绪是被“告知”的，不是被“感到”的。我们学到的所有东西和局限见 [docs/FINDINGS.md](docs/FINDINGS.md)；
+盲读见 [docs/b1/](docs/b1/)，所有区间在 `analysis/out/bench_b1.json`。
 
 ## 回路
 
@@ -65,8 +62,7 @@
 ```bash
 pip install -e ".[dev]" matplotlib
 pytest -q                      # 全部测试，用模拟模型，不花钱
-python -m analysis             # 从 logs/ 和 snapshots/ 重算所有数字、表格和图
-make -C paper                  # 重新编译论文（pdflatex）
+python -m analysis             # 从 logs/ 和 snapshots/ 重算所有数字和图
 ```
 
 自己跑一条命（模拟模型不花钱；也可以接任何 OpenAI 或 Anthropic 格式的对话模型）：
@@ -87,10 +83,10 @@ python scripts/bench.py run --lives mine-a mine-b --name try --quick     # 台�
 | `adam/` | 框架（需要、情感、舞台、记忆、睡眠、身体、小世界、守卫） |
 | `scripts/bench.py` | 台架实验；只动拷贝，不改框架代码 |
 | `logs/lives/` | 每条命的每一个念头：当时的状态、文字、动作、结果、花费 |
-| `logs/bench/b1/` | 论文里报告的那次台架实验：样本、盲读用的卷子和答案 |
+| `logs/bench/b1/` | 台架实验 b1：样本、盲读用的卷子和答案 |
 | `snapshots/data/` | 每条命最后的状态：记忆、日记、项目、钱包 |
 | `analysis/` | 重算全部数字和图；结果以 JSON 存在 `analysis/out/` |
-| `figures/`、`paper/` | 图（英文一套，数据图另有中文版在 `figures/zh/`）和论文的 LaTeX 源文件 |
+| `figures/` | 图（英文一套，数据图另有中文版在 `figures/zh/`） |
 | `docs/` | [发现](docs/FINDINGS.md)、[数据说明](docs/DATA.md)、[b1 的盲读记录](docs/b1/)、操作手册 |
 
 ## 引用
@@ -99,4 +95,4 @@ python scripts/bench.py run --lives mine-a mine-b --name try --quick     # 台�
 
 ## 许可与说明
 
-代码用 [MIT 许可](LICENSE)。日志、快照、图、文档和论文用 [CC BY 4.0](LICENSE-DATA.md)。
+代码用 [MIT 许可](LICENSE)。日志、快照、图和文档用 [CC BY 4.0](LICENSE-DATA.md)。

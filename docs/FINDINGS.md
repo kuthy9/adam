@@ -1,7 +1,7 @@
 # Findings
 
-A short account of what this project found. Numbers come from `python -m analysis`; the paper
-([`paper/adam.pdf`](../paper/adam.pdf)) has the intervals, the method and the limitations.
+A short account of what this project found. Numbers come from `python -m analysis`; every interval is in
+[`analysis/out/bench_b1.json`](../analysis/out/bench_b1.json), and the blind reading is in [`docs/b1/`](b1/).
 
 ## 1. The main result: emotion reaches thought only through words
 
@@ -119,7 +119,7 @@ Other observations:
 
 One model. Eight lives from two cohorts. Emotions set by hand in a calm scene. A crude lexical measure in Chinese. A
 blind reading by an LLM assistant on eight groups, not by human raters. The cohorts are an engineering record, not a
-controlled comparison. See the paper for the full list.
+controlled comparison.
 
 ## 7. Open questions
 
