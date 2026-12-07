@@ -102,16 +102,7 @@ The full operating manual is in Chinese: [docs/MANUAL.zh.md](docs/MANUAL.zh.md).
 
 The lives think in Chinese, so logs and prompts are in Chinese. [docs/DATA.md](docs/DATA.md) describes every file and field in English.
 
-## Cite
-
-```bibtex
-@misc{jiang2026told,
-  author = {Jiang, Chunhao},
-  title  = {Told, Not Felt: In an {LLM}-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words},
-  year   = {2026},
-  url    = {https://github.com/kuthy9/adam}
-}
-```
+## Citation
 
 References for the ideas the framework borrows are listed in [REFERENCES.md](REFERENCES.md).
 
