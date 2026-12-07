@@ -14,7 +14,8 @@ def main(argv: list[str]) -> int:
     b = bench.run(out)
     print(f"lives {c['totals']['lives']}, thoughts {c['totals']['thoughts']}, model spend ${c['totals']['spent_usd']}")
     print(f"bench {b['name']}: {b['totals']['thoughts']} thoughts, ${b['totals']['cost_usd']}")
-    print("numbers for the paper:", paper.run(out, ROOT / "paper" / "generated"))
+    tex = ROOT / "paper" / "generated" if (ROOT / "paper").is_dir() else None   # a paper source checked out next to the analysis
+    print("numbers:", paper.run(out, tex))
     if "--no-figures" not in argv:
         for p in figures.run(out, ROOT / "figures"):
             print("  ", p)

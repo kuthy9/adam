@@ -38,7 +38,7 @@ def test_cluster_bootstrap_resamples_lives_and_is_reproducible():
 
 # ---- the numbers in the documents are the numbers the analysis computes ----
 
-NUMBERS = ROOT / "paper" / "generated" / "numbers.json"
+NUMBERS = ROOT / "analysis" / "out" / "numbers.json"
 
 
 @pytest.fixture(scope="module")
@@ -69,7 +69,7 @@ def test_bench_counts_come_from_the_samples(b1, numbers):
 
 
 def test_words_carry_the_emotion_and_mechanism_alone_does_not(b1):
-    """The paper's claim, stated as a test on the data: told arms far above untold arms in every life."""
+    """The main claim, stated as a test on the data: told arms far above untold arms in every life."""
     p1 = b1[0]
     for emo in ("panic", "low", "glad"):
         c = p1["contrasts"][emo]
@@ -87,14 +87,3 @@ def test_documents_quote_the_computed_numbers(name, numbers):
     for key in ("tot.thoughts", "b.thoughts"):
         assert numbers[key] in text, (name, key)
     assert f"{numbers['mech.low.identical']} of {numbers['mech.low.scenes']}" in text or f"{numbers['mech.low.scenes']} 个场面里有 {numbers['mech.low.identical']} 个" in text
-
-
-def test_every_number_the_paper_uses_exists(numbers):
-    import re
-    tex = (ROOT / "paper" / "adam.tex").read_text(encoding="utf-8")
-    used = set(re.findall(r"\\N\{([^}]+)\}", tex))
-    assert used and not sorted(used - set(numbers))
-    assert not re.search(r"[\u4e00-\u9fff]", tex)          # the source must build without CJK support
-    cited = set(k for group in re.findall(r"\\cite[pt]?\{([^}]+)\}", tex) for k in group.split(","))
-    bib = set(re.findall(r"@\w+\{([^,]+),", (ROOT / "paper" / "references.bib").read_text(encoding="utf-8")))
-    assert cited <= bib and not sorted(bib - cited)        # every citation resolves; nothing is listed without being cited

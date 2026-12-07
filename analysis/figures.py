@@ -1,8 +1,8 @@
-"""Figures for the paper, the README and the article, drawn from analysis/out/*.json (never from hand-typed numbers).
+"""Figures for the README and the documents, drawn from analysis/out/*.json (never from hand-typed numbers).
 
     python -m analysis            # recompute the numbers, then draw every figure in English and Chinese
 
-Each figure is written as PDF (vector, for the paper) and PNG (for Markdown).
+Each figure is written as PDF (vector, for print) and PNG (for Markdown).
 """
 from __future__ import annotations
 
@@ -330,7 +330,7 @@ STIMULI = (
 
 
 def stimuli(out: Path) -> None:
-    """The original Chinese wording, as a figure (so that the paper's source needs no CJK support in LaTeX)."""
+    """The original Chinese wording, as a figure (for documents typeset without CJK support)."""
     _style("zh")
     rows = len(STIMULI)
     fig = plt.figure(figsize=(WIDTH, 0.6 * rows + 0.3))

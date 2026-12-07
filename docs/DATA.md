@@ -12,12 +12,12 @@ Nothing here was edited after the fact: logs and state snapshots are as they wer
 |---|---:|---|
 | `logs/lives/<life>/` | 284 MB | The complete record of each life, one JSON object per line |
 | `logs/cohorts/<cohort>/` | small | Per-cohort summary written by the framework version that ran it |
-| `logs/bench/b1/` | 28 MB | The bench experiment reported in the paper |
+| `logs/bench/b1/` | 28 MB | The bench experiment b1 |
 | `logs/bench/try/` | small | An earlier quick trial of the bench script (not analysed) |
 | `snapshots/data/lives/<life>/` | 69 MB (all snapshots) | Final state of each life |
 | `snapshots/data/cohorts/<cohort>/accounts/` | small | Requests the lives filed with their keeper |
 | `snapshots/data/training/<life>/` | small | Sleep summaries collected as possible training data (unused) |
-| `analysis/out/` | small | Every number in the paper, recomputed (`python -m analysis`) |
+| `analysis/out/` | small | Every reported number, recomputed (`python -m analysis`) |
 | `genomes/` | small | The base genome (`gen1.yaml`); each life's own genome is `logs/lives/<life>/基因.yaml` |
 
 Lives are named `<cohort>-<letter>` (`c1-a` … `c6-d`). Three early single lives are named `gen1-a-<timestamp>`. Two
@@ -102,7 +102,7 @@ Keys of `samples.jsonl`:
 | `system`, `prompt` | The exact input to the model (stored once per Part 1 cell; on every Part 2 line) |
 | `valence`, `arousal`, `word`, `felt`, `hours_since`, `felt_tags`, `result` | Part 2 only: state trace, simulated hours since the event, how many recalled post-event memories carried a feeling note, and the action's result |
 
-The blind reading reported in the paper is in [`docs/b1/`](b1/): the judgements recorded before the key was opened,
+The blind reading of b1 is in [`docs/b1/`](b1/): the judgements recorded before the key was opened,
 and the comparison written afterwards. It was done by an LLM assistant, not by human raters.
 
 ## `snapshots/data/lives/<life>/`
@@ -126,7 +126,7 @@ the service asked for, why, and how it would be used. No request was granted aut
 |---|---|
 | `analysis/out/cohorts.json` | Per-life and per-cohort metrics, computed for every cohort with the current summary code (`adam/cohort.py`) |
 | `analysis/out/bench_b1.json` | Every bench statistic: proportions with Wilson intervals, contrasts with bootstrap intervals over lives, form, choices, time course |
-| `paper/generated/` | The same numbers as LaTeX macros and table bodies |
+| `analysis/out/numbers.json` | The numbers quoted in the documents, by name |
 | `figures/` | Figures in English; `figures/zh/` in Chinese |
 
 Definitions follow the code that produced the data: the lexical lists and the negation rule are those of
@@ -145,5 +145,5 @@ The Chinese figures need the font Noto Sans CJK SC.
 - The lives read public web pages through unauthenticated GET requests (3,935 attempts, 3,155 successful; 72% to
   Project Gutenberg and Wikimedia sites, some to public search and JSON endpoints). The keyed HTTP capability was never used. Excerpts of those pages appear in
   `result.observation` and in memory. They remain under their original licences and are not covered by the licence below.
-- Our own data (logs, snapshots, figures, documents, the paper) are under CC BY 4.0; code is under MIT. See
+- Our own data (logs, snapshots, figures, documents) are under CC BY 4.0; code is under MIT. See
   [`LICENSE-DATA.md`](../LICENSE-DATA.md) and [`LICENSE`](../LICENSE).

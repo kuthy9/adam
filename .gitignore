@@ -12,13 +12,3 @@ __pycache__/
 build/
 dist/
 
-# LaTeX build files (the paper's PDF, .bbl and generated/ are kept)
-paper/*.aux
-paper/*.log
-paper/*.out
-paper/*.blg
-paper/*.fls
-paper/*.fdb_latexmk
-paper/loop-standalone.pdf
-paper/arxiv/
-paper/adam-arxiv.tar.gz

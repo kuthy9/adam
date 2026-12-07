@@ -1,6 +1,6 @@
 # References
 
-BibTeX is in [`paper/references.bib`](paper/references.bib). The notes say what the framework or the paper takes from each work.
+The notes say what the framework or the bench experiment takes from each work.
 
 **Verification (2026-12-06).** The 14 entries with a DOI were resolved at Crossref: title, authors, year, venue, volume
 and pages match, and none is marked retracted (Schachter & Singer 1962 carries one correction notice,

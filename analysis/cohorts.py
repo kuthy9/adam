@@ -21,7 +21,7 @@ KEEP = ("id", "version", "status", "cause", "days", "thoughts", "spent_brain", "
         "missed", "unread", "cut_short", "acts", "loud", "pinned", "flat", "sleep_h_per_day", "nap_h_per_day", "sleeps",
         "sleepless_n", "again_n", "void_share", "panics", "strain_max", "depth", "account_requests", "traits",
         "world_seed", "seed_usd", "rent_usd_per_day", "stage_first", "hot_share")
-# What a thought ended in, grouped for the paper (keys of decisions.jsonl: act, tool, gut.kind).
+# What a thought ended in, grouped for reporting (keys of decisions.jsonl: act, tool, gut.kind).
 DID = ("own project", "look at the market", "market work", "diary", "read the web", "request to keeper", "acted on a job that was gone",
        "wait / recall / drop", "sleep", "no action")
 FELT_EN = {"踏实": "settled", "失望": "disappointed", "新鲜": "fresh", "泄气": "deflated", "得意": "pleased", "松了口气": "relieved",

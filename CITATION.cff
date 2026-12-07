@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this framework, its data or its findings, please cite the paper."
+message: "If you use this framework, its data or its findings, please cite it as below."
 title: "adam: an LLM-driven artificial-life loop, its logs, and a test of whether its emotions reach its thoughts"
 authors:
   - family-names: Jiang
@@ -12,11 +12,3 @@ license:
   - CC-BY-4.0
 date-released: "2026-12-06"
 version: "0.3.6"
-preferred-citation:
-  type: article
-  title: "Told, Not Felt: In an LLM-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words"
-  authors:
-    - family-names: Jiang
-      given-names: Chunhao
-  year: 2026
-  url: "https://github.com/kuthy9/adam"

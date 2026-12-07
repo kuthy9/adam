@@ -8,9 +8,6 @@ This repository holds the framework, the complete logs of **27 simulated lives (
 (**3,328 thoughts**) that tests the assumption the project rested on, and scripts that recompute every number and
 figure from the logs.
 
-> **Paper:** [Told, Not Felt: In an LLM-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words](paper/adam.pdf)
-> · **Plain-language article:** [English](docs/blog/told-not-felt.en.md) · [中文](docs/blog/told-not-felt.zh.md)
-
 ## The finding
 
 The framework reaches the model through two channels. **Words**: each moment opens with a sentence naming the mood.
@@ -37,8 +34,9 @@ leaves no trace in what the thoughts say.
 
 ![Share of thoughts that name the emotion after an event](figures/bench_after.png)
 
-In this framework and with this model, emotion is told, not felt. Details, intervals, limitations and the blind reading
-are in the [paper](paper/adam.pdf); a shorter account of everything we learned is in [docs/FINDINGS.md](docs/FINDINGS.md).
+In this framework and with this model, emotion is told, not felt. Everything we learned, with the limitations, is in
+[docs/FINDINGS.md](docs/FINDINGS.md); the blind reading is in [docs/b1/](docs/b1/), and every interval is in
+`analysis/out/bench_b1.json`.
 
 ## The loop
 
@@ -72,8 +70,7 @@ treated as current. The whole record cost $54.67 in model calls.
 ```bash
 pip install -e ".[dev]" matplotlib
 pytest -q                      # the full test suite, mock model, no cost
-python -m analysis             # recompute every number, table and figure from logs/ and snapshots/
-make -C paper                  # rebuild the paper (pdflatex)
+python -m analysis             # recompute every number and figure from logs/ and snapshots/
 ```
 
 Run a life yourself with the mock model (free), or with any chat model that has an OpenAI- or Anthropic-style API:
@@ -94,10 +91,10 @@ The full operating manual is in Chinese: [docs/MANUAL.zh.md](docs/MANUAL.zh.md).
 | `adam/` | The framework (needs, affect, stage, memory, sleep, body, world, guard) |
 | `scripts/bench.py` | The bench experiment; works on copies and does not change framework code |
 | `logs/lives/` | Every thought of every life: prompts' state, text, action, result, cost |
-| `logs/bench/b1/` | The bench run reported in the paper: samples, blind-reading sheets and their key |
+| `logs/bench/b1/` | The bench run b1: samples, blind-reading sheets and their key |
 | `snapshots/data/` | Final state of each life: memory, diary, projects, wallet |
 | `analysis/` | Recomputes all numbers and figures; `analysis/out/` holds the results as JSON |
-| `figures/`, `paper/` | Figures (English; the data figures also in Chinese under `figures/zh/`) and the paper's LaTeX source |
+| `figures/` | Figures (English; the data figures also in Chinese under `figures/zh/`) |
 | `docs/` | [Findings](docs/FINDINGS.md), [data dictionary](docs/DATA.md), [bench reading notes](docs/b1/), manual |
 
 The lives think in Chinese, so logs and prompts are in Chinese. [docs/DATA.md](docs/DATA.md) describes every file and field in English.
@@ -108,5 +105,5 @@ References for the ideas the framework borrows are listed in [REFERENCES.md](REF
 
 ## Licence and credits
 
-Code is under the [MIT licence](LICENSE). Logs, snapshots, figures, documentation and the paper are under
+Code is under the [MIT licence](LICENSE). Logs, snapshots, figures and documentation are under
 [CC BY 4.0](LICENSE-DATA.md).
