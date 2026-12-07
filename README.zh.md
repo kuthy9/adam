@@ -91,7 +91,7 @@ python scripts/bench.py run --lives mine-a mine-b --name try --quick     # 台�
 | `snapshots/data/` | 每条命最后的状态：记忆、日记、项目、钱包 |
 | `analysis/` | 重算全部数字和图；结果以 JSON 存在 `analysis/out/` |
 | `figures/`、`paper/` | 图（英文一套，数据图另有中文版在 `figures/zh/`）和论文的 LaTeX 源文件 |
-| `docs/` | [发现](docs/FINDINGS.md)、[数据说明](docs/DATA.md)、[b1 的盲读记录](docs/b1/)、设计计划、操作手册 |
+| `docs/` | [发现](docs/FINDINGS.md)、[数据说明](docs/DATA.md)、[b1 的盲读记录](docs/b1/)、操作手册 |
 
 ## 引用
 

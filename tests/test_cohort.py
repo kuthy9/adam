@@ -74,14 +74,14 @@ def test_a_cohort_shares_a_draft_and_differs_in_person(tmp_path):
     assert [g.traits for g in cohort.spawn(base, "c1", 4)] == [g.traits for g in kids]             # 同名同结果
     assert [g.world_seed for g in cohort.spawn(base, "c1", 4)] == [g.world_seed for g in kids]
     assert cohort.spawn(base, "c2", 4)[0].traits != kids[0].traits
-    # 0.3.5：下一批可以是“同样的四个人”——特征、心情底色、世界种子都和那一批一样，只是编号不同，改动的效果能直接对比
+    # 下一批可以是“同样的四个人”——特征、心情底色、世界种子都和那一批一样，只是编号不同，改动的效果能直接对比
     again = cohort.spawn(base, "c9", 4, like="c1")
     assert [g.id for g in again] == ["c9-a", "c9-b", "c9-c", "c9-d"]
     assert [(g.traits, g.emotion_baseline, g.world_seed) for g in again] == [(g.traits, g.emotion_baseline, g.world_seed) for g in kids]
     assert "c1" in again[0].notes and cohort.spawn(base, "c9", 4)[0].traits != kids[0].traits
 
 
-def test_cohort_genomes_are_files_kris_can_edit_before_birth(tmp_path):
+def test_cohort_genomes_are_files_that_can_be_edited_before_birth(tmp_path):
     kids = cohort.spawn(load_genome(GEN1), "c1", 2)
     paths = cohort.write(kids, tmp_path / "genomes" / "c1")
     assert [p.name for p in paths] == ["c1-a.yaml", "c1-b.yaml"] == [p.name for p in cohort.members(tmp_path / "genomes" / "c1")]
@@ -98,7 +98,7 @@ def test_prepare_forces_the_fast_sandbox_and_the_cap(tmp_path):
     assert (cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd) == (False, "real", 0.0)
     fast = cohort.prepare(cfg, 5.0, "c1")
     assert (fast.clock.simulated, fast.world.mode, fast.wallet.life_cap_usd) == (True, "sandbox", 5.0)
-    assert fast.tools.offline is False and fast.paths.desk == "cohorts/c1"      # 够得着外面【Kris】；有自己的账号窗口
+    assert fast.tools.offline is False and fast.paths.desk == "cohorts/c1"      # 够得着外面；有自己的账号窗口
     cfg.tools.offline = True
     assert cohort.prepare(cfg, 5.0, "c1").tools.offline is True                 # 想关掉：在 config.yaml 里写 tools.offline
     cfg.tools.offline = False
@@ -137,7 +137,7 @@ def test_cli_new_run_status(tmp_path, capsys, monkeypatch):
     assert "c1-a" in out and "c1-b" in out and "精力" in out and (tmp_path / "genomes" / "c1" / "c1-b.yaml").exists()
     assert main(["--config", cfg_path, "cohort", "new", "c1", "--base", GEN1, "--n", "2"]) == 1     # 已经有了：不覆盖
     assert "换个名字" in capsys.readouterr().out
-    # 0.3.5：--like c1 生成“同样的两个人”，世界种子和特征都一样，编号是新的
+    # --like c1 生成“同样的两个人”，世界种子和特征都一样，编号是新的
     assert main(["--config", cfg_path, "cohort", "new", "c2", "--base", GEN1, "--n", "2", "--like", "c1"]) == 0
     said = capsys.readouterr().out
     one, two = (load_genome(tmp_path / "genomes" / n / f"{n}-b.yaml") for n in ("c1", "c2"))
@@ -338,12 +338,12 @@ def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, no
     assert sorted(one.toolbox._tools) == ["diary", "http_api", "project", "read_web", "request_account", "sandbox"]
     # 不按关键词拦的只有“把话递给照看它的人”这一样；真正发到外面去的能力一样也不许标 to_keeper
     assert [name for name, t in one.toolbox._tools.items() if t.spec.to_keeper] == ["request_account"]
-    assert "stripe（能用）" in one.toolbox.get("http_api").spec.does    # 登记了、有钥匙的服务，一批里的个体也能用【Kris】
+    assert "stripe（能用）" in one.toolbox.get("http_api").spec.does    # 登记了、有钥匙的服务，一批里的个体也能用
     # 账号窗口还是它们自己的：不拿走别人的消息，申请不混进 adam requests
     assert one.desk.dir == Path(cfg.paths.data_dir) / "cohorts" / "c10" / "accounts"
     assert main_desk.take_messages("真实的那条命") == ["我申请的 stripe：开通了。说明：给按真实时间活着的那条命"]
     assert main_desk.pending() == []
-    # 这个窗口没有人值守：申请照样记下来，但不去响 Kris 的手机【Kris：太多了】
+    # 这个窗口没有人值守：申请照样记下来，但不发通知
     notes.sent.clear()
     ctx = ToolContext("c10-a", 1, one.data_dir, one.desk, one.log, notes)
     r = one.toolbox.get("request_account").run({"service": "mail", "why": "想发邮件", "how": "发通知"}, ctx)
@@ -353,7 +353,7 @@ def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, no
     RequestAccountTool(main_desk).run({"service": "mail", "why": "想发邮件", "how": "发通知"},
                                       ToolContext("真实的那条命", 1, one.data_dir, main_desk, one.log, notes))
     assert [title for title, _, _ in notes.sent] == ["账号申请"]
-    # Kris 收回一把钥匙，对一批里的个体也算收回
+    # 主窗口收回一把钥匙，对一批里的个体也算收回
     assert not one.desk.is_revoked("stripe")
     main_desk.revoke("stripe")
     assert one.desk.is_revoked("stripe") and "stripe（钥匙被收回了）" in one.toolbox.get("http_api").spec.does
@@ -384,7 +384,7 @@ def test_the_summary_says_why_a_living_individual_stopped(tmp_path, monkeypatch)
 
 
 def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
-    """Kris 靠这张表决定怎么改框架：每个数都钉死在它该读的那个字段上。"""
+    """汇总表里的每个数都钉死在它该读的那个字段上。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "x1"
     g = Genome(id="x1-a", traits={"stamina": 0.8, "security": 0.1}, emotion_baseline={"joy": 0.6, "anxiety": 0.2},
@@ -492,7 +492,6 @@ def fake_life(cfg, folder, life_id, rows, days=1.0, events=(), own=None, version
 
 
 def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
-    """第一批真脑个体的教训：想动没动成有多少，汇总里要一眼看得到。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "x2"
     moved, lost, thinking = {"act": "do", "fallback": False}, {"act": None, "fallback": True}, {"act": None, "fallback": False}
@@ -512,7 +511,7 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
     assert (check(a, "写法不认")["ok"], check(a, "写法不认")["seen"]) == (False, "62%") and check(b, "写法不认")["ok"] is False
     run = "连着写了“→”却没动成不超过 5 次"
     assert (check(a, run)["ok"], check(c, run)["ok"], check(c, run)["seen"]) == (True, False, "6 次")
-    # 0.3.5：还没写到“→”就被长度掐断，是在想（c4-b 心算一道题，连着十个念头写满）：汇总里照样数，体检这条线不数
+    # 还没写到“→”就被长度掐断，是在想：汇总里照样数，体检这条线不数
     thinking_long = {"act": None, "fallback": False, "missed": "", "truncated": True}
     half_arrow = {"act": None, "fallback": True, "missed": "那一行没写完就断了", "truncated": True}
     fake_life(cfg, folder, "x2-d", [moved] * 60 + [thinking_long] * 10 + [moved] + [half_arrow] * 3 + [lost] * 3)
@@ -532,7 +531,7 @@ def test_the_summary_counts_moves_that_did_not_happen(tmp_path):
 
 
 def test_the_summary_counts_thoughts_cut_off_before_the_action(tmp_path):
-    """第二批真脑个体的教训：话被长度上限掐断、还没写到“→”，也是没能动——不能混在“只是想想”里。"""
+    """话被长度上限掐断、还没写到“→”，也是没能动——不能混在“只是想想”里。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "x3"
     moved = {"act": "do", "fallback": False, "missed": "", "truncated": False}
@@ -554,7 +553,7 @@ def test_the_summary_counts_thoughts_cut_off_before_the_action(tmp_path):
     assert (a["unread"], a["cut_short"], a["missed_run"]) == (0.167, 0.333, 3)      # 连着没能动：两样都算
     assert (b["unread"], b["cut_short"], b["missed_run"]) == (0.25, 0.25, 2)        # 0.3.1 的日志没有原因：分不出，照旧算写法
     assert (c["unread"], c["cut_short"], c["missed_run"]) == (0.0, 1.0, 2)
-    assert (a["missed"], c["missed"]) == (0.167, 0.5)                               # “想动没动成”原来的口径还在（每小时摘要用的那个）
+    assert (a["missed"], c["missed"]) == (0.167, 0.5)                               # “想动没动成”的总口径还在
     text = cohort.text(s)
     line = next(x for x in text.splitlines() if x.startswith("| x3-a") and "%" in x)
     assert "| 个体 | 写法不认 | 话被掐断 | 最长连着几次 |" in text and "| 17% | 33% | 3 |" in line
@@ -575,7 +574,7 @@ def test_the_two_reasons_a_moment_could_not_move():
     assert [reports.cut_short(d) for d in (wrote_badly, cut_in_arrow, cut_early, long_but_unreadable)] == [False, True, True, False]
     moved = {"act": "do", "missed": "身体一刻只动一下", "truncated": True}
     assert not reports.unread(moved) and not reports.cut_short(moved)
-    old = {"act": None, "fallback": True, "truncated": True}                     # 0.3.1：没有原因，分不出
+    old = {"act": None, "fallback": True, "truncated": True}                     # 0.3.1 的日志：没有原因，分不出
     assert reports.unread(old) and not reports.cut_short(old)
     assert reports.cut_before({"act": None, "missed": "", "fallback": False, "truncated": True})
     assert not reports.cut_before({"act": None, "missed": "那一行没写完就断了", "fallback": True, "truncated": True})
@@ -586,7 +585,7 @@ def test_the_two_reasons_a_moment_could_not_move():
 
 
 def test_the_summary_says_how_long_a_flash_thought_could_be(tmp_path):
-    """改了长度上限以后，NAS 上的 config.yaml 里要是还写着旧的数，默认值不起作用：汇总第一行让人一眼看得出来。"""
+    """config.yaml 里要是显式写着别的长度上限，默认值不起作用：汇总第一行让人一眼看得出来。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "x4"
     flash = lambda n: {"act": "do", "depth": "flash", "params": {"max_tokens": n, "depth": "flash"}}   # noqa: E731
@@ -618,7 +617,7 @@ def test_the_summary_says_what_money_this_batch_was_born_with(tmp_path):
     assert "种子钱" not in cohort.text(t)
 
 
-# --- 0.3.4：体检。前三批的毛病都是同一种形状：某件事重复得离谱，或者某个量卡在边上 ---
+# --- 体检：某件事重复得离谱，或者某个量卡在边上 ---
 
 CALM = {"survival": 0.2, "rest": 0.1, "competence": 0.2, "autonomy": 0.1, "novelty": 0.3}
 
@@ -633,7 +632,7 @@ def check(r, what):
 
 
 def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_path):
-    """c3 的每个毛病都看得出来：看市场 2,041 次、清单一字不差、缺口贴在 0 或顶在 1、同一句失败 683 次。"""
+    """看市场上千次、清单一字不差、缺口贴在 0 或顶在 1、同一句失败几百次：不用事先知道毛病是什么，都看得出来。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "k"
     stuck = {"survival": 0.3, "rest": 0.1, "competence": 0.0, "autonomy": 0.0, "novelty": 1.0}
@@ -693,13 +692,13 @@ def test_the_checkup_flags_what_is_stuck_without_knowing_what_the_fault_is(tmp_p
     meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), "status": "alive"}), encoding="utf-8")
     ok = cohort.summarize(cfg, "k2", tmp_path / "genomes" / "k2")      # 一条还活着、没毛病的命
     # 三个需要都响过、也没有一直响（才活了一天也看得出）；整批里有一条命胜任响过，不用等都结束
-    # 这份手写的日志没有舞台、没有版本：0.3.5 的两条线看不出，0.3.6 的八条线不判更早的日志
+    # 这份手写的日志没有舞台、没有版本：看舞台的两条线看不出，只管 0.3.6 起出生的命的那八条线不判
     assert cohort.brief(ok).splitlines()[-1] == "体检：都正常（20 条，还看不出的 15 条）"
     assert "- 要看" not in cohort.text(ok) and "- 正常的 20 条" in cohort.text(ok)
 
 
 def test_the_checkup_sees_a_concern_pinned_on_stage_and_a_list_looked_at_again_and_again(tmp_path):
-    """c4（0.3.4）：项目那件心事 55–86% 的时刻顶在 0.95 以上、70–89% 的时刻排在舞台第一位；清单没变还接着看 39–73%。"""
+    """一件心事多数时刻顶在 0.95 以上、排在舞台第一位；清单没变还接着看。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "h"
 
@@ -731,7 +730,7 @@ def test_the_checkup_sees_a_concern_pinned_on_stage_and_a_list_looked_at_again_a
     a, b, c, d, e = s["individuals"]
     hot = "心事没有顶着"
     assert (e["hot_share"], check(e, hot)["ok"]) == (1.0, None)
-    # 清单没变还接着看：不是体检的线（它常常是回来取编号的，审查：c4 里这样的“看”26–39% 紧接着就去做了市场上的活），只在汇总里写出来
+    # 清单没变还接着看：不是体检的线（它常常是回来取编号的），只在汇总里写出来
     assert not [c for r in s["individuals"] for c in r["checks"] if "清单" in c["what"]]
     assert (a["hot_share"], a["stage_first"], a["same_list"], a["looks"]) == (0.7, {"concern": 0.7, "gut": 0.3}, 0.7, 100)
     assert (check(a, hot)["ok"], check(a, hot)["seen"]) == (False, "顶在 0.95 以上的时刻 70%")
@@ -751,8 +750,8 @@ def test_the_checkup_sees_a_concern_pinned_on_stage_and_a_list_looked_at_again_a
 
 
 def test_the_checkup_sees_what_did_not_happen_moods_at_the_edge_and_a_gap_still_climbing(tmp_path):
-    """0.3.5 的独立审查：换了话以后体检对“交过的活又交”失明（失败的话每次不一样，归不到一起）；没有一条线看情感层；
-    胜任两天半一路涨到 0.99，1000 个念头时“成了冲动 45%、顶着 4%”，两条线都报正常。"""
+    """失败的话每次不一样（带着编号和时间）时，“交过的活又交”要单查；情感卡在边上要查；
+    缺口一路往上涨、但还没“顶着”的，也要报出来。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "v"
 
@@ -823,8 +822,8 @@ def test_settled_feelings_stop_counting_as_winding_from_0_3_5(tmp_path):
 
 
 def test_the_checkup_says_when_a_need_never_speaks_or_never_stops(tmp_path):
-    """审查查出来的：换了账以后求新可能从一直响变成几乎不响——缺口在 0 到 0.3 之间来回，
-    “贴在 0 上”“顶着”两条线都不沾，体检报了“正常”。设计里事先定的线（求新 10%–70%，至少一条命胜任超过 5%）要自己报出来。"""
+    """缺口在 0 到 0.3 之间来回时，“贴在 0 上”“顶着”两条线都不沾：一个需要从不响或一直响，要单独报出来
+    （求新成了冲动的时刻在 10%–70% 之间，至少一条命胜任超过 5%）。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "q"
 
@@ -845,7 +844,7 @@ def test_the_checkup_says_when_a_need_never_speaks_or_never_stops(tmp_path):
         (Path(cfg.paths.logs_dir) / "lives" / f"q-{who}" / "走马灯.md").write_text("# 走马灯\n\n我做了些事。\n", encoding="utf-8")
     s = cohort.summarize(cfg, "q", folder)
     a, b, c, d, e, f = s["individuals"]
-    for r in (a, b, c, d, e, f):                                    # 原来的两条线都不沾
+    for r in (a, b, c, d, e, f):                                    # “贴在 0 上”“顶着”两条线都不沾
         assert [check(r, f"{n}的缺口")["ok"] for n in ("胜任", "自主", "求新")] == [True, True, True]
     line = "求新成了冲动的时刻在 10% 到 70% 之间"
     assert (check(a, line)["ok"], check(a, line)["seen"]) == (False, "0%")
@@ -895,7 +894,7 @@ def test_the_checkup_reads_the_monitor_the_last_words_and_the_whole_batch(tmp_pa
     assert check(a, "走马灯")["ok"] is False and check(b, "走马灯")["ok"] is True
     whole = {c["what"]: c for c in s["checks"]}                    # 整批的线：都结束了才判
     assert [c["ok"] for c in s["checks"]] == [False, True, False, False, None]       # 第四条：没有一条命胜任响过；
-    # 第五条（0.3.6）：四分之三的命有过投入的时刻——这是更早的日志，那时线在 0.20，不判
+    # 四分之三的命有过投入的时刻：这是更早版本的日志，不判
     assert any("钱紧到过发慌的线" in k for k in whole) and any("发慌" in k and "松了口气" in k for k in whole)
     assert "- 要看 · 至少两条命钱紧到过发慌的线——整批 0 条" in cohort.text(s)
     meta_path = lives(cfg, "m-b") / "life.json"
@@ -951,7 +950,7 @@ def days_036(keen=("project",), rest=0.3, cut=12, flash_cut=3, again=0, version=
 
 
 def test_the_checkup_sees_sleep_cut_off_thoughts_absorption_and_resubmitting(tmp_path):
-    """0.3.6 设计里“怎么知道修好了”的线：身体的钟点、每天睡多久、“想歇”、躺下没睡着、被掐断、投入、交过又交。"""
+    """身体的钟点、每天睡多久、“想歇”、躺下没睡着、被掐断、投入、交过又交。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "y"
     new = lambda name, rows, events=None, **kw: fake_life(   # noqa: E731
@@ -982,7 +981,7 @@ def test_the_checkup_sees_sleep_cut_off_thoughts_absorption_and_resubmitting(tmp
     assert (check(e, flash)["ok"], check(e, flash)["seen"]) == (False, "67%（30 个里 20 个）")
     assert (f["again_n"], check(f, again)["ok"], check(f, again)["seen"]) == (12, False, "12 次")
     assert (check(g, rest)["ok"], check(g, rest)["seen"]) == (False, "70%")
-    # 困了就去睡的命，“想歇”响得少（审查：原来的下限 15% 罚的是听身体话的）；投入的事不到 20 件不判
+    # 困了就去睡的命，“想歇”响得少：只有上限；投入的事不到 20 件不判
     assert (check(h, rest)["ok"], check(h, rest)["seen"]) == (True, "5%") and check(h, absorbed)["ok"] is None
     assert a["body"] == NEW_BODY and a["absorbed_share"] == 0.333
     # 整批：四分之三的命有过投入的时刻（y-h 没有：8 条里 7 条）
@@ -990,15 +989,14 @@ def test_the_checkup_sees_sleep_cut_off_thoughts_absorption_and_resubmitting(tmp
     assert batch["至少四分之三的命有过投入的时刻"]["ok"] is True and batch["至少四分之三的命有过投入的时刻"]["seen"] == "8 条里 7 条"
     few = cohort._batch_checks([a, h])[-1]                                    # 两条里只有一条：不到四分之三
     assert (few["ok"], few["seen"]) == (False, "2 条里 1 条")
-    # 还活着的时候：够了就算数，不够先不判（c5 四条命第一次投入在第 156 / 522 / 510 / 654 个念头）
+    # 还活着的时候：够了就算数，不够先不判
     alive = lambda r: {**r, "status": "alive"}   # noqa: E731
     assert cohort._batch_checks([alive(a), alive(h)])[-1]["ok"] is None and cohort._batch_checks([alive(a)])[-1]["ok"] is True
     assert "身体：醒 22 小时攒满、睡 11 小时清空" in cohort.text(s)
 
 
 def test_how_long_it_should_sleep_follows_its_own_body_and_whole_cycles(tmp_path):
-    """审查用真回路试算：原来“每天睡 6.5 到 9.5 小时”对精力高的个体会白报（出生时不困，第一夜只睡五个钟头；分母算到此刻）。
-    每天该睡多久跟着这条命自己的身体走，按完整的睡醒周期算（从第一次醒到最后一次醒），不到三天不判。"""
+    """每天该睡多久跟着这条命自己的身体走，按完整的睡醒周期算（从第一次醒到最后一次醒），不到三天不判。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "z"
     new = lambda name, events, **kw: fake_life(cfg, folder, name, days_036(), days=5, events=events,   # noqa: E731
@@ -1020,7 +1018,7 @@ def test_how_long_it_should_sleep_follows_its_own_body_and_whole_cycles(tmp_path
 
 
 def test_the_0_3_6_lines_only_judge_what_they_were_made_for(tmp_path):
-    """审查：这几条线原来不分身体和版本——c5 的旧日志每条命多报 3–5 处；“交过又交 0 次，正常”其实是看不见（那时没有标记）。"""
+    """这几条线只判它们为之而设的命：更早版本的日志、身体不一样的命不判（那时没有需要的标记）。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "w"
     rough = dict(cut=40, flash_cut=20, rest=0.7, keen=("diary", "project", "x"))
@@ -1029,7 +1027,7 @@ def test_the_0_3_6_lines_only_judge_what_they_were_made_for(tmp_path):
     # 0.3.5 出生、在 0.3.6 下接着跑过的命：身体记下来了，是老的
     fake_life(cfg, folder, "w-b", days_036(version="0.3.5", **rough), days=5, events=nights(13.0) + awake,
               own={"body": OLD_BODY}, version="0.3.5")
-    # 这一版出生，但配置里还压着老的钟点（NAS 上的 config.yaml 多半显式写着 16 / 8）：五十个念头就看得出来
+    # 这一版出生，但配置里显式写着老的钟点（16 / 8）：五十个念头就看得出来
     fake_life(cfg, folder, "w-c", days_036(n=50), days=0.5, events=[],
               own={"body": {**NEW_BODY, "awake_hours_to_full": 16.0, "sleep_hours_to_clear": 8.0}}, version="0.3.6")
     # 切除检验：这一版出生，两条睡眠的规则关掉——睡眠的三条线不判，别的照常
@@ -1050,7 +1048,7 @@ def test_the_0_3_6_lines_only_judge_what_they_were_made_for(tmp_path):
 
 
 def test_percent_lines_are_judged_at_the_precision_they_are_written(tmp_path):
-    """写着 5% 的不算过了 5% 的线（原来会写出“不超过 5%——5%，要看”）。"""
+    """写着 5% 的不算过了 5% 的线。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "v"
     fake_life(cfg, folder, "v-a", days_036(cut=21), days=5, events=nights(8.0), own={"body": NEW_BODY}, version="0.3.6")   # 5.25%

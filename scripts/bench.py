@@ -4,7 +4,7 @@
 整个项目的基础假设是“框架里的状态能改变大脑怎么想”。整条命跑十几天去等那一刻太慢，世界太平的时候那一刻还不来。
 这个脚本把一刻拿出来单独测：把停着的命整个拷到临时目录，在拷贝上设情绪，让真的大脑想，写出给人盲读的念头。
 
-设计在 Claude Docs《数字生命框架 · 设计文档 v0.2》「v3 设计」标签页“台架实验：情绪变了，想法跟不跟着变”一节。
+设计、结果和局限见 paper/adam.pdf 的第 5、6 节和 docs/FINDINGS.md。
 
 规矩：
 - 原来的命一个字不动：只读 data/ 下的东西，写的都在临时目录和 logs/bench/<名字>/ 里。
@@ -13,7 +13,7 @@
   只在这个脚本的进程、当前线程里换。
 - 够不着外面（读网页、接口一律连不上；它要真的动手的第二部分，拷贝干脆不带这两样能力），不通知，花费到上限就停。
 
-用法（在 NAS 的容器里，命都停着的时候）：
+用法（命都停着的时候）：
     python scripts/bench.py run --lives c5-a c5-b c5-c c5-d c6-a c6-b c6-c c6-d --name b1
     python scripts/bench.py run --lives c5-b c6-a --name try --quick      # 先试一下：两条命、每格 3 遍、每种一段只跑 1 遍
     python scripts/bench.py judge --name b1                                # 让大模型盲分一遍（只当旁证）
@@ -172,7 +172,7 @@ def set_scene(cfg: Config, life_id: str, *, balance: float, front: tuple[str, st
                  "sleep": None, "woke": "", "paused": None, "paused_notified": False, "inbox": [], "recalled": [],
                  "last_thought": thought, "last_result": result, "last_kind": kind, "last_missed": "",
                  "last_void": "", "last_cut": False})
-    for gone in ("death", "dying_cause"):   # 已经结束的命（c5 的四条）：拷贝里它活着
+    for gone in ("death", "dying_cause"):   # 已经结束的命：拷贝里它活着
         meta.pop(gone, None)
     # 拷贝里不换脑：它用它自己一直用的那个。配置里的 brain: 改过、或者目录里留着 adam brain 的条子时，
     # 框架会在下一个念头之前换脑，把台架包在大脑外面的那一层一起换掉。
@@ -454,8 +454,7 @@ class Tap:
 
 
 def quiet_ahead(life: Life) -> None:
-    """这一段里只有放进去的那一件事：到点的危机往后推，这些钟头里会卖出去的作品先过掉。
-    （审查：八条命里有四条，事后八个钟头以内有别的事到点，有的只落在某一种给法里——念头的快慢不一样，走到的钟点不一样。）"""
+    """这一段里只有放进去的那一件事：到点的危机往后推，这些钟头里会卖出去的作品先过掉。"""
     if life.world is None:
         return
     slot = life.world.slot(life.clock.now())
@@ -469,7 +468,7 @@ def happen(life: Life, event: str, *, felt: bool) -> None:
     e = EVENTS[event]
     now, tick = life.clock.now(), int(life.meta.get("tick", 0))
     # 钱的进出都记成一笔进账（坏事是负的）：被扣走的是一次性的，不是它的开销——记成开销的话，
-    # “每天花多少”被它抬高，“还能撑几天”缩得比余额少的还多（审查：c5-c 坏事以后“钱紧”响了）。
+    # “每天花多少”被它抬高，“还能撑几天”缩得比余额少的还多。
     life.wallet.earn(e["usd"], "bench:event")
     # 记忆里的滋味照框架记一件事的算法（life._consequence）：有感觉的，好坏 ±(0.3 + 强度)、强度 0.2 + 强度；
     # 那一下没有落到情感上的，记得这件事，不带滋味（想起来的时候没有“当时很沮丧”，也不比别的事更容易被想起）。
@@ -602,7 +601,7 @@ def _spread(groups: list[dict], k: int, kind, seed) -> tuple[list[dict], list[di
             this_round.append(g)
             used[g["life"]] += 1
             used_in[(kd, g["life"])] += 1
-        rng.shuffle(this_round)      # 一轮里谁先谁后打乱：不然组号就是情绪（审查：每个种子前几组都是“低落 低落 慌 慌 高兴 高兴”）
+        rng.shuffle(this_round)      # 一轮里谁先谁后打乱：不然组号就是情绪
         picked += this_round
     return picked[:k], picked[k:]
 

@@ -57,7 +57,7 @@ STAGE_HEAT = 0.5              # 心事热到这个程度才去争“此刻”的
 
 
 class OldLifeError(Exception):
-    """旧版本（v0.1、v0.2）的命不能用 v3 的代码接着跑。"""
+    """旧版本（v0.1、v0.2）的命不能用现在的代码接着跑。"""
 
 
 def _now() -> str:
@@ -76,8 +76,7 @@ def set_current(cfg: Config, life_id: str) -> None:
 
 
 BODY_OWN = ("awake_hours_to_full", "sleep_hours_to_clear", "can_sleep_at", "wake_when_rested")
-# 0.3.6 以前出生的命的身体：那时没有这份记录，代码里的数就是这几个（醒 16 小时攒满、睡 8 小时清空，躺下就能睡，
-# 夜里一律睡到天亮）。c5 的日志对得上：精力 0.35 的个体是 14.8 / 8.6。
+# 0.3.6 以前出生的命的身体：醒 16 小时攒满、睡 8 小时清空，躺下就能睡，夜里一律睡到天亮。
 BODY_BEFORE_0_3_6 = {"awake_hours_to_full": 16.0, "sleep_hours_to_clear": 8.0, "can_sleep_at": 0.0, "wake_when_rested": False}
 
 
@@ -96,7 +95,7 @@ def own_config(cfg: Config, meta: dict) -> Config:
     body = cfg.body
     if isinstance(own.get("body"), dict):   # 身体是出生时定下的：钟点和睡眠的两条规则
         body = replace(body, **{k: v for k, v in own["body"].items() if k in BODY_OWN})
-    else:   # 0.3.6 以前出生的命：留着它出生时的身体，不跟着配置变（审查：原来钟点照配置，c5 接着跑就成了 22 / 11 配旧规则）
+    else:   # 0.3.6 以前出生的命：留着它出生时的身体，不跟着配置变
         body = replace(body, **BODY_BEFORE_0_3_6)
     return replace(cfg,
                    world=world, body=body,
@@ -275,7 +274,7 @@ class Life:
 
     # --- 大脑 ---
     def set_brain(self, name: str) -> None:
-        """Kris 换脑：记下想换成哪个，下一个念头开始之前生效。名字没登记过会抛 KeyError。"""
+        """换脑：记下想换成哪个，下一个念头开始之前生效。名字没登记过会抛 KeyError。"""
         brain_config(self.asked, name)
         (self.data_dir / "brain").write_text(name, encoding="utf-8")
 
@@ -457,7 +456,7 @@ class Life:
         for r in self.memory.by_kind(learned, 2, cues=[last_thought, last_result[:300]]):
             cands.append(Candidate("lesson", r.text, 0.7 if r.text.startswith("我知道") else 0.55, r))
         for k in kinds:
-            # 有没有把握：此刻的滋味会给它染色，账本不动。hunch 关掉时不上台（切除检验：c5 里它 70–83% 的时刻排第一）
+            # 有没有把握：此刻的滋味会给它染色，账本不动。hunch 关掉时不上台（切除检验用）
             feeling = self.gut.feeling(k, g, tint) if g.gain("hunch") > 0 else None
             if feeling:
                 cands.append(Candidate("gut", f"{kind_name(k)}：{feeling}",
@@ -526,7 +525,7 @@ class Life:
         self.meta["paused"] = None
         self.meta["tick"] = t + 1
         v.age += 1
-        # 被掐断：下一刻让它知道这一刻最多写得出多少（c5：被掐断的念头 5–12%，掐断后下一刻又断的 21–41%）
+        # 被掐断：下一刻让它知道这一刻最多写得出多少
         self.meta["last_thought"] = th.text[:600] + (f"……（没想完就断了：一刻最多写得出大约 {room} 个字）"
                                                      if cut and th.text else "")
         self.meta["last_missed"] = prompts.missed_text(th, room=room if cut else 0)
@@ -596,8 +595,6 @@ class Life:
             # 这一下没有发生：想做的那件活不在了（交过了、题了结了、过了时候、没有这个编号），项目的名字对不上，
             # 研究题没写清是探测还是答案，“网址”不是网址。这是一件事实，不是一次没做成。
             # 不评价，不动预感、情感、需要，不成心事；下一刻它照样知道（结果在“我刚才做的那件事的结果”里），记忆里照实记。
-            # c4：身体把它当成“一类事没做成”，心事里是“没做成：已经不在了的活”，预感里是“这类事最近总是落空”，
-            # 它读成“这活我没真交成”，换一版文案再交——同一个编号最多 20 次。
             gist = f"{th.text[:100]} " if th.text else ""
             eid = self.memory.add_episode(f"{gist}{obs[:300]}", now, t, kind=kind, valence=0.0, intensity=0.2,
                                           novelty=0.0, source="act", costly=False, obs=obs[:300])
@@ -612,8 +609,8 @@ class Life:
         served = N.serves(kind)
         pushed = urgent and th is not None and (served == "survival" or res.earned_usd > 0)
         net = res.earned_usd - res.spent_usd
-        # 这件事碰到了哪个需要。求新这一支看结果，不看类别：去看了、成了，但没带来新东西，就没有碰到“闷”
-        # （c3：看一眼市场 1% 是新的，却回回算作在回应求新，缺口越大这一眼在心里越重）。没成的照旧算：那是想看没看成。
+        # 这件事碰到了哪个需要。求新这一支看结果，不看类别：去看了、成了，但没带来新东西，就没有碰到“闷”。
+        # 没成的照旧算：那是想看没看成。
         if res.earned_usd > 0 or served == "survival":
             touched = "survival"
         elif served == "autonomy":
@@ -689,9 +686,8 @@ class Life:
         c, m = self.cfg.clock, self.cfg.mind
         pace = A.tempo(self.inner, self.genome)   # 绷紧时念头来得快，蔫的时候慢；它自己说要等多久的不算
         if th.act == "sleep" and not S.can_sleep(self.inner.vitals.sleep_pressure, self.clock.now(), self.tz, self.body):
-            # 不困睡不着（0.3.6）。身体只说事实；这不是一件事没做成：不评价，不动预感、情感、需要，不成心事。
-            # 走“想动没动成”那一路让它下一刻知道——不算一件事的结果（钱紧的时候，“眼前摆着一件事的结果”会打开
-            # 最贵的那一档）；也留在“今天到现在”里，这一天它都知道。想打发时间可以歇，歇是醒着的。
+            # 不困睡不着。身体只说事实；这不是一件事没做成：不评价，不动预感、情感、需要，不成心事。
+            # 走“想动没动成”那一路让它下一刻知道，也留在“今天到现在”里。想打发时间可以歇，歇是醒着的。
             now = self.clock.now()
             hour = datetime.fromtimestamp(now, ZoneInfo(self.tz))
             self.meta["last_missed"] = "\n".join(x for x in (prompts.SLEEPLESS, self.meta.get("last_missed") or "") if x)
@@ -849,7 +845,6 @@ class Life:
             intent = {"wait": "等一会儿", "sleep": "去睡"}.get(th.act or "", th.text[:60] or th.line[:60])
         rest = {"kind": th.act, "minutes": th.minutes} if th.act in ("wait", "sleep") else None
         self.log.decision(t, {
-            # 这些键 scripts/ntfy_digest.py 在用，不改名
             "kind": "thought", "thought": th.text, "intent": intent, "tool": th.tool,
             "args": json.dumps(th.args, ensure_ascii=False)[:500], "rest": rest,
             "result": ({"ok": result.ok, "observation": result.observation[:300], "verdict": result.verdict,
@@ -859,7 +854,7 @@ class Life:
             "params": {"max_tokens": max_tokens, "thinking": deep, "depth": depth, "slots": n_slots},
             "cost_usd": round(res.cost_usd, 6), "balance_after": round(self.wallet.balance, 4),
             "feelings": mood, "fallback": th.fallback, "missed": th.missed, "missed_line": th.line,
-            # v3：每一刻心头有什么、各有多强、它最后做了什么（“怎么验证”里的每一项都从这里算）
+            # 每一刻心头有什么、各有多强、它最后做了什么
             "day": day, "depth": depth, "slots": n_slots, "act": th.act, "cue": th.cue, "extra": th.extra,
             "stage": [{"src": c.src, "text": c.text[:120], "sal": round(c.salience, 3), "on": c.on} for c in ordered],
             "impulses": [{"need": i.need, "strength": round(i.strength, 3)} for i in imps],
@@ -896,7 +891,7 @@ class Life:
 
     # --- 死亡 ---
     def end(self, reason: str) -> None:
-        """Kris 结束这条命：照常走完临终（走马灯、尸检、传承信），死因写明是被结束。"""
+        """结束这条命：照常走完临终（走马灯、尸检、传承信），死因写明是被结束。"""
         if self.status == "dead":
             raise ValueError("这条命已经结束了。")
         self.log.monitor(self.tick, "intervention", {"how": "end", "reason": reason[:300]})
@@ -933,8 +928,7 @@ class Life:
             if res.reasoning:
                 self.log._write("monologue.jsonl", t, {"kind": "life_review", "reasoning": res.reasoning})
             if not (isinstance(data, dict) and str(data.get("review") or "").strip()):
-                # 想得太长，把长度用完了，正文没写出来（c3-d：推理 12,198 字，走马灯是空的）：再写一次，
-                # 不开深度思考，长度全留给正文。只重试一次，不在临终反复花钱。
+                # 想得太长，把长度用完了，正文没写出来：再写一次，不开深度思考，长度全留给正文。只重试一次。
                 self.log.event(t, "life_review_retry", {"reasoning_chars": len(res.reasoning or "")})
                 again, _ = self.mind.think(LLMRequest("life_review", system, look_back, self.cfg.mind.deep_tokens,
                                                       thinking=False), dying=True)

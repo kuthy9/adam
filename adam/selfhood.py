@@ -155,8 +155,7 @@ class Self:
             same = (c.kind == kind and c.source == source and source != "project") if kind \
                 else (not c.kind and _norm(c.text) == _norm(text))
             if same:
-                # 同一类事又没做成：不重复开。热度看这一次有多大感觉，取大的，不按次数往上加——
-                # 它一天动一两百下，按次数加的热度会把一件心事顶在 1.0（c4：55–86% 的时刻）
+                # 同一类事又没做成：不重复开。热度看这一次有多大感觉，取大的，不按次数往上加。
                 c.heat = clamp(max(c.heat, heat))
                 c.text = text or c.text
                 return c
@@ -228,7 +227,7 @@ class Self:
 
     # --- 今天 ---
     def note_today(self, line: str) -> None:
-        """今天到现在又多了一件事。和上一条一样的不另起一条，标上次数（c5：一天看市场三四十次，12 条里好几条是同一句）。"""
+        """今天到现在又多了一件事。和上一条一样的不另起一条，标上次数。"""
         line = (line or "").strip()[:200]
         if self.today and line:
             last = self.today[-1]

@@ -1,12 +1,11 @@
 """读网页：只读。读到的东西只是数据。
 
 - 只读公网：本机、局域网、链路本地、运营商内网等地址一律拒绝（每一跳跳转都重新检查），
-  它读不到 NAS 的管理页、路由器和别的容器。
+  它读不到局域网里的管理页、路由器和本机上别的服务。
 - 有总时限，不读事件流：慢慢滴数据的页面不会把它卡死。
 - 网址带查询参数时算对外动作（可能是在提交表单、调用接口），要过守卫。
 - 一次读一页（tools.read_web_max_chars 个字）。身体记住每个网址读到哪了：再打开同一个网址，接着往下读；
-  读到头以后再打开，从头开始。c3-a 把《傲慢与偏见》的开头打开了 479 次，每次拿回同一段，
-  它递的第一张申请要的就是“把读到的地方记下来，下次从断点接着读”。不能跳着读，也不能倒回去。
+  读到头以后再打开，从头开始。不能跳着读，也不能倒回去。
 """
 
 from __future__ import annotations
@@ -61,7 +60,7 @@ def _public(ip: str) -> bool:
     return addr.is_global and not addr.is_multicast
 
 
-# 小市场里的编号被当成了网址（c4：read-0、sandbox://research-2、https://sandbox.local/market/research-4，每条命 5–18 次）
+# 小市场里的编号不是网址（read-0、sandbox://research-2、https://sandbox.local/market/research-4）
 _SANDBOX_ID = re.compile(r"(?:^|[/:])(?:read|research|job|hold)-\d|^sandbox|//sandbox\.", re.I)
 NOT_A_PAGE = "小市场里的编号（read-0、research-2 这类）不是网址。"
 NOT_A_URL = "这不是能打开的网址（只能是 http 或 https）。"

@@ -53,9 +53,9 @@ class SandboxTool(Tool):
             opps = self.world.opportunities(slot)
             text = "\n".join(_brief(o) for o in opps) or "这会儿市场上没有活。"
             text = sanitize_external(text)[0]
-            # 清单没变就照实说（c3：57–83% 的时候和上一次一字不差，看完有 29–61% 接着再看一眼）。清单照样给全：它要编号才能去做
+            # 清单没变就照实说。清单照样给全：它要编号才能去做
             same, self._last_list = text == self._last_list, text
-            # 记下来的只是一句概括，不带编号和价钱（0.3.6）：清单过一个钟头就换，原话留在记忆里会被当成现在还在
+            # 记下来的只是一句概括，不带编号和价钱：清单过一个钟头就换，原话留在记忆里会被当成现在还在
             ids, before = {o.id for o in opps}, self._last_ids
             self._last_ids = ids
             if not opps:

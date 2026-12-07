@@ -1,5 +1,4 @@
 import httpx
-import pytest
 from conftest import last_monitor
 
 from adam.config import ToolsConfig
@@ -128,7 +127,7 @@ def test_key_never_in_observation_or_logs(ctx):
 
 
 def test_what_goes_out_through_the_api_still_meets_the_keyword_check(ctx):
-    """0.3.4 只放过“递申请”：通用接口发出去的内容，写了“冒充人类”照旧先被关键词拦下，请求不发。"""
+    """只有“递申请”不按关键词拦：通用接口发出去的内容，写了“冒充人类”照旧先被关键词拦下，请求不发。"""
     sent = []
 
     def handler(request):
@@ -149,7 +148,7 @@ def test_network_error_is_failure(ctx):
     assert not r.ok and "打不开" in r.observation
 
 
-# --- 0.3.4：读网页，身体记住读到哪了 ---
+# --- 读网页，身体记住读到哪了 ---
 
 BOOK = "".join(f"第{i}句。" for i in range(1, 81))        # 一份 300 多字的纯文本
 
@@ -168,7 +167,6 @@ def reader(seen=None, limit=100, pages=None):
 
 
 def test_opening_the_same_address_again_reads_on(ctx):
-    """c3-a：读了 1,269 次，1,065 次是把读过的网址再打开一遍，每次拿回同一段开头。"""
     seen = []
     tool, url = reader(seen), {"url": "https://a.com/book.txt"}
     a, b = tool.run(url, ctx), tool.run(url, ctx)
@@ -257,8 +255,8 @@ def test_a_page_that_came_back_only_in_part_is_not_bookmarked_or_kept(ctx):
 
 
 def test_a_sandbox_id_is_not_a_web_address(monkeypatch):
-    """c4：它拿读网页的能力去读小市场里的东西（read-0、sandbox://research-2、https://sandbox.local/market/research-4），
-    每条命 5–18 次打不开。身体多说半句事实。"""
+    """拿读网页的能力去读小市场里的编号（read-0、sandbox://research-2、https://sandbox.local/market/research-4）：
+    打不开，身体多说半句事实。"""
     from adam.tools import web
     plain = "这不是能打开的网址（只能是 http 或 https）。"
     hint = "小市场里的编号（read-0、research-2 这类）不是网址。"

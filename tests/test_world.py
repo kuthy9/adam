@@ -122,8 +122,7 @@ def test_research_pays_five_per_difficulty():
 
 
 def test_a_full_day_of_jobs_covers_the_rent_only_when_every_one_pays():
-    """钱会紧（0.3.4）：一天里接下所有普通的活，六成付钱挣不回一天的房租，都付钱才够。
-    （房租之外每天还有想事情的钱：c3 是 $0.14–0.35。）"""
+    """钱会紧：一天里接下所有普通的活，六成付钱挣不回一天的房租，都付钱才够。"""
     from adam.tools.sandbox import SANDBOX_USD_PER_ENERGY
     rent = WorldConfig().sandbox_rent_usd_per_day
 

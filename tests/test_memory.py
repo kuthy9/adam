@@ -197,4 +197,4 @@ def test_untagged_lessons_come_back_by_association(tmp_path):
 
 def test_bigram_cache_is_bounded():
     from adam.memory import _bigrams
-    assert _bigrams.cache_parameters()["maxsize"] <= 4096           # 每条约几十 KB：不设小一点会吃掉 NAS 的内存
+    assert _bigrams.cache_parameters()["maxsize"] <= 4096           # 每条约几十 KB：不设小一点太占内存

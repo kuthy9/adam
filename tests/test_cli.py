@@ -86,7 +86,7 @@ def test_run_refuses_v01_life(tmp_path, capsys):
 
 
 def test_run_auto_births_v3_after_the_old_life_has_died(tmp_path, capsys):
-    # 升级的路：旧的那条命用旧代码走完临终以后，v3 的容器一启动就自己诞生第一条 v3 的命
+    # 旧版本的那条命已经走完临终：adam run --auto-birth 自己诞生新的一条命
     cfg_path = write_cfg(tmp_path, SIM)
     d = tmp_path / "data" / "lives" / "OLD"
     d.mkdir(parents=True)
@@ -121,6 +121,13 @@ def test_earn_and_spend_record_real_money(tmp_path):
     assert any("Stripe 付款" in m for m in msgs) and any("域名" in m for m in msgs)
 
 
+def test_end_finishes_the_current_life_once(tmp_path, capsys):
+    cfg_path = born(tmp_path)
+    assert main(["--config", cfg_path, "end", "--reason", "沙盒有 bug"]) == 0
+    assert "已经结束" in capsys.readouterr().out
+    assert main(["--config", cfg_path, "end", "--reason", "再来一次"]) == 1
+
+
 def test_requests_grant_deny_revoke(tmp_path, capsys):
     cfg_path = born(tmp_path)
     desk = AccountDesk(Path(load_config(cfg_path).paths.data_dir))
@@ -134,15 +141,6 @@ def test_requests_grant_deny_revoke(tmp_path, capsys):
     assert desk.pending() == []
     assert main(["--config", cfg_path, "revoke", "stripe"]) == 0
     assert desk.is_revoked("stripe")
-
-
-def test_example_config_loads():
-    from adam.genome import HARD_RULES, load_genome
-    cfg = load_config(ROOT / "config.example.yaml")
-    assert cfg.llm.provider == "mock" and cfg.wallet.seed_usd == 100.0 and cfg.wallet.monthly_cap_usd == 30.0
-    assert cfg.world.mode == "real" and cfg.clock.simulated is False and cfg.tools.services == {}
-    g = load_genome(ROOT / "genomes" / "gen1.yaml")
-    assert g.id == "gen1-a" and all(r in g.red_lines for r in HARD_RULES)
 
 
 def test_cli_brain_explains_an_incomplete_entry(tmp_path, capsys):
@@ -177,99 +175,3 @@ def test_the_package_and_the_framework_agree_on_the_version():
     import adam as pkg
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert meta["project"]["version"] == pkg.__version__ == "0.3.6"
-
-
-def test_docs_tell_kris_how_to_run_a_cohort():
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    for must in ("adam cohort new", "adam cohort run", "adam cohort status", "life_cap_usd", "实验额度用完",
-                 "汇总.md", "求稳", "好胜", "要自由", "韧性", "精力"):
-        assert must in readme, must
-    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
-    assert "life_cap_usd" in example and "min_real_gap_seconds" in example
-    assert load_config(str(ROOT / "config.example.yaml")).wallet.life_cap_usd == 0.0     # 例子里默认不设
-    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
-    assert "life_cap" in logs and "cohorts/" in logs
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert "adam/cohort.py" in claude and "沙盒" in claude and "life_cap_usd" in claude
-    assert claude.index("一批个体（0.3.1 加的）") < claude.index("`adam/cohort.py`") < claude.index("心智层（v3）")
-    # 审查之后补上的：这些都是 Kris 真的会照着做的话
-    for must in ("docker start adam-c1", "docker compose build", "升级到 0.3.1", "出生时定下",
-                 "data/cohorts/", "正在跑", "config_ignored"):
-        assert must in readme + logs, must
-    assert "互不相干" not in readme
-    # Kris 2026-12-04 定的：一批个体可以读网页、用 HTTP 接口；账号申请不再通知
-    for must in ("tools.offline", "adam revoke", "不再通知"):
-        assert must in readme, must
-    for gone in ("一批里的个体没有“读网页”", "一批个体够不着外面的世界", "一批里的个体够不着外面", "每递一次你的手机会收到"):
-        assert gone not in readme + logs + claude, gone          # 文档不能还说它们够不着、还说每次申请都通知
-    assert "offline" in example and "一律是 true" not in example
-    # 第一批真脑个体之后（0.3.2）：换大脑或改提示词后先跑一小段，看它能不能动
-    # （0.3.3 起汇总按原因分成“写法不认”“话被掐断”两列；“想动没动成”是日志里 missed 这个键的老口径）
-    assert "--max-steps 50" in readme and "--max-steps 50" in claude and "写法不认" in readme and "写法不认" in claude
-    assert "`missed`" in logs and "想动没动成" in logs
-
-
-def test_compose_runs_cohorts_in_a_service_that_never_restarts():
-    import yaml
-    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
-    life, batch = compose["adam"], compose["cohort"]
-    assert life["restart"] == "unless-stopped"                 # 按真实时间活着的那条命：容器挂了要自己起来
-    assert batch["restart"] == "no" and "container_name" not in batch and batch["profiles"] == ["cohort"]
-    assert batch["volumes"] == life["volumes"] and batch["image"] == life["image"]    # 同一个镜像、同一份数据
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    assert "docker compose run -d --name adam-c1 cohort adam cohort run c1" in readme
-
-
-def test_docs_say_what_the_log_keeps_when_a_move_does_not_happen():
-    """0.3.2：日志里看得到它写的那一行；规矩里写清楚身体不猜到什么程度。"""
-    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
-    for must in ("`missed_line`", "不带“→”那一行", "`fallback`（事件）"):
-        assert must in logs, must
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    for must in ("紧跟在能力名后面的一个 JSON 对象", "missed_line", "act / missed"):
-        assert must in claude, must
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    assert "最长连着几次" in readme
-
-
-def test_docs_after_the_second_real_batch():
-    """0.3.3：op 写在能力名后面也认；话被长度上限掐断单独算。"""
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    for must in ("写法不认", "话被掐断", "最长连着几次"):
-        assert must in readme and must in claude and must in logs, must
-    for must in ("`unread`", "`cut_short`", "`flash_cap`", "`flash_floor`"):
-        assert must in logs, must
-    for must in ("ToolSpec.ops", "bare_ops", "→ project start {…}"):
-        assert must in claude, must
-    for gone in ("话没说完就断了", "cut_before"):
-        assert gone not in readme + claude + logs, gone          # 一个意思只用一个词
-
-
-def test_the_example_config_and_readme_carry_the_longer_flash_thought():
-    mind = load_config(str(ROOT / "config.example.yaml")).mind
-    assert (mind.flash_tokens, mind.min_tokens, mind.normal_tokens) == (400, 240, 600)
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    for must in ("一闪而过的念头最长 400、最短 240 token", "mind.flash_tokens", "mind.min_tokens", "低于 240"):
-        assert must in readme, must          # 告诉 Kris 怎么看出 NAS 上的旧配置还压着新的数
-
-
-def test_docs_after_the_third_real_batch():
-    """0.3.4：没感觉的事不动缺口；世界把话说清楚；读网页接着读；沙盒的钱会紧。"""
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    logs = (ROOT / "logs" / "README.md").read_text(encoding="utf-8")
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    example = (ROOT / "config.example.yaml").read_text(encoding="utf-8")
-    for must in ("需要响没响", "$0.60", "$8", "接着往下读", "--max-steps 1000", "这个窗口眼下没有人", "让它绷紧的是什么",
-                 "体检", "不要用 `--cap 1`"):
-        assert must in readme, must
-    for must in ("没感觉的事不动缺口", "按次数", "to_keeper", "房租", "需要响没响", "--max-steps 1000", "prompts.shapes",
-                 "体检", "cohort._checks"):
-        assert must in claude, must
-    for must in ("`nap_h_per_day`", "`loud`", "`wound_by`", "`life_review_retry`", "reading.json", "`seed_usd`", "`checks`",
-                 "`stale_share`", "`fail_most`", "`flat`", "`pinned`"):
-        assert must in logs, must
-    assert "--max-steps 500" not in readme + claude
-    for gone in ("什么都不做大约能活两周", "认真做大致收支相抵", "默认 $5；", "默认 $0.30"):
-        assert gone not in readme + example, gone

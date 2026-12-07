@@ -73,7 +73,7 @@ def test_same_kind_reheats_not_duplicates():
     s = Self()
     s.open_concern("没做成：研究题", "sandbox:academic", 0.4, "interrupted", 1)
     c = s.open_concern("没做成：研究题，又猜错了", "sandbox:academic", 0.4, "interrupted", 2)
-    assert len(s.concerns) == 1 and c.heat == 0.4 and "又猜错" in c.text    # 0.3.5：又没做成，不因此更热
+    assert len(s.concerns) == 1 and c.heat == 0.4 and "又猜错" in c.text    # 又没做成，不因此更热
     s.open_concern("想给明天留的话", "", 0.6, "carried", 3)
     s.open_concern("另一件要带到明天的事", "", 0.6, "carried", 3)
     assert len(s.concerns) == 3                     # 没有类别的心事按文字分
@@ -107,7 +107,7 @@ def test_drop_by_cue():
 
 
 def test_failing_the_same_kind_again_takes_the_larger_heat():
-    """心事的热度看这件事有多大感觉，不看它发生了几次（c4：按次数加的热度把心事顶在 1.0）。"""
+    """心事的热度看这件事有多大感觉，不看它发生了几次。"""
     s = Self()
     for tick, heat in enumerate((0.36, 0.36, 0.6, 0.36, 0.36), 1):
         c = s.open_concern(f"没做成：读网页（第 {tick} 回）", "read_web", heat, "interrupted", tick)
@@ -118,8 +118,7 @@ def test_failing_the_same_kind_again_takes_the_larger_heat():
 
 
 def test_a_project_touched_many_times_does_not_keep_heating_up():
-    """c4：项目每动一次热度加 0.1，一小时只退 4–6%，它一小时动几十下——55–86% 的时刻顶在 0.95 以上。
-    动一下回到 0.6：比上台的线（0.5）高一点，刚动过的项目在心上留几个钟头，再退下去。"""
+    """项目动一下，热度回到 0.6：比上台的线（0.5）高一点，刚动过的项目在心上留几个钟头，再退下去；不按次数往上加。"""
     s = Self()
     proj = [{"name": "小店", "goal": "卖手写卡片", "status": "open", "updated_tick": 1, "notes": []}]
     s.sync_projects(proj, 1)
@@ -195,7 +194,7 @@ def test_roundtrip():
 
 
 def test_the_same_line_twice_in_a_row_is_kept_once_with_a_count():
-    """c5：一天看市场三四十次，“今天到现在”的 12 条里好几条是同一句。连着一样的只留一条，标上次数。"""
+    """“今天到现在”里连着一样的只留一条，标上次数。"""
     s = Self()
     s.note_today("去小市场看看：清单上有 5 件，和上次看的时候一样。")
     s.note_today("去小市场看看：清单上有 5 件，和上次看的时候一样。")

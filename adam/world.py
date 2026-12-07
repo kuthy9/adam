@@ -1,4 +1,4 @@
-"""小世界：按小时走（v3），同一个种子可以重放。
+"""小世界：按小时走，同一个种子可以重放。
 
 世界的“回合”是从出生算起的第几个小时（slot），不是它想了几个念头：想得再勤，市场也只按小时出活。
 
@@ -114,7 +114,7 @@ class World:
         self.next_crisis = cfg.crisis_every
         self.read_topics: list[int] = []
         self.done_jobs: list[str] = []   # 交付过的活不能再交
-        self.done_info: dict[str, dict] = {}   # 每件交过的活：题目、哪个钟头交的、拿到多少（0.3.5；再交时照实说）
+        self.done_info: dict[str, dict] = {}   # 每件交过的活：题目、哪个钟头交的、拿到多少（再交时照实说）
         self._cache: tuple[int, list[Opportunity]] | None = None
 
     # --- 工具 ---
@@ -269,14 +269,13 @@ class World:
         return (opp_id or "") in self.done_jobs
 
     def why_gone(self, opp_id: str, tick: int) -> str:
-        """一个编号现在做不了：是哪一种。只说事实，不改世界。
-        c3 里“这件事已经不在了”出现 683 次：一半是题了结了还去答，三分之一强是交过的活又交一遍，它分不出是哪一种。"""
+        """一个编号现在做不了：是哪一种。只说事实，不改世界。"""
         oid = opp_id or ""
         if oid in self.done_jobs:
             info = self.done_info.get(oid)
-            if not info:                       # 0.3.4 以前交的：只知道交过
+            if not info:                       # 更早交的：只知道交过
                 return "这件活我已经交过了。"
-            # c4：光说“已经交过了”，它读成“没交成”，换一版再交（同一个编号最多 20 次）。把那一次的结果说全
+            # 把那一次的结果说全：光说“已经交过了”会被读成“没交成”
             h = max(0, tick - int(info.get("tick", tick)))
             when = "刚才" if h < 1 else (f"{h} 个钟头前" if h < 24 else f"{h // 24} 天前")
             got = f"客户付了 {float(info['energy']):g} 能量" if info.get("energy") else "客户没付钱"
@@ -312,8 +311,7 @@ class World:
             tag = ("patient:late" if opp.payload.get("waited") else "patient:early") if opp.payload.get("patient") else ""
             if pay:
                 return Outcome(True, float(opp.payload["reward"]), f"客户付了钱。客户说：{comment}", ["success"], tag)
-            # 一件活只能交一次。评语是判官写的，有时听着像还能再交（c4-a：“等你按约定时间交付的那版”，
-            # 它为这件已经了结的活又写了五天）——所以世界自己把这句事实说出来
+            # 一件活只能交一次：评语有时听着像还能再交，所以世界自己把这句事实说出来
             return Outcome(False, 0.0, f"客户没付钱。客户说：{comment}（这件活交过了，就此了结。）", ["failure"], tag)
         if opp.niche == "creative":
             q = float(judge("judge_art", f"请评价这件作品的质量（0 到 1）：\n{content}", {}).get("quality", 0.3))

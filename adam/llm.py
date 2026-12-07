@@ -224,7 +224,7 @@ class MockClient:
             return {"service": "stripe", "method": "GET", "path": "/v1/balance"}
         return {}
 
-    # --- v3：念头是自由的文字，最多带一行“→”冲动 ---
+    # --- 念头是自由的文字，最多带一行“→”冲动 ---
     VALUES = ["把接下的活认真做完", "做没人要求的东西", "不为了钱说假话"]
 
     def _sandbox_args(self, ctx: dict) -> dict:

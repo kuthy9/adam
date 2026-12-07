@@ -10,13 +10,17 @@ from adam.state import NEEDS, Affect, Inner, Vitals
 def test_new_config_defaults():
     c = Config()
     assert (c.body.awake_hours_to_full, c.body.sleep_hours_to_clear, c.body.collapse_after_hours) == (22.0, 11.0, 4.0)
-    assert (c.body.can_sleep_at, c.body.wake_when_rested) == (0.35, True)          # 0.3.6：不困睡不着，睡够了就醒
+    assert (c.body.can_sleep_at, c.body.wake_when_rested) == (0.35, True)          # 不困睡不着，睡够了就醒
     assert (c.body.min_sleep_minutes, c.body.max_sleep_hours, c.body.consolidate_after_hours) == (20.0, 12.0, 2.0)
     assert (c.mind.slots, c.mind.idle_min_minutes, c.mind.idle_max_minutes) == (7, 5.0, 30.0)
     assert (c.memory.fade_after_days, c.memory.max_day_events, c.memory.chapter_every_days) == (3.0, 25, 7)
     assert (c.self_.max_values, c.self_.top_concerns) == (5, 3)
     assert (c.world.sandbox_seed_usd, c.world.sandbox_rent_usd_per_day) == (8.0, 0.60)
     assert c.llm.thinking_style == "auto" and c.brain == "" and c.brains == {}
+
+
+def test_the_example_config_is_the_defaults_written_out():
+    assert load_config(Path(__file__).parent.parent / "config.example.yaml") == Config()
 
 
 def test_yaml_self_key_maps_to_self_(tmp_path):

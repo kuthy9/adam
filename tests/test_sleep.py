@@ -98,7 +98,7 @@ def test_plan_bounds_20min_12h():
 
 
 def test_the_body_fills_in_22_hours_and_clears_in_11():
-    """0.3.6：原来 16 / 8 下照常过一天，晚上十点困意已经满了，中午前后就“想歇”。清空和攒满还是 1 : 2，每天睡多久没变。"""
+    """醒 22 小时攒满，睡 11 小时清空；每天要睡多久跟着精力走。"""
     cfg = BodyConfig()
     assert (cfg.awake_hours_to_full, cfg.sleep_hours_to_clear, cfg.can_sleep_at, cfg.wake_when_rested) == (22.0, 11.0, 0.35, True)
     v = Vitals(sleep_pressure=0.1)
@@ -110,8 +110,7 @@ def test_the_body_fills_in_22_hours_and_clears_in_11():
 
 
 def test_it_cannot_fall_asleep_when_it_is_not_sleepy():
-    """c5：每天躺下 4–10 次，小睡时困意中位 0.10–0.27——它把睡当成跳过一段时间。困意（醒了多久 + 昼夜）不到
-    “想歇”成冲动的线，躺下不会睡着。"""
+    """困意（醒了多久 + 昼夜）不到“想歇”成冲动的线，躺下不会睡着。"""
     cfg = BodyConfig()
     assert S.can_sleep(0.4, at(2, 15), TZ, cfg) is False     # 下午三点最清醒：0.4 − 0.2
     assert S.can_sleep(0.6, at(2, 15), TZ, cfg) is True
@@ -121,13 +120,12 @@ def test_it_cannot_fall_asleep_when_it_is_not_sleepy():
 
 
 def test_it_wakes_when_the_sleepiness_is_slept_off_not_at_dawn():
-    """c5：晚上九十点躺下，不管多不困都睡到早上六点（整觉多数 7.7–9.4 小时）。困意清了就醒。"""
+    """困意清了就醒，不是一律睡到早上六点。"""
     cfg = BodyConfig()
-    # 睡到困意清干净（不是清到 0.1）：审查用真回路试算，清到 0.1 的话凌晨昼夜再加 0.2，醒来一个钟头又睡得着，
-    # 每晚一两次半小时的觉；清干净以后要醒三四个钟头才又够线，夜里不到一小时的觉从 7–11 次降到 0。
+    # 睡到困意清干净（不是清到 0.1）
     assert S.plan_sleep(0.8, at(2, 22), TZ, cfg) == pytest.approx(8.8)       # 0.8 × 11
     assert S.plan_sleep(0.6, at(2, 18), TZ, cfg) == pytest.approx(6.6)       # 傍晚六点躺下：半夜就醒
-    assert S.plan_sleep(0.6, at(2, 18), TZ, BodyConfig(**OLD)) == pytest.approx(12.0)   # 原来：睡到早上六点
+    assert S.plan_sleep(0.6, at(2, 18), TZ, BodyConfig(**OLD)) == pytest.approx(12.0)   # 旧身体：睡到早上六点
     assert S.plan_sleep(0.4, at(2, 14), TZ, cfg) == pytest.approx(1.5)       # 白天不太困：还是小睡
     assert S.plan_sleep(0.02, at(2, 23), TZ, cfg) == pytest.approx(20 / 60)  # 清得差不多了：最短的一觉
     assert S.plan_sleep(1.0, at(2, 22), TZ, BodyConfig(sleep_hours_to_clear=30.0)) == 12.0
@@ -223,8 +221,7 @@ def test_betrayal_becomes_a_concern(tmp_path):
 
 
 def test_a_regret_names_the_deed_and_only_deeds_handed_over_count(tmp_path):
-    """c5（0.3.5）：“我做了违背……的事”四条命开了 8 次，5 次指的是看市场、读网页、写日记；它又不说是哪件事——
-    c5-d 在日记里写“记不清具体是哪一单了”，这篇日记又被判成一次违背。"""
+    """“我做了违背……的事”只对交出去的事开（看市场、读网页、写日记不算），而且说清是哪件事。"""
     reply = {**FULL, "carry": [], "betrayed": [{"value": 1, "event": 1}, {"value": 1, "event": 2}, {"value": 1, "event": 3},
                                                {"value": 1, "event": 99}]}
     parts = setup(tmp_path, [reply])

@@ -1,9 +1,9 @@
-"""死亡之后留下的三样东西，以及给 Kris 的下一代基因草稿。
+"""死亡之后留下的三样东西，以及下一代基因的草稿。
 
 - 走马灯.md：它自己用（会变形的）记忆做的回顾，主观的
 - 尸检.md：从日志算出来的客观记录
 - 给下一代的信.md：它用自己的话写的
-- 下一代基因草稿.yaml：框架只提建议，改不改由 Kris 决定
+- 下一代基因草稿.yaml：框架只提建议，改不改由人决定
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def cut_before(d: dict) -> bool:
     return bool(d.get("truncated")) and not d.get("act") and not missed_move(d)
 
 
-# 没能动的两种原因，对着两根杠杆。汇总和尸检按这两样报；“想动没动成”（missed_move）是每小时摘要用的老口径。
+# 没能动的两种原因，对着两根杠杆。汇总和尸检按这两样报；“想动没动成”（missed_move）是不分原因的口径。
 def unread(d: dict) -> bool:
     """写法不认：它写完了一行“→”，身体没认出来。要改的是身体认的写法。
     0.3.2 之前的日志没有原因，断在“→”那一行里的分不出来，也算在这里。"""
@@ -170,7 +170,7 @@ def autopsy_md(life_id: str, stats: dict, narrative: str) -> str:
 
 def next_genome_draft(genome: Genome, lessons: list[str], letter: str, regrets: dict) -> Genome:
     """下一代基因草稿：直觉里加上它活着时反复确认过的认识；性格只在 notes 里提建议，不直接改。
-    预感默认不继承（gut 留空）：上一代的预感另存在 预感.json，要不要抄进去由 Kris 复盘时决定。"""
+    预感默认不继承（gut 留空）：上一代的预感另存在 预感.json，要不要抄进去在复盘时决定。"""
     g = copy.deepcopy(genome)
     g.generation = genome.generation + 1
     g.id = f"gen{g.generation}-draft"

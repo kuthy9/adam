@@ -204,7 +204,7 @@ def depth_of(*, arousal: float, survival_gap: float, has_message: bool, unfamili
     if has_message or arousal >= 0.7 or survival_gap >= 0.7 or unfamiliar:
         return "deep" if clarity >= CLEAR else "normal"
     if quiet and arousal < 0.4:
-        # 上一刻的话写到一半被掐断：这一刻不给一闪而过的长度（c5：掐断后的下一刻 15–33% 给的正是一闪而过，又断一次）
+        # 上一刻的话写到一半被掐断：这一刻不给一闪而过的长度
         return "normal" if after_cut else "flash"
     return "normal"
 
@@ -217,7 +217,7 @@ def tokens_for(depth: str, cfg: MindConfig, clarity: float) -> int:
 
 def chars_for(tokens: int, per_char: float) -> int:
     """这么多 token 大约写得出多少个字（打九折，往下取到整十，至少 10）。per_char：一个字大约多少 token，量不出来就用 0.67。
-    打九折：说的数是按中位数估的，不留余量的话照着写满有一半会被掐断（审查照 c5 的日志重算：47–62%）。"""
+    打九折：说的数是按中位数估的，不留余量的话照着写满有一半会被掐断。"""
     per_char = per_char if per_char and per_char > 0 else 0.67
     return max(10, int(tokens / per_char * 0.9) // 10 * 10)
 
