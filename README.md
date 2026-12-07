@@ -109,7 +109,4 @@ References for the ideas the framework borrows are listed in [REFERENCES.md](REF
 ## Licence and credits
 
 Code is under the [MIT licence](LICENSE). Logs, snapshots, figures, documentation and the paper are under
-[CC BY 4.0](LICENSE-DATA.md). Excerpts of web pages that the lives read remain under their original licences.
-
-The code, the analysis and the first drafts of the documents were written with an AI coding assistant (Anthropic's
-Claude) under the author's direction; the author designed and ran the study and is responsible for its content.
+[CC BY 4.0](LICENSE-DATA.md).
