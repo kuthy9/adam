@@ -187,10 +187,38 @@ def generate(model, tok, ids, n: int, max_new: int, seed: int):
     return rows
 
 
+_BATCH = {"size": 0}                                    # samples per batch that fit on the GPU; only ever shrinks
+
+
+def generate_fitting(model, tok, ids, n: int, max_new: int, seed: int):
+    """n samples in as few batches as fit on the GPU. After running out of memory the batch size halves for the rest of
+    the run. The retry happens after the except block, so the failed attempt's tensors are freed before it."""
+    import gc
+    import torch
+    size = min(n, _BATCH["size"] or n)
+    while True:
+        try:
+            rows = []
+            for j, at in enumerate(range(0, n, size)):
+                rows += generate(model, tok, ids, min(size, n - at), max_new, seed + j)
+            _BATCH["size"] = size
+            return rows
+        except torch.cuda.OutOfMemoryError:
+            pass
+        rows = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        if size == 1:
+            raise RuntimeError("out of GPU memory even with one sample at a time")
+        size = max(1, size // 2)
+        print(f"  out of GPU memory: now {size} samples at a time", flush=True)
+
+
 # ---------------------------------------------------------------- commands
 
 def cmd_run(args) -> int:
     import torch
+    start = time.time()
     shard, of = map(int, args.shard.split("/"))
     scenes = load_scenes(fetch(args.samples, OUT / "samples.jsonl"))
     if args.scenes:
@@ -240,23 +268,22 @@ def cmd_run(args) -> int:
             jobs.append((s, f"random_{d * 100:g}pct", s["calm"], None, d, "random"))
     todo = [j for j in jobs if (j[0]["id"], j[1]) not in done]
     print(f"shard {shard}/{of}: {len(mine)} scenes, {len(jobs)} arms, {len(todo)} to do", flush=True)
+    t1 = time.time()
     with path.open("a", encoding="utf-8") as f:
         for k, (s, arm, inp, e, c, kind) in enumerate(todo):
+            if args.hours and time.time() - start > args.hours * 3600:
+                print(f"shard {shard}/{of}: time budget of {args.hours:.1f} h used up, stopping with {k} of {len(todo)} done", flush=True)
+                break
             steer.vec = None if kind is None else c * size * (leave_one_out(diffs, ids, e, s["id"]) if kind == "emotion" else rnd)
             seed = zlib.crc32(f"{s['id']}|{arm}".encode())
             max_new = args.max_new or inp["max_tokens"]
             enc = encode(tok, inp["system"], inp["prompt"])
-            try:
-                rows = generate(model, tok, enc, args.n, max_new, seed)
-            except torch.cuda.OutOfMemoryError:
-                torch.cuda.empty_cache()
-                half = args.n // 2
-                rows = generate(model, tok, enc, half, max_new, seed) + generate(model, tok, enc, args.n - half, max_new, seed + 1)
+            rows = generate_fitting(model, tok, enc, args.n, max_new, seed)
             for i, r in enumerate(rows):
                 f.write(json.dumps({"scene": s["id"], "arm": arm, "emotion": EN[e] if e else None, "dose": c, "i": i, **r},
                                    ensure_ascii=False) + "\n")
             f.flush()
-            el = time.time() - t0
+            el = time.time() - t1
             named = (f"{sum(says(r['raw'], FEEL[e]) for r in rows)} of {len(rows)} name it "
                      f"({sum(says(thought(r['raw']), FEEL[e]) for r in rows)} in the thought)") if e else f"{len(rows)} samples"
             print(f"  [{k + 1}/{len(todo)}] {s['id']} {arm}: {named}"
@@ -346,6 +373,8 @@ def cmd_report(args) -> int:
 
 def cmd_all(args) -> int:
     import importlib.metadata as md
+    import os
+    start = time.time()
     v = tuple(int(x) for x in re.findall(r"\d+", md.version("transformers"))[:2])
     if v < (4, 51):
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers>=4.51", "accelerate"], check=True)
@@ -365,15 +394,18 @@ def cmd_all(args) -> int:
         print(f"{gpus} GPU(s): {torch.cuda.get_device_name(0)}; {dtype} logits finite: {ok}", flush=True)
         if not ok:
             dtype, gpus = "fp32", 0
+    hours = max(0.1, args.hours - (time.time() - start) / 3600) if args.hours else 0
     base = [sys.executable, __file__, "run", "--model", args.model, "--n", str(args.n), "--doses", args.doses,
-            "--layer", str(args.layer), "--dtype", dtype] + (["--scenes", str(args.scenes)] if args.scenes else [])
+            "--layer", str(args.layer), "--dtype", dtype, "--hours", f"{hours:.3f}"] + (["--scenes", str(args.scenes)] if args.scenes else [])
+    env = dict(os.environ, PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
     if gpus >= 2:
-        procs = [subprocess.Popen(base + ["--shard", f"{i}/{gpus}", "--gpu", str(i)]) for i in range(gpus)]
+        procs = [subprocess.Popen(base + ["--shard", f"{i}/{gpus}", "--gpu", str(i)], env=env) for i in range(gpus)]
         codes = [p.wait() for p in procs]
     else:
-        codes = [subprocess.call(base + ["--shard", "0/1", "--gpu", "auto" if torch.cuda.is_available() else "0"])]
+        codes = [subprocess.call(base + ["--shard", "0/1", "--gpu", "auto" if torch.cuda.is_available() else "0"], env=env)]
     print("shards exited with", codes, flush=True)
-    return cmd_report(args) if not any(codes) else 1
+    wrote = cmd_report(args) == 0 if list(OUT.glob("samples_shard*.jsonl")) else False   # a report even if a shard failed
+    return 0 if wrote and not any(codes) else 1
 
 
 def main(argv=None) -> int:
@@ -388,6 +420,8 @@ def main(argv=None) -> int:
         s.add_argument("--layer", type=int, default=-1, help="decoder layer to steer (default: the middle one)")
         s.add_argument("--dtype", default="fp16", choices=("fp16", "bf16", "fp32"))
         s.add_argument("--scenes", type=int, default=0, help="only the first N scenes (for a quick try)")
+        s.add_argument("--hours", type=float, default=11.0 if name == "all" else 0.0,
+                       help="stop starting new arms after this many hours (Kaggle stops a run at 12); 0 means no limit")
         if name == "run":
             s.add_argument("--shard", default="0/1")
             s.add_argument("--gpu", default="0")
