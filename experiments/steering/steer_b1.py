@@ -96,9 +96,23 @@ def load_scenes(path: Path) -> list[dict]:
 
 # ---------------------------------------------------------------- model side
 
+def _no_gqa_without_flash():
+    """On GPUs older than Ampere, such as a T4, PyTorch has no flash attention, and attention over grouped KV heads
+    falls back to the math kernel, which holds a full prompt-by-prompt matrix per head. Repeating the KV heads instead
+    lets the memory-efficient kernel run."""
+    import torch
+    try:
+        import transformers.integrations.sdpa_attention as sa
+    except ImportError:
+        return
+    if torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] < 8 and hasattr(sa, "use_gqa_in_sdpa"):
+        sa.use_gqa_in_sdpa = lambda *a, **k: False
+
+
 def load_model(name: str, device: str, dtype_name: str):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+    _no_gqa_without_flash()
     dtype = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[dtype_name]
     tok = AutoTokenizer.from_pretrained(name)
     kw = {"device_map": "auto"} if device == "auto" else {}
@@ -173,11 +187,20 @@ def generate(model, tok, ids, n: int, max_new: int, seed: int):
     eos = model.generation_config.eos_token_id
     eos = set(eos if isinstance(eos, (list, tuple)) else [eos])
     pad = tok.pad_token_id if tok.pad_token_id is not None else next(iter(eos))
-    torch.manual_seed(seed)
-    batch = ids.repeat(n, 1).to(model.device)
+    ids = ids.to(model.device)
+    batch = ids.repeat(n, 1)
+    sampling = dict(attention_mask=torch.ones_like(batch), do_sample=True, temperature=0.7, top_p=0.8, top_k=20,
+                    max_new_tokens=max_new, pad_token_id=pad)
     with torch.no_grad():
-        out = model.generate(batch, attention_mask=torch.ones_like(batch), do_sample=True, temperature=0.7, top_p=0.8,
-                             top_k=20, max_new_tokens=max_new, pad_token_id=pad)
+        try:                                            # read the prompt once and copy its cache n times
+            cache = model(ids[:, :-1], use_cache=True, logits_to_keep=1).past_key_values
+            cache.batch_repeat_interleave(n)
+            torch.manual_seed(seed)
+            out = model.generate(batch, past_key_values=cache, **sampling)
+        except (AttributeError, TypeError, ValueError, NotImplementedError):   # a transformers without this: read it n times
+            cache = None
+            torch.manual_seed(seed)
+            out = model.generate(batch, **sampling)
     new = out[:, batch.shape[1]:].tolist()
     rows = []
     for seq in new:
