@@ -100,4 +100,3 @@ python scripts/bench.py run --lives mine-a mine-b --name try --quick     # 台�
 ## 许可与说明
 
 代码用 [MIT 许可](LICENSE)。日志、快照、图、文档和论文用 [CC BY 4.0](LICENSE-DATA.md)。
-日志里个体读过的网页摘录，仍按各自原来的许可。
