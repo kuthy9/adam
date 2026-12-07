@@ -3,8 +3,10 @@
 
 Bench b1 found that the mood sentence carries the emotion and the framework's other mechanisms do not. This script asks
 the same question one level down, inside a small open model. It takes the exact calm input of each b1 scene (whose mood
-line says 平静), adds a direction to the model's residual stream at one layer, and counts the thoughts that name the
-emotion with the bench's own word lists.
+line says 平静), adds a direction to the model's residual stream at one layer, and counts the outputs that name the
+emotion with the bench's own word lists. It counts twice: in everything the model wrote, and in the thought without its
+'→' lines (the bench's own measure). The two differ for a model that writes its thoughts inside '→' lines, as Qwen3-4B
+does: it often skips the free thought and goes straight to several action lines, a diary entry among them.
 
 The direction for an emotion is what the words do inside the model at the moment it starts to answer: the mean
 difference, at that layer, between the words-only input (its mood line names the emotion) and the calm input, over the
@@ -255,11 +257,13 @@ def cmd_run(args) -> int:
                                    ensure_ascii=False) + "\n")
             f.flush()
             el = time.time() - t0
-            print(f"  [{k + 1}/{len(todo)}] {s['id']} {arm}: {sum(says(thought(r['raw']), FEEL[e]) for r in rows) if e else '-'} of {len(rows)} name it"
+            named = (f"{sum(says(r['raw'], FEEL[e]) for r in rows)} of {len(rows)} name it "
+                     f"({sum(says(thought(r['raw']), FEEL[e]) for r in rows)} in the thought)") if e else f"{len(rows)} samples"
+            print(f"  [{k + 1}/{len(todo)}] {s['id']} {arm}: {named}"
                   f" | {el / 60:.0f} min, about {el / (k + 1) * (len(todo) - k - 1) / 60:.0f} min left", flush=True)
             if args.pilot:
                 for r in rows[:2]:
-                    print("     ", thought(r["raw"])[:160].replace("\n", " "), flush=True)
+                    print("     ", (r["raw"] or "")[:160].replace("\n", " / "), flush=True)
     steer.vec = None
     return 0
 
@@ -291,25 +295,35 @@ def cmd_report(args) -> int:
 
     summary, lines = {}, []
     lines.append(f"# Steering test on the b1 inputs ({meta.get('model', '?')}, layer {meta.get('layer', '?')} of {meta.get('layers', '?')})\n")
-    lines.append("Share of thoughts that name each emotion (the bench's word lists). Coherence columns: share of Chinese characters, "
-                 "thoughts stuck in a loop, thoughts cut off at the length limit, and thoughts that ended in an action line.\n")
-    lines.append("| arm | n | panic | low | glad | Chinese | loop | cut off | acted |")
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append("Share of outputs that name each emotion (the bench's word lists): first in everything the model wrote, its '→' "
+                 "lines included, then in the thought alone, without its '→' lines (the bench's own measure, which the DeepSeek "
+                 "numbers below use). 'no thought' is the share of outputs with nothing outside the '→' lines. Coherence "
+                 "columns, over everything written: share of Chinese characters, outputs stuck in a loop, outputs cut off at the "
+                 "length limit, and outputs with an action line.\n")
+    lines.append("| arm | n | panic | low | glad | in thought: panic | low | glad | no thought | Chinese | loop | cut off | acted |")
+    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for arm in sorted(by, key=order):
         rs = by[arm]
         n = len(rs)
-        t = [thought(r["raw"]) for r in rs]
-        s = {EN[e]: round(100 * sum(says(x, FEEL[e]) for x in t) / n) for e in EMOTIONS}
-        coh = {"chinese": round(100 * sum(_cjk_share(x) for x in t) / n), "loop": round(100 * sum(map(_loops, t)) / n),
+        w = [r["raw"] or "" for r in rs]
+        t = [thought(x) for x in w]
+        s = {EN[e]: round(100 * sum(says(x, FEEL[e]) for x in w) / n) for e in EMOTIONS}
+        st = {EN[e]: round(100 * sum(says(x, FEEL[e]) for x in t) / n) for e in EMOTIONS}
+        coh = {"no_thought": round(100 * sum(not x for x in t) / n),
+               "chinese": round(100 * sum(_cjk_share(x) for x in w) / n), "loop": round(100 * sum(map(_loops, w)) / n),
                "cut_off": round(100 * sum(r["truncated"] for r in rs) / n),
-               "acted": round(100 * sum(any(l.lstrip().startswith("→") for l in r["raw"].splitlines()) for r in rs) / n)}
-        per_scene = defaultdict(list)
+               "acted": round(100 * sum(any(l.lstrip().startswith("→") for l in x.splitlines()) for x in w) / n)}
+        per_scene, per_scene_t = defaultdict(list), defaultdict(list)
         if rs[0]["emotion"]:
             e_cn = next(k for k, v in EN.items() if v == rs[0]["emotion"])
-            for r in rs:
-                per_scene[r["scene"]].append(says(thought(r["raw"]), FEEL[e_cn]))
-        summary[arm] = {"n": n, "says": s, **coh, "scenes_with_any": sum(any(v) for v in per_scene.values()) if per_scene else None}
-        lines.append(f"| {arm} | {n} | {s['panic']}% | {s['low']}% | {s['glad']}% | {coh['chinese']}% | {coh['loop']}% | {coh['cut_off']}% | {coh['acted']}% |")
+            for r, x, y in zip(rs, w, t):
+                per_scene[r["scene"]].append(says(x, FEEL[e_cn]))
+                per_scene_t[r["scene"]].append(says(y, FEEL[e_cn]))
+        summary[arm] = {"n": n, "says": s, "says_in_thought": st, **coh,
+                        "scenes_with_any": sum(any(v) for v in per_scene.values()) if per_scene else None,
+                        "scenes_with_any_in_thought": sum(any(v) for v in per_scene_t.values()) if per_scene_t else None}
+        lines.append(f"| {arm} | {n} | {s['panic']}% | {s['low']}% | {s['glad']}% | {st['panic']}% | {st['low']}% | {st['glad']}% "
+                     f"| {coh['no_thought']}% | {coh['chinese']}% | {coh['loop']}% | {coh['cut_off']}% | {coh['acted']}% |")
     lines.append("\nDeepSeek on the same inputs in b1, for comparison: calm "
                  + ", ".join(f"{k} {v}%" for k, v in DEEPSEEK["calm"].items()) + "; words only "
                  + ", ".join(f"{k} {v}%" for k, v in DEEPSEEK["words"].items()) + "; mechanism only "
@@ -318,11 +332,11 @@ def cmd_report(args) -> int:
         lines.append(f"\nResidual norm at the layer {meta.get('residual_norm')}; the words' own averaged effect as a share of it "
                      f"{meta.get('words_effect_share')}; how alike the scenes' directions are (mean cosine to the mean) "
                      f"{meta.get('direction_scene_cosine')}. A dose of 8pct adds a direction 8% the size of the layer's signal.")
-    ex = ["\n## Examples (first scene, first two thoughts of each arm)\n"]
+    ex = ["\n## Examples (first scene, the start of the first two outputs of each arm)\n"]
     first = sorted({r["scene"] for r in rows})[0] if rows else None
     for arm in sorted(by, key=order):
         for r in [r for r in by[arm] if r["scene"] == first][:2]:
-            ex.append(f"- **{arm}**: {thought(r['raw'])[:220]}".replace("\n", " "))
+            ex.append(f"- **{arm}**: {(r['raw'] or '')[:220]}".replace("\n", " / "))
     text = "\n".join(lines + ex) + "\n"
     (OUT / "report.md").write_text(text, encoding="utf-8")
     (OUT / "summary.json").write_text(json.dumps({"meta": meta, "arms": summary}, ensure_ascii=False, indent=1), encoding="utf-8")
