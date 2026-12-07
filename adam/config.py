@@ -47,7 +47,7 @@ class BodyConfig:
 
 @dataclass
 class WalletConfig:
-    seed_usd: float = 100.0          # 出生时 Kris 存入的种子钱（"胎盘"）
+    seed_usd: float = 100.0          # 出生时操作者存入的种子钱（"胎盘"）
     monthly_cap_usd: float = 30.0    # 每月总上限：到了就休眠到下个月，防止失控的循环烧光种子钱
     dying_reserve_usd: float = 0.3   # 临终预留：留给走马灯、尸检和传承信，平时不能动
     rent_usd_per_day: float = 0.10   # 房租 = 基础代谢，按真实时间扣，醒着睡着都扣

@@ -122,7 +122,7 @@ def test_blank_extra_body_keeps_default(tmp_path):
 
 
 def test_uncommenting_deepseek_example(tmp_path):
-    # 照 README 把 config.example.yaml 的例子 3 取消注释：v2 每次请求自己决定开不开思考，不再在 extra_body 里关掉
+    # 照操作手册把 config.example.yaml 的例子 3 取消注释：v2 每次请求自己决定开不开思考，不再在 extra_body 里关掉
     import re
     from pathlib import Path
 

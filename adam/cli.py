@@ -4,7 +4,7 @@
   adam run [--auto-birth genomes/gen1.yaml] 让当前个体一直活下去（NAS 上就跑这个）
   adam status                               看看它现在怎么样
 
-Kris 用的：
+操作者用的：
   adam give 20 [--note "..."]               给它转一笔钱（监控里记为一次干预）
   adam earn 12.5 --source "..."             记下一笔真实收到的钱（自动对账做好之前用）
   adam spend 2.5 --what "..."               记下一笔真实花出去的钱
@@ -161,7 +161,7 @@ def cmd_run(args, cfg) -> int:
             return 1
         try:
             status = life.run(args.max_steps)
-        except Exception as exc:  # 守在外面：任何意外都记下来、通知 Kris、等一会儿再试，不让 Docker 无脑重启烧钱
+        except Exception as exc:  # 守在外面：任何意外都记下来、通知操作者、等一会儿再试，不让 Docker 无脑重启烧钱
             life.log.event(life.tick, "crash", {"error": f"{type(exc).__name__}: {exc}"[:500]})
             life.notifier.send("出错了", f"{life_id} 运行时出错：{type(exc).__name__}: {str(exc)[:300]}\n5 分钟后重试。",
                                "high")

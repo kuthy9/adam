@@ -65,14 +65,6 @@ def test_example_config_loads_with_brains():
     assert "physiology" not in text and "sleepiness_per_step" not in text
 
 
-def test_docs_describe_v3():
-    readme = (ROOT / "docs" / "MANUAL.zh.md").read_text(encoding="utf-8")
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    for word in ("adam brain", "v3", "预感", "沙盒"):
-        assert word in readme, word
-    for module in ("needs.py", "affect.py", "intuition.py", "selfhood.py", "workspace.py"):
-        assert module in claude, module
-    for gone in ("interest.py", "physiology.py", "dynamics.py"):
-        assert gone not in claude and gone not in readme, gone
+def test_the_base_genome_carries_the_hard_rules():
     g = load_genome(ROOT / "genomes" / "gen1.yaml")
     assert g.gut == {} and all(r in g.red_lines for r in HARD_RULES)

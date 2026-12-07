@@ -1,4 +1,4 @@
-"""第一条 v2 的命暴露的问题里，到 v3 还成立的那些：沙盒里的活能做成；Kris 能结束一条命。"""
+"""第一条 v2 的命暴露的问题里，到 v3 还成立的那些：沙盒里的活能做成；操作者能结束一条命。"""
 
 from pathlib import Path
 
@@ -63,7 +63,7 @@ def test_library_item_readable_later():
     assert w.find(read.id, 5) is not None
 
 
-# 5. Kris 结束一条命：照常留下走马灯、尸检和传承信，死因写明是被结束
+# 5. 操作者结束一条命：照常留下走马灯、尸检和传承信，死因写明是被结束
 def test_end_life_writes_reports(tmp_path):
     client = Script(["嗯。"])
     life = born(tmp_path, client, "R5")

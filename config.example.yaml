@@ -67,7 +67,7 @@ wallet:                    # 真实世界的数；沙盒试跑有自己的种子
                            # 模拟时钟配真的大脑时必须大于 0（不然拒绝启动）。按上面 llm 里填的价格算，所以价格要填对
 
 clock:
-  timezone: America/Toronto
+  timezone: America/Toronto   # 改成你所在的时区（IANA 名字，比如 Asia/Shanghai）
   min_wait_minutes: 5      # 它说"等一会儿"时最短等多久
   max_wait_hours: 24
   step_gap_seconds: 60     # 刚做完事，多久以后下一个念头（绷紧时最快到一半，低落时最慢到一倍半）

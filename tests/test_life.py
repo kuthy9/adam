@@ -15,7 +15,7 @@ from adam.llm import LLMResult, MockClient
 PAGE = httpx.MockTransport(lambda r: httpx.Response(200, text="<p>一个普通的网页</p>",
                                                     headers={"content-type": "text/html"}))
 GEN1 = Path(__file__).resolve().parents[1] / "genomes" / "gen1.yaml"
-CAP_CAUSE = "实验额度用完（不是它自己造成的）"      # Kris 定的死因：到了每条命的花费上限
+CAP_CAUSE = "实验额度用完（不是它自己造成的）"      # 定下的死因：到了每条命的花费上限
 DAY_JSON = {"day": "这一天我写了点东西。", "insights": [], "values": [], "betrayed": [], "carry": [], "self": "",
             "predict": {"most": 1, "unsure": 1}, "chapter": None, "question": ""}
 

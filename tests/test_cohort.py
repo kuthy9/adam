@@ -98,7 +98,7 @@ def test_prepare_forces_the_fast_sandbox_and_the_cap(tmp_path):
     assert (cfg.clock.simulated, cfg.world.mode, cfg.wallet.life_cap_usd) == (False, "real", 0.0)
     fast = cohort.prepare(cfg, 5.0, "c1")
     assert (fast.clock.simulated, fast.world.mode, fast.wallet.life_cap_usd) == (True, "sandbox", 5.0)
-    assert fast.tools.offline is False and fast.paths.desk == "cohorts/c1"      # 够得着外面【Kris】；有自己的账号窗口
+    assert fast.tools.offline is False and fast.paths.desk == "cohorts/c1"      # 够得着外面；有自己的账号窗口
     cfg.tools.offline = True
     assert cohort.prepare(cfg, 5.0, "c1").tools.offline is True                 # 想关掉：在 config.yaml 里写 tools.offline
     cfg.tools.offline = False
@@ -338,12 +338,12 @@ def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, no
     assert sorted(one.toolbox._tools) == ["diary", "http_api", "project", "read_web", "request_account", "sandbox"]
     # 不按关键词拦的只有“把话递给照看它的人”这一样；真正发到外面去的能力一样也不许标 to_keeper
     assert [name for name, t in one.toolbox._tools.items() if t.spec.to_keeper] == ["request_account"]
-    assert "stripe（能用）" in one.toolbox.get("http_api").spec.does    # 登记了、有钥匙的服务，一批里的个体也能用【Kris】
+    assert "stripe（能用）" in one.toolbox.get("http_api").spec.does    # 登记了、有钥匙的服务，一批里的个体也能用
     # 账号窗口还是它们自己的：不拿走别人的消息，申请不混进 adam requests
     assert one.desk.dir == Path(cfg.paths.data_dir) / "cohorts" / "c10" / "accounts"
     assert main_desk.take_messages("真实的那条命") == ["我申请的 stripe：开通了。说明：给按真实时间活着的那条命"]
     assert main_desk.pending() == []
-    # 这个窗口没有人值守：申请照样记下来，但不去响 Kris 的手机【Kris：太多了】
+    # 这个窗口没有人值守：申请照样记下来，但不去响操作者的手机（太多了）
     notes.sent.clear()
     ctx = ToolContext("c10-a", 1, one.data_dir, one.desk, one.log, notes)
     r = one.toolbox.get("request_account").run({"service": "mail", "why": "想发邮件", "how": "发通知"}, ctx)
@@ -353,7 +353,7 @@ def test_a_batch_reaches_the_outside_but_has_its_own_unstaffed_desk(tmp_path, no
     RequestAccountTool(main_desk).run({"service": "mail", "why": "想发邮件", "how": "发通知"},
                                       ToolContext("真实的那条命", 1, one.data_dir, main_desk, one.log, notes))
     assert [title for title, _, _ in notes.sent] == ["账号申请"]
-    # Kris 收回一把钥匙，对一批里的个体也算收回
+    # 操作者收回一把钥匙，对一批里的个体也算收回
     assert not one.desk.is_revoked("stripe")
     main_desk.revoke("stripe")
     assert one.desk.is_revoked("stripe") and "stripe（钥匙被收回了）" in one.toolbox.get("http_api").spec.does
@@ -384,7 +384,7 @@ def test_the_summary_says_why_a_living_individual_stopped(tmp_path, monkeypatch)
 
 
 def test_every_number_in_the_summary_comes_from_the_right_place(tmp_path):
-    """Kris 靠这张表决定怎么改框架：每个数都钉死在它该读的那个字段上。"""
+    """操作者靠这张表决定怎么改框架：每个数都钉死在它该读的那个字段上。"""
     cfg = load_config(write_cfg(tmp_path))
     folder = tmp_path / "genomes" / "x1"
     g = Genome(id="x1-a", traits={"stamina": 0.8, "security": 0.1}, emotion_baseline={"joy": 0.6, "anxiety": 0.2},

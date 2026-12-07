@@ -12,7 +12,7 @@ services:
       - ./config.yaml:/app/config.yaml:ro
       - ./.env:/app/.env:ro
 
-  # 一批加速的沙盒个体（README“加速的沙盒和一批个体”）。docker compose up 不会启动它（profiles），要用 run：
+  # 一批加速的沙盒个体（docs/MANUAL.zh.md“加速的沙盒和一批个体”）。docker compose up 不会启动它（profiles），要用 run：
   #   docker compose run --rm cohort adam cohort new c1 --base genomes/gen1.yaml --n 4
   #   docker compose run -d --name adam-c1 cohort adam cohort run c1
   #   docker compose run --rm cohort adam cohort status c1

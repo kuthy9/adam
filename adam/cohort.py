@@ -154,7 +154,7 @@ def spawn(base: Genome, name: str, n: int, like: str = "") -> list[Genome]:
 
 
 def write(genomes: list[Genome], folder: str | Path) -> list[Path]:
-    """把一批基因写成文件。已经有的不覆盖：Kris 可能手改过。"""
+    """把一批基因写成文件。已经有的不覆盖：操作者可能手改过。"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
@@ -177,9 +177,9 @@ def members(folder: str | Path) -> list[Path]:
 def prepare(cfg: Config, cap: float = DEFAULT_CAP, name: str = "") -> Config:
     """一批个体用的配置。原来的配置不动。
     - 一定是沙盒、模拟时钟（加速），每条命花的真钱一定有上限；
-    - 够得着外面的世界【Kris】：读网页、通用 HTTP 接口都照配置来（config.yaml 里 tools.offline: true 可以关掉）；
+    - 够得着外面的世界：读网页、通用 HTTP 接口都照配置来（config.yaml 里 tools.offline: true 可以关掉）；
     - 有自己的账号窗口（data/cohorts/<批次名>/accounts/）：没有人值守，申请只记下来、不通知；
-      不和按真实时间活着的那条命混在一起。Kris 收回的钥匙在这里也算收回。"""
+      不和按真实时间活着的那条命混在一起。操作者收回的钥匙在这里也算收回。"""
     cap = float(cap)
     if not (math.isfinite(cap) and cap > 0):
         raise ValueError("每条命的花费上限要大于 0：加速的命想一个念头就花一次真钱，不能没有上限。")
@@ -219,7 +219,7 @@ def live_one(cfg: Config, genome_path: str | Path, max_steps: int | None = None,
 def run(cfg: Config, name: str, folder: str | Path, cap: float = DEFAULT_CAP, serial: bool = False,
         max_steps: int | None = None, config_path: str | None = None, child: list[str] | None = None) -> dict:
     """跑一批：默认每个个体一个进程，并排跑；serial=True 就在这个进程里一个接一个跑。
-    一个个体出了事不连累别的。全部停下以后写汇总、通知 Kris，返回汇总。"""
+    一个个体出了事不连累别的。全部停下以后写汇总、通知操作者，返回汇总。"""
     paths = members(folder)
     if not paths:
         raise ValueError(f"{folder} 里没有基因文件。先运行：adam cohort new {name} --base genomes/gen1.yaml")

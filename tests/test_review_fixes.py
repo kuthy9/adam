@@ -201,7 +201,7 @@ def test_missing_key_logs_event(ctx):
     assert "没有" in r.observation and ctx.log.read("events.jsonl")[-1]["kind"] == "credential_missing"
 
 
-# 8. 模型不可用要通知 Kris（只通知一次）；房租扣到临终预留以下就走向死亡
+# 8. 模型不可用要通知操作者（只通知一次）；房租扣到临终预留以下就走向死亡
 class Down:
     def __init__(self):
         self.calls = []

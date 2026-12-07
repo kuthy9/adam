@@ -275,7 +275,7 @@ class Life:
 
     # --- 大脑 ---
     def set_brain(self, name: str) -> None:
-        """Kris 换脑：记下想换成哪个，下一个念头开始之前生效。名字没登记过会抛 KeyError。"""
+        """操作者换脑：记下想换成哪个，下一个念头开始之前生效。名字没登记过会抛 KeyError。"""
         brain_config(self.asked, name)
         (self.data_dir / "brain").write_text(name, encoding="utf-8")
 
@@ -896,7 +896,7 @@ class Life:
 
     # --- 死亡 ---
     def end(self, reason: str) -> None:
-        """Kris 结束这条命：照常走完临终（走马灯、尸检、传承信），死因写明是被结束。"""
+        """操作者结束这条命：照常走完临终（走马灯、尸检、传承信），死因写明是被结束。"""
         if self.status == "dead":
             raise ValueError("这条命已经结束了。")
         self.log.monitor(self.tick, "intervention", {"how": "end", "reason": reason[:300]})

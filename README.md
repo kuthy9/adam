@@ -98,7 +98,7 @@ The full operating manual is in Chinese: [docs/MANUAL.zh.md](docs/MANUAL.zh.md).
 | `snapshots/data/` | Final state of each life: memory, diary, projects, wallet |
 | `analysis/` | Recomputes all numbers and figures; `analysis/out/` holds the results as JSON |
 | `figures/`, `paper/` | Figures (English; the data figures also in Chinese under `figures/zh/`) and the paper's LaTeX source |
-| `docs/` | [Findings](docs/FINDINGS.md), [data dictionary](docs/DATA.md), [bench reading notes](docs/b1/), design plans, manual |
+| `docs/` | [Findings](docs/FINDINGS.md), [data dictionary](docs/DATA.md), [bench reading notes](docs/b1/), manual |
 
 The lives think in Chinese, so logs and prompts are in Chinese. [docs/DATA.md](docs/DATA.md) describes every file and field in English.
 
