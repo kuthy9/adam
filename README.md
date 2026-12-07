@@ -1,11 +1,8 @@
-# adam — an LLM-driven artificial-life loop, and a test of whether its emotions reach its thoughts
+# Adam — an LLM-driven artificial-life loop, and a test of whether its emotions reach its thoughts
 
 **English** · [中文](README.zh.md)
 
-*adam* wraps a language model (the "brain") in a deterministic "body": five needs that grow with time, an
-appraisal-based affect state, a limited stage where contents compete, autobiographical memory, sleep, and a wallet in
-which every thought costs money. The model is given no persona and no goal. It only continues a first-person
-description of the present moment.
+*Adam* is an experimental lifeform composed of an LLM (its “brain”) and a “body” built entirely from deterministic code. The sole purpose of this experiment is to explore whether the interaction between a deterministic framework and an LLM can give rise to a human-like mind.
 
 This repository holds the framework, the complete logs of **27 simulated lives (61,485 logged thoughts and decisions)**, a bench experiment
 (**3,328 thoughts**) that tests the assumption the project rested on, and scripts that recompute every number and
