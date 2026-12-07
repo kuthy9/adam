@@ -95,16 +95,7 @@ python scripts/bench.py run --lives mine-a mine-b --name try --quick     # 台�
 
 ## 引用
 
-```bibtex
-@misc{jiang2026told,
-  author = {Jiang, Chunhao},
-  title  = {Told, Not Felt: In an {LLM}-Driven Artificial-Life Loop, Emotion Reaches Thought Only Through Words},
-  year   = {2026},
-  url    = {https://github.com/kuthy9/adam}
-}
-```
-
-框架借用的那些想法出自哪里，见 [REFERENCES.md](REFERENCES.md)。
+见 [REFERENCES.md](REFERENCES.md)。
 
 ## 许可与说明
 
