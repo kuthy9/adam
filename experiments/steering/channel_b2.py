@@ -223,10 +223,46 @@ def make_channel(hidden: int, init):
     return Channel()
 
 
+def grouped_decode() -> bool:
+    """Speed only; the numbers it computes are the same attention.
+
+    On a T4 the KV heads are repeated before attention (steer_b1._no_gqa_without_flash), which copies the whole cache in
+    every layer for every new token: at ~2,300 positions that made generation about three times slower than planned.
+    When one new token is computed, attention is small, so it is done here per group of query heads that share a KV head,
+    without the copy. Reading a prompt (more than one new position) still goes through the original function."""
+    import torch
+    try:
+        from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+        orig = ALL_ATTENTION_FUNCTIONS["sdpa"]
+    except (ImportError, KeyError):
+        return False
+    if getattr(orig, "grouped_decode", False):
+        return True
+
+    def attention(module, query, key, value, attention_mask, dropout=0.0, scaling=None, is_causal=None, **kw):
+        b, h, q, d = query.shape
+        kvh, L = key.shape[1], key.shape[2]
+        if q != 1 or kvh == h or h % kvh:
+            return orig(module, query, key, value, attention_mask, dropout=dropout, scaling=scaling, is_causal=is_causal, **kw)
+        scale = scaling if scaling is not None else d ** -0.5
+        scores = torch.matmul(query.view(b, kvh, h // kvh, d), key.transpose(-1, -2)).float() * scale    # b, kvh, g, L
+        if attention_mask is not None:
+            m = attention_mask[:, 0, -1, :L][:, None, None, :]
+            scores = scores.masked_fill(~m, float("-inf")) if m.dtype == torch.bool else scores + m.float()
+        out = torch.matmul(scores.softmax(-1).to(value.dtype), value)                                   # b, kvh, g, d
+        return out.reshape(b, h, 1, d).transpose(1, 2).contiguous(), None
+
+    attention.grouped_decode = True
+    ALL_ATTENTION_FUNCTIONS["sdpa"] = attention
+    return True
+
+
 def load_all(args, train: bool = False, need_channel: bool = True):
     import torch
     device = "cpu" if args.gpu == "cpu" else f"cuda:{args.gpu}"
     model, tok = sb.load_model(args.model, device, args.dtype if device != "cpu" else "fp32")
+    if not args.plain_attention:
+        print(f"  grouped attention for new tokens: {'on' if grouped_decode() else 'unavailable'}", flush=True)
     for p in model.parameters():
         p.requires_grad_(False)
     if train:
@@ -960,6 +996,7 @@ def main(argv=None) -> int:
         s.add_argument("--batch", type=int, default=16, help="judge: outputs rated at once")
         s.add_argument("--quick", action="store_true", help="one trained and one held-out scene, for a local try")
         s.add_argument("--limit", type=int, default=0, help="only the first N jobs (for a local try)")
+        s.add_argument("--plain-attention", action="store_true", help="do not use the faster attention for new tokens")
     args = p.parse_args(argv)
     return cmds[args.cmd](args)
 
