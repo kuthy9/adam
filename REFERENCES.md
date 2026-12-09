@@ -7,6 +7,9 @@ and pages match, and none is marked retracted (Schachter & Singer 1962 carries o
 doi:10.1037/h0038845). The eight arXiv entries were read at arXiv; Sumers et al. at the journal's own record. The two
 books and Borbély (1982), whose journal issued no DOIs, were checked against library and encyclopedia records.
 
+**Verification (2026-12-09).** The five entries under *Emotion and judgement* were resolved at Crossref the same way; none is
+marked retracted or corrected.
+
 ## Language-model agents
 
 - Park, J. S., O'Brien, J. C., Cai, C. J., Morris, M. R., Liang, P., & Bernstein, M. S. (2023). Generative Agents: Interactive Simulacra of Human Behavior. *UIST '23*, 1–22. doi:10.1145/3586183.3606763. Memory, reflection and planning around an LLM; the closest prior system.
@@ -23,7 +26,7 @@ books and Borbély (1982), whose journal issued no DOIs, were checked against li
 - Ben-Zion, Z., Witte, K., Jagadish, A. K., Duek, O., Harpaz-Rotem, I., Khorsandian, M.-C., Burrer, A., Seifritz, E., Homan, P., Schulz, E., & Spiller, T. R. (2025). Assessing and alleviating state anxiety in large language models. *npj Digital Medicine*, 8(1), 132. doi:10.1038/s41746-025-01512-6. Text raises and lowers reported anxiety.
 - Huang, J., Lam, M. H., Li, E. J., Ren, S., Wang, W., Jiao, W., Tu, Z., & Lyu, M. R. (2023). Emotionally Numb or Empathetic? Evaluating How LLMs Feel Using EmotionBench. arXiv:2308.03656. Self-reported emotion in response to described situations.
 - Zhang, J., & Zhong, L. (2025). Decoding Emotion in the Deep: A Systematic Study of How LLMs Represent, Retain, and Express Emotion. arXiv:2510.04064. Emotion decoded from hidden states.
-- Turner, A. M., Thiergart, L., Leech, G., Udell, D., Vazquez, J. J., Mini, U., & MacDiarmid, M. (2023). Steering Language Models With Activation Engineering. arXiv:2308.10248. A channel into the model that does not pass through the prompt; not tested here.
+- Turner, A. M., Thiergart, L., Leech, G., Udell, D., Vazquez, J. J., Mini, U., & MacDiarmid, M. (2023). Steering Language Models With Activation Engineering. arXiv:2308.10248. A channel into the model that does not pass through the prompt; tested in README section 2.
 
 ## The psychological blueprint
 
@@ -38,6 +41,14 @@ books and Borbély (1982), whose journal issued no DOIs, were checked against li
 - Easterbrook, J. A. (1959). The effect of emotion on cue utilization and the organization of behavior. *Psychological Review*, 66(3), 183–201. doi:10.1037/h0047707. Fewer stage slots under high arousal.
 - Schachter, S., & Singer, J. E. (1962). Cognitive, social, and physiological determinants of emotional state. *Psychological Review*, 69(5), 379–399. doi:10.1037/h0046234. The label supplied by the situation; used as an analogy in the discussion.
 - Man, K., & Damasio, A. (2019). Homeostasis and soft robotics in the design of feeling machines. *Nature Machine Intelligence*, 1(10), 446–452. doi:10.1038/s42256-019-0103-7. Feeling machines through regulation of an internal state.
+
+## Emotion and judgement (README sections 2–4)
+
+- Lerner, J. S., & Keltner, D. (2000). Beyond valence: Toward a model of emotion-specific influences on judgement and choice. *Cognition and Emotion*, 14(4), 473–493. doi:10.1080/026999300402763. The appraisal-tendency framework.
+- Lerner, J. S., & Keltner, D. (2001). Fear, anger, and risk. *Journal of Personality and Social Psychology*, 81(1), 146–159. doi:10.1037/0022-3514.81.1.146. Fear makes risk estimates pessimistic, anger optimistic: the primary test of gate 3.
+- Lerner, J. S., Small, D. A., & Loewenstein, G. (2004). Heart strings and purse strings: Carryover effects of emotions on economic decisions. *Psychological Science*, 15(5), 337–341. doi:10.1111/j.0956-7976.2004.00679.x. Disgust and sadness move selling and buying prices: the secondary test.
+- Lu, S., Efendić, E., & Feldman, G. (2025). Associations of fear, anger, happiness, and hope with risk judgments: Revisiting appraisal-tendency framework with a replication and extensions registered report of Lerner and Keltner (2001). *Journal of Personality and Social Psychology*, online ahead of print. doi:10.1037/pspp0000586. Supports the effect on risk optimism, not on risk preference; why gate 3 used estimates.
+- Zhao, Y., Huang, Z., Seligman, M., & Peng, K. (2024). Risk and prosocial behavioural cues elicit human-like response patterns from AI chatbots. *Scientific Reports*, 14. doi:10.1038/s41598-024-55949-y. Primed emotion changed GPT-4's risk-taking, less so GPT-3.5's.
 - Butlin, P., Long, R., Elmoznino, E., Bengio, Y., Birch, J., Constant, A., et al. (2023). Consciousness in Artificial Intelligence: Insights from the Science of Consciousness. arXiv:2308.08708.
 
 ## Statistics
